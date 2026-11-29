@@ -1,10 +1,10 @@
-# Next-session brief: MachZero (2.0 live, iOS 1.1.0, X7 merged; M6 audio: M6a (#54) and M6b (#55) merged, M6c built (PR #M6C_PR, waiting on the listening approval); next: M6d after M6c merges, and the X4–X6 world looks when their images arrive)
+# Next-session brief: MachZero (2.0 live, iOS 1.1.0, X7 merged; M6 audio: M6a (#54) and M6b (#55) merged, M6c built (PR #56, waiting on the listening approval); next: M6d after M6c merges, and the X4–X6 world looks when their images arrive)
 
-**MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is built** (PR #M6C_PR): the other six world songs, the results theme, the ten stingers and the results flow. **M6d starts once M6c is merged** (its listening checklist decides any rework first). The 2.1 prompt at the bottom of this file continues the world looks.
+**MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is built** (PR #56): the other six world songs, the results theme, the ten stingers and the results flow. **M6d starts once M6c is merged** (its listening checklist decides any rework first). The 2.1 prompt at the bottom of this file continues the world looks.
 
-## M6c built (2026-11-29, PR #M6C_PR)
+## M6c built (2026-11-29, PR #56)
 
-- **Status.** [NCSTATEPACK16/MachZero#M6C_PR](https://github.com/NCSTATEPACK16/MachZero/pull/M6C_PR), branch `v2/m6c-songs`, base `main`. Not merged. Waiting on:
+- **Status.** [NCSTATEPACK16/MachZero#56](https://github.com/NCSTATEPACK16/MachZero/pull/56), branch `v2/m6c-songs`, base `main`. Not merged. Waiting on:
   - **the listening approval**: the PR's checklist, one line per song (its sound, its melody, its lift) and per stinger, APPROVE or REWORK. The M6b songs' style checklist was never filled in, so the menu theme, Neon Bay (now with its snare on 2 and 4) and Orbital Ring are on it too;
   - the device check: the six new songs' render times in SOUND TEST on both devices (≤ 3 s), the results flow on a device (a Tour win, a cup through to the standings, a trial medal, the season's end), no crackle;
   - **the baseline** (still not measured): p95 on pre-M6 `main`, 8 ships, Jade Ruins and Orbital Ring, both devices. M6d's device gate needs it.
@@ -23,7 +23,7 @@ tests on an iPhone 18 Pro Max and an iPad Air 11" with an 8BitDo SN30 Pro pad in
 are ages 7 to 70. Repo: NCSTATEPACK16/MachZero. On the owner's Mac it is /Users/johnbradner/Documents/ClaudeWork/MachZero;
 in a cloud container it is the checkout you are in.
 
-GATE: start only once the M6c PR (#M6C_PR) is merged. Read its comments first: every APPROVE / REWORK line of the
+GATE: start only once the M6c PR (#56) is merged. Read its comments first: every APPROVE / REWORK line of the
 listening checklist, the device numbers (render times, crackle), and the baseline p95 on pre-M6 main if the owner
 measured it. If a line says REWORK and it was not done on the M6c PR, do it first, on its own commit, and re-export
 that song for the owner. If the baseline is still missing, ask for it in the PR (M6d's device gate needs it); do not

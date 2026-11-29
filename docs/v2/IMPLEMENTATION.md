@@ -1589,7 +1589,7 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
 
 ---
 
-## M6 — Audio: music, sound effects, ambience, the mix — 🛠 BUILDING (designed 2026-11-24; M6a #54 and M6b #55 merged; M6c built, PR #M6C_PR; M6d next)
+## M6 — Audio: music, sound effects, ambience, the mix — 🛠 BUILDING (designed 2026-11-24; M6a #54 and M6b #55 merged; M6c built, PR #56; M6d next)
 
 SPEC §8 says what and why. This section is the how. **Design decisions (design interview with the owner, 2026-11-24, 35 questions in two rounds and a summary; settled, don't re-open)** are listed below, first for the whole milestone, then per PR. M6 gives MachZero its soundtrack (8 world songs, a menu theme, a results theme, 8 stingers), the sounds v1 never had (menus, the shop, the results, the road, the 2.1 hazards), an engine voice per class, ambience, and a mix that is safe for children.
 
@@ -2160,7 +2160,7 @@ export interface SongDef {
 
 ---
 
-### M6c — The other six world songs, the results theme and the stingers — ✅ BUILT (PR #M6C_PR, `v2/m6c-songs`, base `main`; waiting on the owner's listening approval and device check)
+### M6c — The other six world songs, the results theme and the stingers — ✅ BUILT (PR #56, `v2/m6c-songs`, base `main`; waiting on the owner's listening approval and device check)
 
 **Design decisions:**
 - **The songs:** `sunset-mesa`, `cryo-station`, `jade-ruins`, `tempest-spire`, `cinder-forge`, `abyss-line`, and `results` (§M6.3), in the style the owner approved in M6b, with any change the approval asked for applied to every song.
@@ -2181,7 +2181,7 @@ export interface SongDef {
 
 **Owner:** listen to each song (and its lift) and each stinger on the iPhone; tick each line of the PR's checklist or write REWORK. Render times of the six new songs on both devices, from SOUND TEST (≤ 3 s each).
 
-**As built (2026-11-29, branch `v2/m6c-songs`, PR #M6C_PR)** (read before M6d):
+**As built (2026-11-29, branch `v2/m6c-songs`, PR #56)** (read before M6d):
 - **Owner input at the start** (one question round): the M6b PR (#55) was merged with its style checklist blank, and the style question went unanswered, so the M6b style carries on unchanged and the M6c PR's checklist covers every song. **Neon Bay gets a snare on 2 and 4** (the owner's call; its own commit). **iOS renders in the background** (SOUND TEST said so on the iPhone): no earlier prefetch needed. The branch is `v2/m6c-songs`.
 - **Where things are.**
 
