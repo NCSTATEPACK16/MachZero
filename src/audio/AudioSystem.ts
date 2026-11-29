@@ -28,6 +28,8 @@ export interface AudioDebug {
   presetsMs: number | null;
   /** Where the presets rendered: the Worker, or the main-thread fallback. */
   presetsBy: 'worker' | 'main' | null;
+  /** v1's sounds playing from their rendered buffers (M6d; 24 once all are: 22 recipes and two variants). */
+  v1Rendered: number;
   /** The last 64 sound ids played. */
   played: string[];
   /** The music: the song playing, the lift, the pause muffle, the duck (dB). */
@@ -260,6 +262,7 @@ export class AudioSystem implements IAudioSystem {
   startRendering(): void {
     if (this.render) return;
     this.render = new RenderClient(this.renderOptions);
+    this.engine.onContext(() => this.bank.renderV1());
     const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     void this.render.renderPresets(PRESET_IDS, 44100).then((res) => {
       for (const [id, data] of res.samples) this.bank.addRendered(id, data, res.sampleRate);
@@ -282,6 +285,7 @@ export class AudioSystem implements IAudioSystem {
       echo: this.engine.echoing,
       presetsMs: this.presetsMs,
       presetsBy: this.presetsBy,
+      v1Rendered: this.bank.v1Rendered,
       played: [...this.bank.played],
       song: m?.song ?? null,
       lift: m?.lift ?? false,

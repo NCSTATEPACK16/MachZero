@@ -7,6 +7,7 @@
  */
 import type { AudioEngine } from './AudioEngine';
 import { PRESET_LEVELS, type PresetId } from './sfx/presetMeta';
+import { renderV1Sounds, v1Key, V1_RATE } from './sfx/v1Render';
 import { V1_SOUNDS, type NoiseOptions, type SfxOut, type ToneOptions, type V1SoundId } from './sfx/v1Sounds';
 import type { SoundId } from './soundTable';
 import { VoicePool, type Priority } from './VoicePool';
@@ -55,6 +56,25 @@ export class SfxBank {
     private readonly engine: AudioEngine,
   ) {}
 
+  /** v1's sounds rendered once (M6d), by `v1Key`; until one lands its live recipe plays. */
+  private readonly v1 = new Map<string, AudioBuffer>();
+  private v1Started = false;
+
+  /** Render v1's sounds once in an OfflineAudioContext (after the first frame, when the context exists). */
+  renderV1(): void {
+    if (this.v1Started) return;
+    this.v1Started = true;
+    void renderV1Sounds(V1_RATE, (key, buf) => {
+      this.v1.set(key, buf);
+      this.bufferBytes += buf.length * 4;
+    });
+  }
+
+  /** How many v1 sounds play from their rendered buffer (debug). */
+  get v1Rendered(): number {
+    return this.v1.size;
+  }
+
   /** Rendered preset samples arrive (from the Worker or the fallback); buffers are made once the context exists. */
   private readonly pending = new Map<string, Float32Array>();
 
@@ -100,6 +120,8 @@ export class SfxBank {
     this.note(id);
     if (opts.priority === 0) this.onWarning?.();
     if (id in V1_SOUNDS) {
+      const rendered = this.v1.get(v1Key(id, opts.x ?? 0));
+      if (rendered) return this.playBuffer(rendered, opts.gain ?? 1, opts);
       const out = this.output(opts);
       if (!out) return false;
       V1_SOUNDS[id as V1SoundId](out.sfx, opts.gain ?? 1, opts.x ?? 0);
@@ -157,12 +179,16 @@ export class SfxBank {
   // ---------------------------------------------------------------------
 
   private playPreset(id: PresetId, opts: PlayOptions): boolean {
-    const ac = this.engine.ac;
     const buf = this.buffers.get(id);
     const base = PRESET_LEVELS[id];
-    if (!ac || !buf || base === undefined) return false;
-    const level = base * (opts.gain ?? 1);
-    if (level <= 0) return false;
+    if (!buf || base === undefined) return false;
+    return this.playBuffer(buf, base * (opts.gain ?? 1), opts);
+  }
+
+  /** One voice from a buffer (a preset, or a v1 sound rendered once): a source, a gain, a panner when panned. */
+  private playBuffer(buf: AudioBuffer, level: number, opts: PlayOptions): boolean {
+    const ac = this.engine.ac;
+    if (!ac || level <= 0) return false;
     const pan0 = this.engine.mono ? 0 : opts.pan ?? 0;
     const claim = this.claim(opts.priority ?? 1, pan0 !== 0 ? 3 : 2);
     if (!claim) return false;

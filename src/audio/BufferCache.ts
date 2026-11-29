@@ -13,7 +13,9 @@ export const CACHE_BYTES = 100 * 1024 * 1024;
 export const PRESET_BYTES = 3 * 1024 * 1024;
 /** M6d: one world's ambience and the crowd (`AmbiencePlayer.AMBIENCE_BYTES`, 2 MB) come out of the music's share too. */
 export const AMBIENCE_SHARE = 2 * 1024 * 1024;
-export const MUSIC_CACHE_BYTES = CACHE_BYTES - PRESET_BYTES - AMBIENCE_SHARE;
+/** M6d: v1's sounds, rendered once at V1_RATE (`sfx/v1Render.ts`: 17.7 s in all, 2.3 MB), the same way. */
+export const V1_SHARE = 2.5 * 1024 * 1024;
+export const MUSIC_CACHE_BYTES = CACHE_BYTES - PRESET_BYTES - AMBIENCE_SHARE - V1_SHARE;
 
 export class BufferCache<T> {
   private readonly entries = new Map<string, { value: T; bytes: number }>();

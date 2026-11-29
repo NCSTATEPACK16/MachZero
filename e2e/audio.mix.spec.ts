@@ -16,6 +16,7 @@ interface AudioDebug {
   rivals: Array<number | null>;
   engine: string | null;
   played: string[];
+  v1Rendered: number;
   loudness: { short: number; integrated: number } | null;
   bufferBytes: number;
 }
@@ -67,6 +68,8 @@ for (const world of ['jade-ruins', 'orbital-ring']) {
         { timeout: 120_000, intervals: [250] },
       )
       .toEqual([world, world]);
+    // v1's sounds play from their buffers rendered once (24: the 22 recipes and two variants).
+    await expect.poll(async () => (await audio(page)).v1Rendered, { timeout: 30_000 }).toBe(24);
     // Skip ahead in 5 s chunks with real frames between, so the field spreads and closes (the node peak, the rivals).
     for (let i = 0; i < 6; i++) {
       for (let k = 0; k < 8; k++) {
