@@ -17,7 +17,7 @@
  * gain so leaving the results can fade it; each holds the stinger duck (−10 dB) on the song for its written length.
  */
 import type { AudioEngine } from './AudioEngine';
-import { BufferCache, CACHE_BYTES } from './BufferCache';
+import { BufferCache, MUSIC_CACHE_BYTES } from './BufferCache';
 import { COUNTDOWN_DUCK_HOLD, DUCKS, dbToGain, duckTarget, rampTau, type DuckSource } from './duck';
 import type { RenderedSong } from './dsp/render';
 import type { MusicCue } from './MusicDirector';
@@ -150,7 +150,7 @@ export class MusicPlayer {
   constructor(
     private readonly engine: AudioEngine,
     private readonly source: SongSource,
-    cacheBytes = CACHE_BYTES,
+    cacheBytes = MUSIC_CACHE_BYTES,
   ) {
     this.cache = new BufferCache<Entry>(cacheBytes);
     engine.onContext((ac) => this.build(ac));

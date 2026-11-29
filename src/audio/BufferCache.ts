@@ -5,6 +5,13 @@
  * total never exceeds the budget.
  */
 export const CACHE_BYTES = 100 * 1024 * 1024;
+/**
+ * The SFX presets' share of the 100 MB (§M6.5: ≤ 3 MB, the sfxr test holds them to it). The music cache gets the
+ * rest, so songs, stingers and presets together stay within the budget (M6c: with all ten songs written, the music
+ * alone fills its cache).
+ */
+export const PRESET_BYTES = 3 * 1024 * 1024;
+export const MUSIC_CACHE_BYTES = CACHE_BYTES - PRESET_BYTES;
 
 export class BufferCache<T> {
   private readonly entries = new Map<string, { value: T; bytes: number }>();

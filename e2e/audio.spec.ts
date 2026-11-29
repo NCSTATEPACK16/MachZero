@@ -2,7 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 /**
  * M6a audio (IMPLEMENTATION §M6a step 12), with `music` on: menu sounds by keyboard, the shop's refusal, the
- * lightning telegraph and bolt in a race on Tempest Spire, the node budget, MONO and the sliders persisting. Playwright
+ * lightning telegraph and bolt in a race on Tempest Spire, the node budget, MONO and the sliders persisting. M6b and
+ * M6c: the menu theme, a race's song, its lift, the results stinger and theme, and every song and stinger in SOUND TEST. Playwright
  * presses a key once to unlock the audio context, as a player's first input would. The other specs run with `music`
  * off and must stay as they are.
  */
@@ -20,6 +21,8 @@ interface AudioDebug {
   muffle: boolean;
   duckDb: number;
   audioMs: number;
+  stingers: string[];
+  stingerPlaying: boolean;
 }
 
 interface Debug {
@@ -173,7 +176,7 @@ test('the menu theme starts after the first input, within the buffer budget', as
   expect(errors, errors.join('\n')).toEqual([]);
 });
 
-test('an autopilot race on Neon Bay plays neon-bay, and the final lap brings the lift in', async ({ page }) => {
+test('an autopilot race on Neon Bay plays neon-bay, the lift on the final lap, then a stinger and the results theme', async ({ page }) => {
   test.setTimeout(330_000);
   const errors = collectErrors(page);
   await page.goto('/?autopilot=1&debug=1&quality=low&world=neon-bay&features=music');
@@ -193,12 +196,46 @@ test('an autopilot race on Neon Bay plays neon-bay, and the final lap brings the
     expect(a.song === 'neon-bay' || a.song === null, `song ${a.song}`).toBe(true);
   }
   expect(lift, 'the lift on the final lap').toBe(true);
+  // On to the results (M6c): the result's stinger plays first, then the results theme fades in.
+  for (let i = 0; i < 40; i++) {
+    if ((await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.race?.state)) === 'results') break;
+    const a = await audio(page);
+    peakBytes = Math.max(peakBytes, a.bufferBytes);
+    expect(a.song === 'neon-bay' || a.song === null, `song ${a.song} before the results`).toBe(true);
+    await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.simulate(5));
+    await page.waitForTimeout(300);
+  }
+  // The stinger starts with no song under it (the theme waits for it)...
+  let songAtStinger: string | null | undefined;
+  await expect
+    .poll(
+      async () => {
+        const a = await audio(page);
+        if (a.stingers.length && songAtStinger === undefined) songAtStinger = a.song;
+        return a.stingers.length;
+      },
+      { timeout: 30_000, intervals: [50] },
+    )
+    .toBeGreaterThan(0);
+  expect(['win', 'podium', 'finish']).toContain((await audio(page)).stingers[0]);
+  expect(songAtStinger, 'no song under the stinger as it starts').toBeNull();
+  // ...then the results theme fades in as the stinger ends (its tail may still ring under the fade).
+  await expect
+    .poll(
+      async () => {
+        const a = await audio(page);
+        peakBytes = Math.max(peakBytes, a.bufferBytes);
+        return a.song;
+      },
+      { timeout: 60_000 },
+    )
+    .toBe('results');
   expect(peakBytes).toBeLessThanOrEqual(MB100);
   expect(errors, errors.join('\n')).toEqual([]);
 });
 
-test('SOUND TEST plays the three songs, with the lift and the loop, within the buffer budget', async ({ page }) => {
-  test.setTimeout(300_000);
+test('SOUND TEST plays all ten songs and ten stingers, with the lift and the loop, within the buffer budget', async ({ page }) => {
+  test.setTimeout(600_000);
   const errors = collectErrors(page);
   await page.goto('/?features=music&jukebox=1&debug=1');
   await expect(screen(page)).toHaveAttribute('data-screen', 'create', { timeout: 60_000 });
@@ -206,7 +243,8 @@ test('SOUND TEST plays the three songs, with the lift and the loop, within the b
   await expect(screen(page)).toHaveAttribute('data-screen', 'soundtest', { timeout: 30_000 });
   await unlock(page);
   let peakBytes = 0;
-  for (const id of ['menu', 'neon-bay', 'orbital-ring']) {
+  // Every song, the 2.1 worlds' among them (SOUND TEST lists them without `expansion`).
+  for (const id of ['menu', 'neon-bay', 'sunset-mesa', 'cryo-station', 'jade-ruins', 'tempest-spire', 'cinder-forge', 'abyss-line', 'results', 'orbital-ring']) {
     const row = page.locator(`[data-song="${id}"]`);
     await row.locator('[data-action="play"]').click();
     await expect
@@ -230,6 +268,20 @@ test('SOUND TEST plays the three songs, with the lift and the loop, within the b
   // STOP gives the menu theme back.
   await orbital.locator('[data-action="stop"]').click();
   await expect.poll(async () => (await audio(page)).song, { timeout: 60_000 }).toBe('menu');
+  // Every stinger (M6c): each renders on its first press, then plays.
+  for (const id of ['win', 'podium', 'finish', 'record', 'unlock', 'trophy', 'medal-bronze', 'medal-silver', 'medal-gold', 'champion']) {
+    await page.locator(`[data-stinger="${id}"] [data-action="play"]`).click();
+    await expect
+      .poll(
+        async () => {
+          const a = await audio(page);
+          peakBytes = Math.max(peakBytes, a.bufferBytes);
+          return a.stingers.includes(id);
+        },
+        { timeout: 60_000 },
+      )
+      .toBe(true);
+  }
   expect(peakBytes).toBeLessThanOrEqual(MB100);
   expect((await audio(page)).nodes).toBeLessThanOrEqual(150);
   expect(errors, errors.join('\n')).toEqual([]);

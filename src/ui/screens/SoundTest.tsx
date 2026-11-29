@@ -1,12 +1,14 @@
 /**
- * SOUND TEST (IMPLEMENTATION §M6a step 10, §M6b step 9, with `music`): the SONGS (PLAY, STOP, LIFT, JUMP TO LOOP,
- * with each song's tempo, key, length, render time, size and loudness once rendered), the STINGERS (M6c; listed,
- * not playable yet), and every sound of §M6.2 with a PLAY button, grouped RACE, HAZARDS and MENUS. Playing a song
+ * SOUND TEST (IMPLEMENTATION §M6a step 10, §M6b step 9, §M6c step 5, with `music`): the SONGS (PLAY, STOP, LIFT,
+ * JUMP TO LOOP, with each song's tempo, key, length, render time, size and loudness once rendered; all ten, the 2.1
+ * worlds' songs whatever `expansion` says), the STINGERS (PLAY: a stinger not rendered yet renders first, then plays), and
+ * every sound of §M6.2 with a PLAY button, grouped RACE, HAZARDS and MENUS. Playing a song
  * replaces the menu theme; leaving gives it back. `?jukebox=1` opens it once a profile is active. Before the audio
  * context runs (no input yet) it asks for a tap.
  */
 import { useEffect, useState } from 'preact/hooks';
 import { CATALOG, type CatalogEntry } from '../../audio/songs/catalog';
+import type { StingerId } from '../../audio/songs/format';
 import type { App } from '../../app/App';
 import type { AudioDebug } from '../../audio/AudioSystem';
 import { SOUND_GROUPS, isPreset, type SoundId } from '../../audio/soundTable';
@@ -52,12 +54,7 @@ export function SoundTest({ app }: { app: App }) {
         <h2 class="mzu-subhead">STINGERS</h2>
         <ul class="mzu-sound-list">
           {CATALOG.filter((e) => e.kind === 'stinger').map((e) => (
-            <li class="mzu-sound" data-stinger={e.id}>
-              <span class="mzu-sound-name">{e.title}</span>
-              <button type="button" class="mzu-chip" aria-label={`Play ${e.title}`} disabled>
-                M6c
-              </button>
-            </li>
+            <StingerRow app={app} entry={e} onChange={() => setInfo(app.audio.debug())} />
           ))}
         </ul>
       </section>
@@ -80,6 +77,41 @@ export function SoundTest({ app }: { app: App }) {
   );
 }
 
+/** One stinger: PLAY. The first press asks for the render (the ten render together) and plays once it lands. */
+function StingerRow({ app, entry, onChange }: { app: App; entry: CatalogEntry; onChange: () => void }) {
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const id = setInterval(() => {
+      if (app.audio.playStinger(entry.id as StingerId)) {
+        setWaiting(false);
+        onChange();
+      }
+    }, 100);
+    const stop = setTimeout(() => setWaiting(false), 15_000);
+    return () => {
+      clearInterval(id);
+      clearTimeout(stop);
+    };
+  }, [waiting]);
+  const play = () => {
+    if (app.audio.playStinger(entry.id as StingerId)) onChange();
+    else setWaiting(true);
+  };
+  const stats = app.audio.songStats(entry.id);
+  return (
+    <li class="mzu-sound" data-stinger={entry.id}>
+      <span class="mzu-song-text">
+        <span class="mzu-sound-name">{entry.title}</span>
+        {stats ? <span class="mzu-note dim">{`rendered in ${(stats.renderMs / 1000).toFixed(2)} s · ${stats.lufs.toFixed(1)} LUFS`}</span> : null}
+      </span>
+      <button type="button" class="mzu-chip" data-action="play" aria-label={`Play ${entry.title}`} disabled={!entry.ready} onClick={play}>
+        {waiting ? '…' : 'PLAY'}
+      </button>
+    </li>
+  );
+}
+
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
 /** One song: its numbers, and PLAY, STOP, LIFT and JUMP TO LOOP. */
@@ -99,7 +131,7 @@ function SongRow({ app, entry, info, onChange }: { app: App; entry: CatalogEntry
     <li class="mzu-sound mzu-song" data-song={entry.id} data-playing={playing ? '' : undefined}>
       <span class="mzu-song-text">
         <span class="mzu-sound-name">{entry.title}</span>
-        <span class="mzu-note dim">{entry.ready ? (mine && !playing ? `${facts.join(' · ')} · rendering…` : facts.join(' · ')) : 'arrives in M6c'}</span>
+        <span class="mzu-note dim">{mine && !playing ? `${facts.join(' · ')} · rendering…` : facts.join(' · ')}</span>
       </span>
       <span class="mzu-song-buttons">
         <button type="button" class="mzu-chip" data-action="play" aria-label={`Play ${entry.title}`} disabled={!entry.ready} onClick={() => run({ play: entry.id })}>
