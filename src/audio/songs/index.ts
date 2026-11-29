@@ -2,6 +2,7 @@
  * The song registry (IMPLEMENTATION §M6.4): every written song and stinger by id. Imported only by the render Worker
  * and the main-thread render fallback (a lazy chunk), never by the page itself.
  */
+import { cinderForge } from './cinder-forge';
 import { cryoStation } from './cryo-station';
 import type { MusicId, SongDef } from './format';
 import { jadeRuins } from './jade-ruins';
@@ -20,5 +21,6 @@ export const SONGS: Partial<Record<MusicId, SongDef>> = {
   'jade-ruins': jadeRuins,
   'orbital-ring': orbitalRing,
   'tempest-spire': tempestSpire,
+  'cinder-forge': cinderForge,
   results,
 };
