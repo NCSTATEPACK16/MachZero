@@ -1,19 +1,20 @@
-# Next-session brief: MachZero (2.0 live, iOS 1.1.0, X7 merged; M6 audio: M6a merged (#54), M6b built (PR #PRNUM, waiting on the style approval); next: M6c after the approval, and the X4–X6 world looks when their images arrive)
+# Next-session brief: MachZero (2.0 live, iOS 1.1.0, X7 merged; M6 audio: M6a (#54) and M6b (#55) merged, M6c built (PR #M6C_PR, waiting on the listening approval); next: M6d after M6c merges, and the X4–X6 world looks when their images arrive)
 
-**MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. **M6 (audio):** M6a is merged (#54). **M6b is built** (PR #PRNUM): the synthesiser, the render Worker, the music player and director, and the first three songs. **M6c starts only after the owner approved the style on the M6b PR.** The 2.1 prompt at the bottom of this file continues the world looks.
+**MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is built** (PR #M6C_PR): the other six world songs, the results theme, the ten stingers and the results flow. **M6d starts once M6c is merged** (its listening checklist decides any rework first). The 2.1 prompt at the bottom of this file continues the world looks.
 
-## M6b built (2026-11-24, PR #PRNUM)
+## M6c built (2026-11-29, PR #M6C_PR)
 
-- **Status.** [NCSTATEPACK16/MachZero#PRNUM](https://github.com/NCSTATEPACK16/MachZero/pull/PRNUM), branch `v2/m6b-music-engine`, base `main`. Not merged. Waiting on:
-  - **the style approval** (the checklist in the PR: for `menu`, `neon-bay` and `orbital-ring`, the instruments' sound, the mix, the melody, the lift; APPROVE or REWORK each). **It blocks M6c.** A rejected song is reworked on the M6b PR; a rejected style (instruments or mix) is reworked before M6c, in every instrument the M6c songs will share;
-  - the device check: each song's render time in SOUND TEST (≤ 3 s), p95 in an 8-ship race on Neon Bay and Orbital Ring against the baseline (≤ +1 ms), no crackle, every scene change of decision E, and whether SOUND TEST says the songs rendered in the background or on the main thread;
-  - **the baseline** (still not measured): p95 on pre-M6 `main`, 8 ships, Jade Ruins and Orbital Ring, both devices.
-- **What it built:** IMPLEMENTATION §M6b "As built" is the record, with every deviation (the tail until silent, the intro running on into the loop's first pass, 4-point BLEP, libebur128 K-weighting, the director polled per frame, the instruments still on first recipes).
-- **The owner's size calls:** SOUND TEST is lazy and on-demand chunks do not count; then **the M6 line is 45 KB** (it was 25). M6 is at +28.3 KB; **16.7 KB left** for M6c (+11 KB line) and M6d. A song costs 1.2–1.4 KB gzip; write songs compactly with `songs/build.ts` and reuse patterns.
-- **Listening files:** `npm run songs:export` renders each song (intro + two loop passes, the lift in the second) and a lift A/B to `.song-exports/` (git-ignored; M4A with ffmpeg). Never commit audio.
-- **iOS Worker risk, again:** a WebKit list comment says Workers cannot load from a custom URL scheme (`capacitor://`). The songs then render on the main thread in ~6 ms slices (tested). If the device check confirms "main thread" and the render times are long there, M6c may need to render songs ahead (prefetch earlier) rather than change the engine.
+- **Status.** [NCSTATEPACK16/MachZero#M6C_PR](https://github.com/NCSTATEPACK16/MachZero/pull/M6C_PR), branch `v2/m6c-songs`, base `main`. Not merged. Waiting on:
+  - **the listening approval**: the PR's checklist, one line per song (its sound, its melody, its lift) and per stinger, APPROVE or REWORK. The M6b songs' style checklist was never filled in, so the menu theme, Neon Bay (now with its snare on 2 and 4) and Orbital Ring are on it too;
+  - the device check: the six new songs' render times in SOUND TEST on both devices (≤ 3 s), the results flow on a device (a Tour win, a cup through to the standings, a trial medal, the season's end), no crackle;
+  - **the baseline** (still not measured): p95 on pre-M6 `main`, 8 ships, Jade Ruins and Orbital Ring, both devices. M6d's device gate needs it.
+- **What it built:** IMPLEMENTATION §M6c "As built" is the record: the stinger queue and the results flow, every deviation (stingers may end mid-bar; Cryo's arpeggio in 16ths; Tempest's kick and hats; Jade's lift off the downbeats), the instruments levelled by measurement, each song's numbers.
+- **Nobody listened in the session.** The first-recipe instruments and every mix were set by measurement against M6b's (per-track loudness, bands, peaks; `npm run songs:measure`). The owner's ear decides: a rejected song is reworked on the M6c PR; a rejected instrument is reworked in `dsp/instruments.ts` for every song that uses it.
+- **Listening files:** `npm run songs:export` (`SONG=<id>[,<id>]` for some) renders each song (intro + two passes, the lift in the second; a lift A/B) and each stinger to `.song-exports/` (git-ignored; M4A with ffmpeg). Never commit audio.
+- **Size:** M6 is at +35.2 KB of 45; **9.8 KB left for M6d.** M6d adds code, not songs: the engine and rival voices, the ambience recipes (which render in the Worker), the crowd, the echo, the meter. Keep the ambience recipes compact.
+- **iOS renders in the background** (the owner read SOUND TEST on the iPhone): the Worker loads under `capacitor://`, so the sliced main-thread path is a fallback only.
 
-### Paste this prompt: M6c
+### Paste this prompt: M6d
 
 ```
 You are the Principal Engineer building MachZero, a Three.js + Rapier + Vite anti-gravity racer. It is live at
@@ -22,7 +23,113 @@ tests on an iPhone 18 Pro Max and an iPad Air 11" with an 8BitDo SN30 Pro pad in
 are ages 7 to 70. Repo: NCSTATEPACK16/MachZero. On the owner's Mac it is /Users/johnbradner/Documents/ClaudeWork/MachZero;
 in a cloud container it is the checkout you are in.
 
-GATE: start only after the owner approved the style on the M6b PR (#PRNUM). Read the PR's comments first: every
+GATE: start only once the M6c PR (#M6C_PR) is merged. Read its comments first: every APPROVE / REWORK line of the
+listening checklist, the device numbers (render times, crackle), and the baseline p95 on pre-M6 main if the owner
+measured it. If a line says REWORK and it was not done on the M6c PR, do it first, on its own commit, and re-export
+that song for the owner. If the baseline is still missing, ask for it in the PR (M6d's device gate needs it); do not
+wait for it to start building.
+
+THIS SESSION: build M6d: the engine voice per class, the two rival engine voices, the ambience of each world, the
+crowd, the echo in the pipes and on the Spine, the mix pass (one table of levels), the loudness meter on the perf
+overlay; then `music` on in its own commit, then the flag and v1's graph removed in another. One PR on branch
+v2/m6d-mix-release, based on main.
+
+READ FIRST, in this order, before writing any code:
+  1. docs/v2/NEXT_SESSION.md: "M6c built", "M6b built", the environment table.
+  2. docs/v2/SPEC.md §8 (and §8.7, the list M6d must make hold). Every decision is settled; ask only about what the
+     docs leave open.
+  3. docs/v2/IMPLEMENTATION.md §0, then §M6: decisions A–K (F, G and K above all), §M6.1 (the graph: the echo send,
+     the ambience bus and its speed fade, the mono node), §M6.2, §M6.5 (budgets: nodes ≤ 150, the audio line, the
+     offline proxy), §M6.6, then "M6a", "M6b" and "M6c" with their "As built" notes, then "M6d" closely.
+  4. The code: src/audio/ (AudioEngine.ts: the buses and the node count; RaceSounds.ts: the v1 engine voice, the
+     queue, the telegraph voices; SfxBank.ts; soundTable.ts; MusicPlayer.ts; AudioSystem.ts), src/audio/dsp/ (the
+     synthesiser the ambience uses), src/audio/render/ (the Worker's protocol: an 'ambience' kind is planned), the
+     v1 golden test (src/audio/__tests__/v1Golden.test.ts and v1-golden.json), src/core/features.ts, src/game/
+     (track.pipes, track.spines, RaceSession), src/graphics/PerfOverlay.ts (the audio line), e2e/audio.spec.ts and
+     e2e/audio.perf.spec.ts.
+
+LESSONS FROM M6a, M6b AND M6c (they cost time; do not repeat them):
+- The v1 golden test must pass at every commit until the commit that removes v1's graph; then delete it with the
+  flag, never re-record it. With `music` off nothing may change before that commit.
+- `npm run smoke` runs against dist/: rebuild before e2e, and never rebuild while a smoke run is going.
+- Never read AudioParam.value; keep your own record of the ramps you schedule (MusicPlayer's Level class).
+- Audio never builds or schedules a node inside the physics step (decision F); RaceSounds handlers only queue.
+- Measure, do not guess: render each ambience and the crowd in Node and read its loudness, bands and seam (the song
+  tests' seamless check is the model); M6c's per-track solo renders found mixes that looked right and were not.
+- Nobody can listen in a cloud session. Say so in the PR, export what you made (extend songs:export to the ambience
+  and the crowd), and let the owner's ear decide.
+- A request through RenderClient with the same purpose replaces one still queued: give ambience its own purpose.
+- The debug hook's bufferBytes counts the bank and the music cache; the music cache is 97 MB so the presets fit in
+  100 MB. Ambience and crowd loops (mono, ≤ 12 s each) must fit too: budget them before you add them.
+- Use `--silent=false` to see console output from vitest.
+
+BUILD (IMPLEMENTATION §M6d's steps in order, tests first; commit after each step; push regularly):
+  1. Engine voice tests against the fake (each class's frequencies and layers at a set speed; Balanced's log equals
+     v1's exactly), then the code.
+  2. Rival voice tests (the two nearest within 60 m; never a ghost; the hand-over fades; pan and Doppler), then the
+     code.
+  3. Ambience tests (each world's loop renders non-silent, ≤ 12 s, seamless; speedFade at 0, 27.8 m/s and top speed
+     gives 0, 0 and −12 dB), then the recipes, rendered in the Worker.
+  4. Crowd and echo tests (distance gains; the echo send inside a pipe stretch of a fake track), then the code.
+  5. The mix pass: every level in audio/mixLevels.ts (one table); the loudness meter with ?perf=1; read −18 ± 2 LUFS
+     over an autopilot race on Neon Bay at the default sliders and say what you measured.
+  6. `music` on (its own commit), then the flag and v1's graph removed (another commit): FEATURE_NAMES becomes
+     `expansion`, an old link with `music` still loads, the golden test is deleted, SOUND TEST and MONO lose their
+     flag checks. Then npm run codebase; README and TDD §8 audio notes.
+  7. e2e: an 8-ship autopilot race on Jade Ruins and on Orbital Ring with every sound: nodes ≤ 150, the audio line's
+     p95 ≤ 1 ms on CI, no console errors; the offline proxy with the engines, rivals, ambience and crowd.
+
+RULES (agreed with the owner; follow exactly):
+- You implement everything yourself, in order. Sub-agents only for read-only lookups.
+- Never merge a PR, push to main, enable auto-merge, or upload to App Store Connect.
+- Audio never builds or schedules a node inside the physics step; the game loop never awaits audio; no console.error
+  from audio code (one console.warn per failure).
+- Before every push: npm run typecheck && npm test && npm run build && npm run size && npm run smoke.
+  On the shared Mac use npm test -- --maxWorkers=3 and npm run smoke -- --workers=1.
+- Never loosen an assertion to go green. Find the root cause and say what it was.
+- Confirm current APIs with Context7 before relying on them (WaveShaperNode, StereoPannerNode, AnalyserNode); if it is
+  missing, use web search and say so in the PR.
+- Never commit ios/App/App.xcodeproj/project.pbxproj. Leave docs/v2/FABLE_PROMPT*.md alone.
+- No session IDs, model names or attribution lines in commits or PR bodies. Run npm run codebase at the end.
+
+THE PR (title "M6d: engine voices, rivals, ambience, the mix; music on"): what shipped; §M6d's "done when" ticked or
+explained; test counts; npm run size against main and the M6 total against its 45 KB line; nodes and the audio line
+from the e2e; the offline proxy's ratio; the loudness measured over a race; any deviation with its reason; the API
+facts checked. Then the owner's device gate (both devices, VITE_FEATURES=expansion): fps against the baseline on Jade
+Ruins and Orbital Ring (p95 ≤ baseline + 1 ms), the ringer switch, AirPods, background and resume, a race by pad only
+and one by touch only, and the listening approval of the sound set as a whole (a race in each class, each world's
+ambience, the crowd, the echo, the mix on the speakers and on AirPods). End with:
+- the preview: https://deploy-preview-<PR#>--machzero.netlify.app/?features=expansion
+- SOUND TEST: ?jukebox=1
+- the iOS command:
+  git fetch && git checkout v2/m6d-mix-release && npm ci && VITE_FEATURES=expansion npm run ios:sync && npm run ios:open
+
+AT THE END OF THE SESSION: report the PR link and preview URL, what the device gate needs, every deviation, and the
+size left; update IMPLEMENTATION.md (M6d built, "As built"; M6 done once merged) and NEXT_SESSION.md with what comes
+next (the X4–X6 world looks when their images arrive).
+```
+
+## M6b built (2026-11-24, PR #55; merged 2026-11-25)
+
+- **Status.** [NCSTATEPACK16/MachZero#55](https://github.com/NCSTATEPACK16/MachZero/pull/55), branch `v2/m6b-music-engine`, base `main`. **Merged 2026-11-25** with the style checklist blank; the owner then chose a snare on 2 and 4 for Neon Bay, and M6c's checklist carries the rest. It was waiting on:
+  - **the style approval** (the checklist in the PR: for `menu`, `neon-bay` and `orbital-ring`, the instruments' sound, the mix, the melody, the lift; APPROVE or REWORK each). **It blocks M6c.** A rejected song is reworked on the M6b PR; a rejected style (instruments or mix) is reworked before M6c, in every instrument the M6c songs will share;
+  - the device check: each song's render time in SOUND TEST (≤ 3 s), p95 in an 8-ship race on Neon Bay and Orbital Ring against the baseline (≤ +1 ms), no crackle, every scene change of decision E, and whether SOUND TEST says the songs rendered in the background or on the main thread;
+  - **the baseline** (still not measured): p95 on pre-M6 `main`, 8 ships, Jade Ruins and Orbital Ring, both devices.
+- **What it built:** IMPLEMENTATION §M6b "As built" is the record, with every deviation (the tail until silent, the intro running on into the loop's first pass, 4-point BLEP, libebur128 K-weighting, the director polled per frame, the instruments still on first recipes).
+- **The owner's size calls:** SOUND TEST is lazy and on-demand chunks do not count; then **the M6 line is 45 KB** (it was 25). M6 is at +28.3 KB; **16.7 KB left** for M6c (+11 KB line) and M6d. A song costs 1.2–1.4 KB gzip; write songs compactly with `songs/build.ts` and reuse patterns.
+- **Listening files:** `npm run songs:export` renders each song (intro + two loop passes, the lift in the second) and a lift A/B to `.song-exports/` (git-ignored; M4A with ffmpeg). Never commit audio.
+- **iOS Worker risk, again:** a WebKit list comment says Workers cannot load from a custom URL scheme (`capacitor://`). The songs then render on the main thread in ~6 ms slices (tested). If the device check confirms "main thread" and the render times are long there, M6c may need to render songs ahead (prefetch earlier) rather than change the engine.
+
+### The M6c prompt (used on 2026-11-29; M6c is built, see "M6c built" above)
+
+```
+You are the Principal Engineer building MachZero, a Three.js + Rapier + Vite anti-gravity racer. It is live at
+https://machzero.netlify.app (MachZero 2.0) and on TestFlight as an iOS app (Capacitor 8, version 1.1.0). The owner
+tests on an iPhone 18 Pro Max and an iPad Air 11" with an 8BitDo SN30 Pro pad in X-input mode, and by touch. Players
+are ages 7 to 70. Repo: NCSTATEPACK16/MachZero. On the owner's Mac it is /Users/johnbradner/Documents/ClaudeWork/MachZero;
+in a cloud container it is the checkout you are in.
+
+GATE: start only after the owner approved the style on the M6b PR (#55). Read the PR's comments first: every
 APPROVE / REWORK line of the style checklist, the device-check numbers (render times, p95 against the baseline,
 "background" or "main thread"), and the baseline p95 on pre-M6 main. If the style is not approved, stop and ask the
 owner (one AskUserQuestion round). If a style rework was asked for (instruments or mix), do it first, on its own
@@ -30,7 +137,7 @@ commit, and re-export the three M6b songs for the owner.
 
 THIS SESSION: build M6c: the other six world songs (sunset-mesa, cryo-station, jade-ruins, tempest-spire,
 cinder-forge, abyss-line), the results theme, the ten stingers, pickStinger, the stinger queue and its duck, and the
-results flow. One PR on branch v2/m6c-songs, based on main if #PRNUM is merged, else stacked on v2/m6b-music-engine
+results flow. One PR on branch v2/m6c-songs, based on main if #55 is merged, else stacked on v2/m6b-music-engine
 (say so in the PR).
 
 READ FIRST, in this order, before writing any code:
