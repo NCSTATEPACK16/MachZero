@@ -26,8 +26,9 @@ describe('the registry and the catalogue', () => {
     }
   });
 
-  it('M6b ships the menu theme, Neon Bay and Orbital Ring', () => {
-    expect(Object.keys(SONGS).sort()).toEqual(expect.arrayContaining(['menu', 'neon-bay', 'orbital-ring']));
+  it('every song and stinger is written (M6c)', () => {
+    expect(CATALOG.every((e) => e.ready)).toBe(true);
+    expect(Object.keys(SONGS).sort()).toEqual(CATALOG.map((e) => e.id).sort());
   });
 });
 

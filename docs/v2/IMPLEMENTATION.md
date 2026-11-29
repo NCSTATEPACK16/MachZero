@@ -1589,7 +1589,7 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
 
 ---
 
-## M6 — Audio: music, sound effects, ambience, the mix — 📐 DESIGNED (2026-11-24; ready to build)
+## M6 — Audio: music, sound effects, ambience, the mix — 🛠 BUILDING (designed 2026-11-24; M6a #54 and M6b #55 merged; M6c built, PR #56; M6d next)
 
 SPEC §8 says what and why. This section is the how. **Design decisions (design interview with the owner, 2026-11-24, 35 questions in two rounds and a summary; settled, don't re-open)** are listed below, first for the whole milestone, then per PR. M6 gives MachZero its soundtrack (8 world songs, a menu theme, a results theme, 8 stingers), the sounds v1 never had (menus, the shop, the results, the road, the 2.1 hazards), an engine voice per class, ambience, and a mix that is safe for children.
 
@@ -1893,7 +1893,7 @@ export interface SongDef {
 }
 ```
 
-- **The validator** (`validateSong(def): string[]`, empty when valid) checks: every token parses; every note is inside its instrument's range (`InstrumentDef.range`, MIDI); drum tracks use only `x`, `X`, `.` and `-`; every pattern name in `intro` and `loop` exists; every track named in a pattern exists in `tracks`; within a pattern all tracks have the same number of bars; `bpm` in 80–160; a world song's loop lasts 60–80 s and its intro ≤ 8 bars; `results` loops 16 bars; a stinger lasts its table length ± 0.25 s; at most 24 voices sound at once (counted from each note's start to the end of its release); the song has at least one `lift: true` track when it is a world song and none otherwise.
+- **The validator** (`validateSong(def): string[]`, empty when valid) checks: every token parses; every note is inside its instrument's range (`InstrumentDef.range`, MIDI); drum tracks use only `x`, `X`, `.` and `-`; every pattern name in `intro` and `loop` exists; every track named in a pattern exists in `tracks`; within a pattern all tracks have the same number of bars (a stinger's: the same number of steps, since no whole number of bars lasts 1.2 s at 80–160 BPM; M6c); `bpm` in 80–160; a world song's loop lasts 60–80 s and its intro ≤ 8 bars; `results` loops 16 bars; a stinger lasts its table length ± 0.25 s; at most 24 voices sound at once (counted from each note's start to the end of its release); the song has at least one `lift: true` track when it is a world song and none otherwise.
 - **The registry** `src/audio/songs/index.ts` maps each id to its def (Worker side). A small catalogue `src/audio/songs/catalog.ts` (`{ id, title, bpm, key, kind: 'world' | 'menu' | 'results' | 'stinger', worldId? }[]`, no notes) is the only song data in the main chunk.
 
 ### M6.5 Budgets
@@ -1912,7 +1912,7 @@ export interface SongDef {
 | `public/game` | + 0 | `npm run size` |
 | One-shot voices | 28 (v1) | The pool's test |
 
-**Memory per song** (44.1 kHz, Float32): a loop of 80 s in stereo is 28.2 MB, its mono lift 14.1 MB, an intro of 15 s 5.3 MB. The cache holds at most: the playing song, the song being prepared, the results theme and the queued stingers while results are near, and the menu theme; anything else is evicted.
+**Memory per song** (44.1 kHz, Float32): a loop of 80 s in stereo is 28.2 MB, its mono lift 14.1 MB, an intro of 15 s 5.3 MB. The cache holds at most: the playing song, the song being prepared, the results theme and the queued stingers while results are near, and the menu theme; anything else is evicted. **Since M6c** the music cache's budget is 97 MB (`MUSIC_CACHE_BYTES`: 100 MB less the presets' 3 MB), so songs, stingers and presets together stay within 100 MB; the ten stingers take 13 MB.
 
 ### M6.6 Warnings and their twins
 
@@ -2047,7 +2047,7 @@ export interface SongDef {
 
 ---
 
-### M6b — The synthesiser, the render Worker, the music player, and the first three songs (style approval) — ✅ BUILT (PR #PRNUM, `v2/m6b-music-engine`; waiting on the owner's style approval and device check)
+### M6b — The synthesiser, the render Worker, the music player, and the first three songs (style approval) — ✅ MERGED (PR #55, `v2/m6b-music-engine`, 2026-11-25; the style checklist was left blank; M6c's PR carries the listening approval of every song)
 
 **Design decisions:**
 - **The DSP** (`src/audio/dsp/`, pure TypeScript, no DOM, no Web Audio): all processing in blocks of 128 samples at 44.1 kHz, Float32. Noise comes from a seeded generator (the song id is the seed), so a render is deterministic.
@@ -2109,7 +2109,7 @@ export interface SongDef {
 - No crackle during a race, in the menus or in SOUND TEST.
 - **The style approval:** listen to `menu`, `neon-bay` and `orbital-ring` in SOUND TEST (with and without the lift) and in a race. Tick each line of the PR's checklist, or write REWORK and what to change. A rejected song is reworked in a follow-up commit on the same PR; a rejected *style* (the instruments or the mix) is reworked before M6c.
 
-**As built (2026-11-24, branch `v2/m6b-music-engine`, PR #PRNUM)** (read before M6c):
+**As built (2026-11-24, branch `v2/m6b-music-engine`, PR #55)** (read before M6c):
 - **Owner input at the start.** Size: trim M6a first (done: SOUND TEST is a lazy chunk; `check-size.mjs` reports on-demand chunks, SOUND TEST and the render fallback, apart and does not count them against the M6 line), then, with the synthesiser measured, **the M6 line raised to 45 KB**. Baseline fps: not measured yet (the device check asks for it). iOS Worker: not checked yet, so the sliced main-thread song path is built and tested as a requirement. Effects to rework: none.
 - **Where things are.**
 
@@ -2160,7 +2160,7 @@ export interface SongDef {
 
 ---
 
-### M6c — The other six world songs, the results theme and the stingers
+### M6c — The other six world songs, the results theme and the stingers — ✅ BUILT (PR #56, `v2/m6c-songs`, base `main`; waiting on the owner's listening approval and device check)
 
 **Design decisions:**
 - **The songs:** `sunset-mesa`, `cryo-station`, `jade-ruins`, `tempest-spire`, `cinder-forge`, `abyss-line`, and `results` (§M6.3), in the style the owner approved in M6b, with any change the approval asked for applied to every song.
@@ -2175,11 +2175,60 @@ export interface SongDef {
 5. e2e: an autopilot World Tour race to the results with `?features=music` plays a stinger, then `results`; SOUND TEST plays all ten songs and ten stingers with `bufferBytes` ≤ 100 MB.
 
 **Done when:**
-- [ ] All ten songs and ten stingers pass the song tests and play in SOUND TEST.
-- [ ] Every results screen (Tour, cup, trial, the season's end) plays the right stinger, then the results theme.
-- [ ] App JS ≤ +11 KB gzip for this PR (measured in M6b: a song costs 1.2–1.4 KB gzip; this line was +4 KB before the synthesiser was measured).
+- [x] All ten songs and ten stingers pass the song tests and play in SOUND TEST (the song tests; the SOUND TEST e2e).
+- [x] Every results screen (Tour, cup, trial, the season's end) plays the right stinger, then the results theme: `pickStinger` covers every case; the queue and the hold are unit-tested through `AudioSystem` (a cup win with an unlock, the champion on the cup standings, RACE AGAIN mid-stinger); the e2e runs the HUD's results flow. The Results screen and the cup standings emit the same events (`results:open`, `results:unlock`, `results:trophy`, `results:medal`, `results:champion`); a device run through each is the owner's check.
+- [x] App JS ≤ +11 KB gzip for this PR: **+6.9 KB** (in play 403.3 → 410.2 KB; the Worker 15.3 → 21.0 KB).
 
 **Owner:** listen to each song (and its lift) and each stinger on the iPhone; tick each line of the PR's checklist or write REWORK. Render times of the six new songs on both devices, from SOUND TEST (≤ 3 s each).
+
+**As built (2026-11-29, branch `v2/m6c-songs`, PR #56)** (read before M6d):
+- **Owner input at the start** (one question round): the M6b PR (#55) was merged with its style checklist blank, and the style question went unanswered, so the M6b style carries on unchanged and the M6c PR's checklist covers every song. **Neon Bay gets a snare on 2 and 4** (the owner's call; its own commit). **iOS renders in the background** (SOUND TEST said so on the iPhone): no earlier prefetch needed. The branch is `v2/m6c-songs`.
+- **Where things are.**
+
+  | File | What |
+  |---|---|
+  | `audio/stingers.ts` | `pickStinger` (§M6.3) and `StingerQueue` (§M6.2): pure, on the audio clock |
+  | `audio/MenuSounds.ts` | Owns the queue: `results:open` opens it with the picked stinger; unlock, trophy, medal and champion add; `tick` starts what is due; `armResults`, `closeResults`, `holdingTheme` |
+  | `audio/MusicPlayer.ts` | `playStinger(id)` (once, onto the music bus, the stinger duck for its written length), `stopStingers(s)`; stingers render with the purpose `'stinger'` |
+  | `audio/AudioSystem.ts` | Per frame (`setScene`): arms the queue when the player finishes, closes it when the results go away, ticks it, and gives the director `stinger: holdingTheme` (the App no longer passes it); `playStinger` for SOUND TEST |
+  | `audio/songs/sunset-mesa.ts` … `abyss-line.ts`, `results.ts`, `stingers.ts` | The six world songs, the results theme and the ten stingers |
+  | `audio/songs/__tests__/measure.test.ts` | `npm run songs:measure` (`SONG=<id>` for some): bands, loudness per section, the lift against the loop, true peak, voices, render time, MiB |
+
+- **The results flow, as built:**
+  - **The theme waits** from the player's finish (`arm`: the theme must not start in the frames before the screen opens and emits `results:open`; at most 6 s) until the queue first drains. Then it fades in (0.5 s) as the last stinger's written length ends; the stinger's tail (≤ 2 s) may still ring under the fade.
+  - **A stinger that arrives after the theme started** (the tally ending late with an unlock; the champion on the cup standings) plays over the theme, which the stinger duck (−10 dB) lowers; the theme is never stopped again.
+  - **The champion** always plays, first: it pushes out a position stinger that has not started and goes ahead of a waiting extra (which then no longer fits the two per screen).
+  - **`results:medal` repeats the trial's opening pick** (both come from the same medal), so a repeat is ignored.
+  - **A stinger not rendered 1.5 s after it was due is skipped.** All ten are prepared from the final lap (before the results theme), with a purpose that never replaces another stinger's request (the client replaces a queued `prepare` with a newer one).
+  - **Leaving the results** (RACE AGAIN's grid card, the menus) drops the queue and fades a stinger that still plays over 0.5 s.
+- **Deviations, each with its reason:**
+  - **A stinger's pattern may end mid-bar.** At 80–160 BPM no whole number of bars lasts 1.2 s (± 0.25), so the validator counts a stinger's steps (its tracks must still agree). Songs keep whole bars. All stingers are at 120 BPM (a 16th is 0.125 s): win 24 steps, podium 20, finish 16, unlock 12, record, trophy and the medals 10 (1.25 s), champion 32.
+  - **`finish` keeps the motif's own rhythm**, on the electric piano, into C add9: "slower" does not fit 2.0 s at the stingers' tempo.
+  - **Cryo Station's "32nd-note" arpeggio runs in 16ths**, up and down across two octaves: 16ths are the step grid's smallest unit.
+  - **Tempest Spire has a kick and hats** (the table lists neither): a four-on-the-floor kick and off-beat hats carry the drive under the clap, as in every other driving song.
+  - **Cinder Forge's lift doubles the bass an octave down only where the FM bass's range allows** (C1 and up): A♯, G♯ and F stay where they are.
+  - **Jade Ruins' lift plays on the off-beats** (the toms' double time on the off-beat 16ths, the high pluck on the off-beat eighths): on the downbeats it stacked on the pluck, the low tom and the bass, and the true peak held the song at −15.3 LUFS (outside ± 1); off them it reads −14.75.
+  - **Titles:** each new song has a name, as M6b's do (`SUNSET MESA — "HIGHWAY 66"`, `CRYO STATION — "COLD START"`, `JADE RUINS — "TEMPLE RUN"`, `TEMPEST SPIRE — "EYE OF THE STORM"`, `CINDER FORGE — "HAMMERFALL"`, `ABYSS LINE — "DEEP BLUE"`, `RESULTS — "VICTORY LAP"`).
+- **Instruments.** No one could listen in the session, so every first-recipe instrument was **measured** against the ones tuned by ear in M6b (one note's loudness, brightness, decay, energy below 120 Hz) and the outliers levelled: `breath-pad` (its band-pass cut 16 dB: now a low-pass over a triangle and a detuned saw), `tri-bass` (all below 120 Hz, inaudible on a phone: an octave square at 12%), `pluck`, `stab`, `blip`, `hat-chip` and `clap` (6–10 dB under), `fm-bass` (+2 dB), the toms (tuned up to 105/155/215 Hz, with a noise attack), `snare-gated` (3 dB over). Used in songs now: `fm-bass`, `tri-bass`, `pulse-chip`, `pluck`, `stab`, `breath-pad`, `flute`, `blip`, `kick-chip`, `snare-gated`, `snare-chip`, `clap`, `hat-chip`, `ride`, `crash`, `shaker`, `tom-lo`, `tom-mid`, `tom-hi`, `metal`, `anvil`. **The owner's ear decides** (the PR's checklist).
+- **The mix, measured per track** (each track rendered alone): every song's parts were set against Neon Bay's balance (kick about −16 LUFS alone, lead −19, snares −22 to −27, the lift's lead −23). Found and fixed: Tempest Spire's thunder toms were its loudest part and set its peaks (now 5 dB under the kick); its clap and hats sat 12–24 dB under the kick; three lift layers sat 19–23 dB under their loop (now −11.6 to −18.4 dB; Neon Bay's is −9.9, Orbital Ring's −20); Abyss Line had almost nothing above 2 kHz (the shaker, rim, bubbles and the flute's breath brought up).
+- **The songs** (Node on a shared 2.1 GHz cloud Xeon; device render times are the owner's check):
+
+  | Song | Loop | Intro | LUFS | True peak | Lift vs loop | Voices | MiB | Render (Node) | Energy: <120 Hz · 120–500 · 0.5–2k · 2–6k · >6k |
+  |---|---|---|---|---|---|---|---|---|---|
+  | `sunset-mesa` | 40 bars, 77.4 s | 4 bars | −14.3 | −1.0 dBFS | −14.5 dB | 16 | 43.1 | 1.0–1.6 s | 73 · 12 · 10 · 3 · 1 % |
+  | `cryo-station` | 32 bars, 69.8 s | 4 bars | −14.0 | −1.5 | −11.7 | 10 | 40.5 | 0.9–1.0 s | 51 · 31 · 12 · 5 · 1 |
+  | `jade-ruins` | 40 bars, 75.0 s | 8 bars | −14.75 | −1.0 | −11.9 | 19 | 44.6 | 1.5–2.1 s | 31 · 49 · 14 · 4 · 2 |
+  | `tempest-spire` | 40 bars, 72.7 s | 4 bars | −14.6 | −1.0 | −17.0 | 19 | 41.1 | 0.9–1.2 s | 71 · 13 · 12 · 3 · 1 |
+  | `cinder-forge` | 40 bars, 68.6 s | 8 bars | −14.0 | −2.0 | −11.6 | 14 | 40.2 | 0.9–1.0 s | 56 · 27 · 12 · 4 · 1 |
+  | `abyss-line` | 32 bars, 73.8 s | 4 bars | −14.0 | −1.5 | −18.4 | 19 | 42.9 | 1.3–1.5 s | 61 · 9 · 28 · 1 · 1 |
+  | `results` | 16 bars, 34.3 s | none | −14.0 | −1.7 | — | 14 | 11.5 | 0.4–0.5 s | 70 · 14 · 12 · 3 · 1 |
+  | (M6b) `neon-bay` with the backbeat | 32 bars, 65.1 s | 4 bars | −14.4 | −1.0 | −9.9 | 17 | 37.3 | 1.4 s | 65 · 19 · 12 · 3 · 1 |
+
+  Stingers: each −14.0 LUFS, true peaks −1.2 (win) to −5.2 dBFS (record), 70–190 ms to render, 13 MB for all ten with their tails.
+- **Size:** app JS in play 403.3 → 410.2 KB gzip, **+6.9 KB for M6c** (the Worker +5.7 KB: seven songs and ten stingers; the page +1.2 KB: the queue, the stinger player, SOUND TEST's row is in its lazy chunk). **M6 so far: +35.2 KB of 45; left: 9.8 KB for M6d.** On demand: SOUND TEST 2.1 KB, the fallback 20.5 KB (it carries the songs too).
+- **Tests:** unit 116 files, 1,191 passed, 3 skipped (the export and the measure, opt-in, and one from before); e2e 40 passed (the six touch specs among them): the race spec now runs on to the stinger and the results theme; the SOUND TEST spec plays all ten songs and all ten stingers.
+- **The offline proxy (`e2e/audio.perf.spec.ts`) now renders on a blank page.** It timed its render while the game ran in the same tab (the backdrop race in SwiftShader and the render Worker), and that contention was most of the number: on this session's 4-core container, back to back, 1.9% of real time on a blank page, 11.2% over the game with `music` off, 17% with it on, and 17.1% on `main` too. It failed its 10% line on `main` as well; and since the touch project depends on the desktop one, the six touch specs never ran. The 10% line is unchanged. M6d's proxy (with the real engines, rivals, ambience and crowd) reads its ratio the same way.
+- **API facts:** nothing new was relied on. `AudioBufferSourceNode` without `loop` plays its buffer once and fires `ended` (MDN), which releases a stinger's nodes.
 
 ---
 

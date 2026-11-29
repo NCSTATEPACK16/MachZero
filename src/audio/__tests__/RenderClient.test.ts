@@ -231,6 +231,23 @@ describe('RenderClient: songs (§M6b step 7)', () => {
     expect(((await newer) as RenderedSong).id).toBe('orbital-ring');
   });
 
+  it('stinger requests never replace one another (the ten are prepared together)', async () => {
+    const w = new FakeWorker();
+    const client = new RenderClient({ makeWorker: () => w, ...fakeTimers() });
+    const first = client.renderSong('menu', 'play');
+    const win = client.renderSong('win', 'stinger');
+    const podium = client.renderSong('podium', 'stinger');
+    expect(client.waiting).toBe(2);
+    w.song(0);
+    await first;
+    await flush();
+    w.song(1);
+    expect(((await win) as RenderedSong).id).toBe('win');
+    await flush();
+    w.song(2);
+    expect(((await podium) as RenderedSong).id).toBe('podium');
+  });
+
   it('without a Worker, renders a song on the main thread in slices, the same samples as at once', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const timers = fakeTimers();

@@ -7,9 +7,12 @@
  *  - drum: a hit from dsp/drums.ts (the note is ignored).
  * A track may override any parameter (`TrackDef.params`). `renderNote` renders one note whole, its release included.
  *
- * Tuned for the first three songs (menu, neon-bay, orbital-ring): saw-pad, saw-lead, pulse-lead, square-arp,
- * saw-bass, fm-epiano, bell, sine-sub, kick, kick-soft, snare, snare-big, hat, hat-open, rim. The others are simple
- * first recipes that M6c tunes by ear.
+ * Tuned by ear for the first three songs (menu, neon-bay, orbital-ring): saw-pad, saw-lead, pulse-lead, square-arp,
+ * saw-bass, fm-epiano, bell, sine-sub, kick, kick-soft, snare, snare-big, hat, hat-open, rim. The others were first
+ * recipes; M6c measured each against those (loudness of one note, brightness, decay, energy below 120 Hz) and
+ * brought the outliers in line: breath-pad (a band-pass that cut 16 dB), tri-bass (all below 120 Hz: an octave
+ * square added), pluck, stab, blip, hat-chip and clap (6–10 dB under), the toms (tuned up, a noise attack), and the
+ * gated snare (3 dB over). The owner's ear decides on the M6c PR.
  */
 import { renderDrum, type DrumParams } from './drums';
 import { drive } from './effects';
@@ -139,26 +142,26 @@ export const INSTRUMENTS: Readonly<Record<InstrumentId, InstrumentDef>> = {
   'hat-open': drum({ kind: 'hat', tune: 330, decay: 0.22, length: 0.5, level: 0.42 }),
   rim: drum({ kind: 'rim', tune: 1650, decay: 0.012, noiseDecay: 0.01, length: 0.07, noise: 0.35, tone: 3500, level: 0.45 }),
 
-  // --- first recipes, tuned in M6c ---
-  'fm-bass': fm([24, 60], { osc: 'sine', ratio: 1, index: 3, indexSus: 0.8, indexDecay: 0.15, a: 0.002, d: 0.3, s: 0.7, r: 0.06, gate: 0.85, drive: 0.5, level: 0.5 }),
-  'tri-bass': synth([24, 60], { osc: 'tri', a: 0.003, d: 0.2, s: 0.85, r: 0.05, gate: 0.85, level: 0.6 }),
+  // --- first recipes, measured and levelled in M6c ---
+  'fm-bass': fm([24, 60], { osc: 'sine', ratio: 1, index: 3, indexSus: 0.8, indexDecay: 0.15, a: 0.002, d: 0.3, s: 0.7, r: 0.06, gate: 0.85, drive: 0.5, level: 0.6 }),
+  'tri-bass': synth([24, 60], { osc: 'tri', osc2: 'pulse', width: 0.5, semi2: 12, mix2: 0.12, a: 0.003, d: 0.2, s: 0.85, r: 0.05, gate: 0.85, level: 0.6 }),
   'pulse-chip': synth([48, 100], { osc: 'pulse', width: 0.125, a: 0.001, d: 0.1, s: 0.8, r: 0.03, gate: 0.85, bits: 6, level: 0.28 }),
-  pluck: synth([40, 96], { osc: 'saw', osc2: 'pulse', mix2: 0.4, filter: 'lp', cutoff: 600, res: 0.2, envAmt: 3, fDecay: 0.08, fSus: 0, keytrack: 0.7, a: 0.001, d: 0.3, s: 0, r: 0.1, gate: 0.5, level: 0.36 }),
-  stab: synth([36, 96], { osc: 'saw', osc2: 'saw', detune: 15, mix2: 0.9, filter: 'lp', cutoff: 900, res: 0.25, envAmt: 2, fDecay: 0.12, fSus: 0.2, a: 0.004, d: 0.2, s: 0.3, r: 0.12, gate: 0.6, level: 0.3 }),
-  'breath-pad': synth([36, 96], { osc: 'tri', osc2: 'sine', semi2: 12, mix2: 0.3, noise: 0.08, filter: 'bp', cutoff: 1200, res: 0.2, a: 0.6, d: 1, s: 0.8, r: 1.2, gate: 1, chorus: 0.4, level: 0.35 }),
+  pluck: synth([40, 96], { osc: 'saw', osc2: 'pulse', mix2: 0.4, filter: 'lp', cutoff: 900, res: 0.3, envAmt: 3, fDecay: 0.12, fSus: 0, keytrack: 0.7, a: 0.001, d: 0.35, s: 0, r: 0.12, gate: 0.5, level: 0.55 }),
+  stab: synth([36, 96], { osc: 'saw', osc2: 'saw', detune: 15, mix2: 0.9, filter: 'lp', cutoff: 1200, res: 0.25, envAmt: 2, fDecay: 0.15, fSus: 0.25, a: 0.004, d: 0.22, s: 0.35, r: 0.12, gate: 0.6, level: 0.45 }),
+  'breath-pad': synth([36, 96], { osc: 'tri', osc2: 'saw', semi2: 12, detune: 6, mix2: 0.25, noise: 0.06, filter: 'lp', cutoff: 1800, res: 0.1, keytrack: 0.4, a: 0.6, d: 1, s: 0.8, r: 1.2, gate: 1, chorus: 0.4, level: 0.5 }),
   flute: synth([60, 96], { osc: 'sine', osc2: 'tri', mix2: 0.25, noise: 0.06, filter: 'lp', cutoff: 3000, a: 0.06, d: 0.3, s: 0.85, r: 0.15, gate: 0.95, vib: 0.2, vibRate: 5, vibDelay: 0.2, level: 0.4 }),
-  blip: synth([48, 100], { osc: 'sine', pitch: 12, pitchDecay: 0.03, a: 0.001, d: 0.12, s: 0, r: 0.05, gate: 0.5, level: 0.35 }),
+  blip: synth([48, 100], { osc: 'sine', osc2: 'tri', semi2: 12, mix2: 0.2, pitch: 12, pitchDecay: 0.03, a: 0.001, d: 0.16, s: 0, r: 0.06, gate: 0.5, level: 0.55 }),
   'kick-chip': drum({ kind: 'kick', tune: 55, drop: 4, decay: 0.2, length: 0.3, crush: 5, hold: 3, level: 0.8 }),
-  'snare-gated': drum({ kind: 'snare', tune: 185, decay: 0.1, length: 0.35, noise: 0.75, tone: 2200, gate: 0.18, level: 0.75 }),
+  'snare-gated': drum({ kind: 'snare', tune: 185, decay: 0.1, length: 0.35, noise: 0.75, tone: 2200, gate: 0.18, level: 0.62 }),
   'snare-chip': drum({ kind: 'snare', tune: 200, decay: 0.05, noiseDecay: 0.09, length: 0.2, noise: 0.8, tone: 3000, crush: 4, hold: 4, level: 0.6 }),
-  clap: drum({ kind: 'clap', tune: 0, decay: 0.1, noiseDecay: 0.12, length: 0.35, noise: 1, tone: 1200, level: 0.6 }),
-  'hat-chip': drum({ kind: 'hat', tune: 360, decay: 0.03, length: 0.08, crush: 4, hold: 4, level: 0.3 }),
+  clap: drum({ kind: 'clap', tune: 0, decay: 0.1, noiseDecay: 0.12, length: 0.35, noise: 1, tone: 1400, level: 0.75 }),
+  'hat-chip': drum({ kind: 'hat', tune: 360, decay: 0.03, length: 0.08, crush: 5, hold: 3, level: 0.5 }),
   ride: drum({ kind: 'cymbal', tune: 520, ratio: 2.76, index: 2, decay: 0.9, noiseDecay: 0.3, length: 1.4, level: 0.25 }),
   crash: drum({ kind: 'cymbal', tune: 410, ratio: 3.17, index: 4, decay: 1.2, noiseDecay: 1, length: 2, level: 0.35 }),
   shaker: drum({ kind: 'shaker', tune: 0, decay: 0.05, length: 0.12, noise: 1, level: 0.3 }),
-  'tom-lo': drum({ kind: 'tom', tune: 90, drop: 1.6, decay: 0.3, length: 0.5, level: 0.7 }),
-  'tom-mid': drum({ kind: 'tom', tune: 130, drop: 1.6, decay: 0.26, length: 0.45, level: 0.65 }),
-  'tom-hi': drum({ kind: 'tom', tune: 180, drop: 1.6, decay: 0.22, length: 0.4, level: 0.6 }),
+  'tom-lo': drum({ kind: 'tom', tune: 105, drop: 1.6, decay: 0.3, length: 0.5, noise: 0.2, level: 0.7 }),
+  'tom-mid': drum({ kind: 'tom', tune: 155, drop: 1.6, decay: 0.26, length: 0.45, noise: 0.2, level: 0.65 }),
+  'tom-hi': drum({ kind: 'tom', tune: 215, drop: 1.6, decay: 0.22, length: 0.4, noise: 0.2, level: 0.6 }),
   metal: drum({ kind: 'metal', tune: 380, ratio: 1.41, index: 5, decay: 0.25, length: 0.45, level: 0.4 }),
   anvil: drum({ kind: 'metal', tune: 900, ratio: 2.73, index: 3, decay: 0.5, length: 0.8, level: 0.4 }),
 };

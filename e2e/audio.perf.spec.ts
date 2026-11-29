@@ -7,10 +7,15 @@ import { expect, test } from '@playwright/test';
  * a StereoPanner each); an ambience loop and a crowd loop; 12 one-shots a second, each built as it plays and let go
  * as it ends (as the SFX bank does); the master's compressor, limiter and soft clip. The engine voices, ambience and crowd are M6d's; here they are stand-ins of the planned shape.
  * The ratio is printed for the PR; the test fails only above 10% (it catches a blow-up, not a device number).
+ *
+ * It renders on a blank page, not over the game: the game's own frames (the menu's backdrop race in SwiftShader, and
+ * with `music` the render Worker) share the CPU with the offline render and were most of what it measured. On a
+ * 4-core cloud container, back to back: 1.9% of real time on a blank page, 11.2% over the game with `music` off,
+ * 17% with it on (on `main` too, 17.1%). The graph is the same Web Audio either way.
  */
 test('the race graph renders 30 s offline at under 10% of real time', async ({ page }) => {
   test.setTimeout(120_000);
-  await page.goto('/?features=music');
+  await page.goto('about:blank');
   const r = await page.evaluate(async () => {
     const SR = 44100;
     const SECONDS = 30;

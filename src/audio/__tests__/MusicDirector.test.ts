@@ -75,6 +75,13 @@ describe('MusicDirector: the scene changes of §E', () => {
     expect(d.update(base({ route: 'race', race: 'racing', playerLap: 1 })).lift).toBe(false);
   });
 
+  it('the final lap prepares the ten stingers first, then the results theme (M6c)', () => {
+    d = new MusicDirector(() => true);
+    toRace();
+    const c = d.update(base({ route: 'race', race: 'racing', playerLap: 2 }));
+    expect(c.prepare).toEqual(['win', 'podium', 'finish', 'record', 'unlock', 'trophy', 'medal-bronze', 'medal-silver', 'medal-gold', 'champion', 'results']);
+  });
+
   it('the player finishes: the song fades out over 1.5 s', () => {
     toRace();
     d.update(base({ route: 'race', race: 'racing', playerLap: 2 }));

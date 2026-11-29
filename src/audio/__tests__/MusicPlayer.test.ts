@@ -399,3 +399,59 @@ async function setup2(p: { player: MusicPlayer }): Promise<{ player: MusicPlayer
   FakeAudioContext.reset('running');
   return setup();
 }
+
+/** A rendered stinger at 120 BPM: `seconds` written, plus a 1 s tail. */
+function stinger(id: string, seconds: number): RenderedSong {
+  const n = Math.round((seconds + 1) * SR);
+  return { ...rendered(id, { intro: false, lift: false }), loop: [new Float32Array(n), new Float32Array(n)], loopSamples: n, introBars: seconds / 2, loopBars: 0 };
+}
+
+describe('MusicPlayer: stingers (§M6c)', () => {
+  it('renders stingers with their own purpose, so preparing all ten never replaces one with the next', async () => {
+    const p = await setup();
+    p.player.apply(cue({ song: 'neon-bay', key: 'neon-bay#0', prepare: ['win', 'podium', 'results'] }));
+    expect(p.src.asked.map((a) => `${a.id}:${a.purpose}`)).toEqual(['neon-bay:play', 'win:stinger', 'podium:stinger', 'results:prepare']);
+  });
+
+  it('plays a rendered stinger straight onto the music bus (not through the song duck), ducking the song for its written length', async () => {
+    const p = await setup();
+    await play(p);
+    p.player.apply(cue({ song: 'neon-bay', key: 'neon-bay#0', restart: false, prepare: ['win'] }));
+    p.src.land('win', stinger('win', 3));
+    await flush();
+    const t = p.ac.currentTime;
+    expect(p.player.playStinger('win')).toBe(3);
+    const src = sources(p.ac).at(-1)!;
+    expect(src.prop('loop')).not.toBe(true);
+    const gain = [...src.outputs][0] as unknown as FakeAudioNode;
+    expect([...gain.outputs]).toContain(p.engine.music as unknown);
+    p.player.tick();
+    expect(p.player.debug().duckDb).toBe(-10);
+    p.ac.currentTime = t + 3.1;
+    p.player.tick();
+    expect(p.player.debug().duckDb).toBe(0);
+  });
+
+  it('a stinger not rendered yet is asked for and answers null', async () => {
+    const p = await setup();
+    expect(p.player.playStinger('record')).toBeNull();
+    expect(p.src.asked.map((a) => `${a.id}:${a.purpose}`)).toEqual(['record:stinger']);
+    expect(p.player.playStinger('record')).toBeNull();
+    expect(p.src.asked.length).toBe(1);
+  });
+
+  it('stopStingers fades a playing stinger out and frees its nodes when it ends', async () => {
+    const p = await setup();
+    p.player.apply(cue({ song: null, key: '', prepare: ['finish'] }));
+    p.src.land('finish', stinger('finish', 2));
+    await flush();
+    const before = p.engine.nodeCount;
+    p.player.playStinger('finish');
+    expect(p.engine.nodeCount).toBe(before + 2);
+    p.player.stopStingers(0.3);
+    const src = sources(p.ac).at(-1)!;
+    expect(lines(p.ac, new RegExp(`#${src.id}\\.stop`)).length).toBe(1);
+    (src as unknown as { onended: (() => void) | null }).onended?.();
+    expect(p.engine.nodeCount).toBe(before);
+  });
+});

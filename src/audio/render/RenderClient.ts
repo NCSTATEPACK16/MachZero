@@ -4,7 +4,8 @@
  * - The Worker is created on the first request (the App makes that request after the first rendered frame, with
  *   `music` on).
  * - One request at a time. A newer song request for the same purpose ('play' or 'prepare') replaces one still
- *   waiting in the queue (that one answers null).
+ *   waiting in the queue (that one answers null). Stinger requests ('stinger') never replace one another: the ten
+ *   are prepared together.
  * - A song the Worker cannot render answers `{ ok: false, error }`: the request answers null, with one
  *   `console.warn`.
  * - Fallback: if `new Worker` throws, the Worker reports an error, or there is no answer in time (10 s for the first
@@ -15,6 +16,7 @@
 import type { RenderedSong } from '../dsp/render';
 import type { PresetId } from '../sfx/presetMeta';
 import type { MusicId } from '../songs/format';
+import type { RenderPurpose } from '../MusicPlayer';
 import type { FallbackModule } from './fallback';
 import type { PresetReply, PresetRequest, SongReply, SongRequest } from './protocol';
 
@@ -61,7 +63,7 @@ function defaultWorker(): WorkerLike {
 
 type Job =
   | { kind: 'presets'; ids: readonly PresetId[]; sampleRate: number; resolve: (r: RenderResult) => void }
-  | { kind: 'song'; id: MusicId; purpose: 'play' | 'prepare'; resolve: (r: RenderedSong | null) => void };
+  | { kind: 'song'; id: MusicId; purpose: RenderPurpose; resolve: (r: RenderedSong | null) => void };
 
 export class RenderClient {
   private worker: WorkerLike | null = null;
@@ -106,9 +108,9 @@ export class RenderClient {
   }
 
   /** Render a song (null when it cannot be had, or when a newer request for the same purpose replaced this one). */
-  renderSong(id: MusicId, purpose: 'play' | 'prepare'): Promise<RenderedSong | null> {
+  renderSong(id: MusicId, purpose: RenderPurpose): Promise<RenderedSong | null> {
     return new Promise((resolve) => {
-      for (let i = this.queue.length - 1; i >= 0; i--) {
+      for (let i = this.queue.length - 1; i >= 0 && purpose !== 'stinger'; i--) {
         const j = this.queue[i];
         if (j.kind === 'song' && j.purpose === purpose) {
           this.queue.splice(i, 1);

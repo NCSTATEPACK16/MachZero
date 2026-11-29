@@ -7,8 +7,8 @@
  *   B   long, high notes over 16th hats (the lead's vibrato sings)
  *   A′  the theme again, starting high the second time, peaking on B5
  *   C   a breakdown: four bars without the lead or the kick, then a line that falls to B4, which leads to A4 at the top
- * Drums: a four-on-the-floor kick, hats, and a big snare once every two bars (beat 3), which leaves room for the
- * effects. The bass pumps under the kick.
+ * Drums: a four-on-the-floor kick, hats, a snare on 2 and 4 (the owner's call on the M6b style checklist), and a
+ * big snare once every two bars (beat 3), which leaves room for the effects. The bass pumps under the kick.
  * Lift (the final lap): a pulse-lead counter-melody an octave above the lead, and open hats on the off-beats.
  */
 import type { SongDef } from './format';
@@ -32,6 +32,8 @@ const HAT8 = hits('x.x.X.x.x.x.X.x.');
 const HAT16 = hits('xxXxxxXxxxXxxxXx');
 /** The big snare: beat 3 of every second bar. */
 const BIG = join(rest(1), hits('........X.......'));
+/** The backbeat: beats 2 and 4. */
+const BACK = hits('....x.......x...');
 const OPEN = hits('..x...x...x...x.');
 
 const THEME_1 = 'A4:2 C5:2 E5:4 D5:2 C5:2 D5:4 | C5:4 A4:4 .:4 A4:2 C5:2 | E5:2 G5:2 E5:4 D5:2 C5:2 D5:4 | D5:8 B4:4 .:4';
@@ -47,6 +49,7 @@ export const neonBay: SongDef = {
   tracks: {
     kick: { instrument: 'kick', gain: 0.68 },
     snare: { instrument: 'snare-big', gain: 0.55, reverb: 0.55 },
+    back: { instrument: 'snare', gain: 0.4, pan: 0.05, reverb: 0.25 },
     hat: { instrument: 'hat', gain: 0.34, pan: 0.25 },
     bass: { instrument: 'saw-bass', gain: 0.42, pump: { by: 'kick', depth: 0.45, release: 0.2 } },
     arp: { instrument: 'square-arp', gain: 0.3, pan: -0.25, delay: 0.3 },
@@ -66,6 +69,7 @@ export const neonBay: SongDef = {
     A: {
       kick: rep(KICK, 8),
       snare: rep(BIG, 4),
+      back: rep(BACK, 8),
       hat: rep(HAT8, 8),
       bass: bass(PROG),
       arp: arps(PROG),
@@ -77,6 +81,7 @@ export const neonBay: SongDef = {
     B: {
       kick: rep(KICK, 8),
       snare: rep(BIG, 4),
+      back: rep(BACK, 8),
       hat: rep(HAT16, 8),
       bass: bass(PROG),
       arp: arps(PROG),
@@ -88,6 +93,7 @@ export const neonBay: SongDef = {
     A2: {
       kick: rep(KICK, 8),
       snare: rep(BIG, 4),
+      back: rep(BACK, 8),
       hat: rep(HAT8, 8),
       bass: bass(PROG),
       arp: arps(PROG),
@@ -99,6 +105,7 @@ export const neonBay: SongDef = {
     C: {
       kick: join(rest(4), rep(KICK, 4)),
       snare: join(rest(2), BIG, rep(BIG, 2)),
+      back: join(rest(4), rep(BACK, 3), hits('....x...x.x.xxxx')),
       hat: join(rep(HAT8, 4), rep(HAT16, 4)),
       bass: join(rest(2), bass(['C', 'G']), bass(PROG.slice(4))),
       arp: arps(PROG),

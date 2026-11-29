@@ -11,7 +11,7 @@
  * | The grid card, or the countdown          | the world song from its intro, fading in over 0.3 s          |
  * | The final lap                            | the lift (the player brings it in at the next bar line)      |
  * | The player finishes                      | the song fades out over 1.5 s                                |
- * | The results open                         | the stinger (M6c), then the results theme in over 0.5 s      |
+ * | The results open                         | the stinger, then the results theme in over 0.5 s            |
  * | RACE AGAIN, or a restart                 | the song fades out over 0.5 s; the world song from its intro |
  * | Results or pause → the menus             | a 1.0 s crossfade to the menu theme                          |
  * | The cup standings                        | the results theme keeps playing                              |
@@ -22,7 +22,7 @@ import { CONFIG } from '../core/config';
 import type { RaceState } from '../core/contracts';
 import type { WorldId } from '../content/worlds';
 import type { RouteName } from '../app/routes';
-import type { MusicId } from './songs/format';
+import { STINGER_IDS, type MusicId } from './songs/format';
 
 export const FADES = {
   bootIn: 1.5,
@@ -58,7 +58,7 @@ export interface MusicInput {
   playerFinished: boolean;
   /** The HUD's results panel (the no-menu flows). */
   resultsOpen: boolean;
-  /** A results stinger is playing (M6c). */
+  /** The results theme waits for the stingers (M6c: from the finish until the stinger queue first drains). */
   stinger: boolean;
   /** SOUND TEST's song, or null. */
   jukebox: JukeboxPick | null;
@@ -179,7 +179,11 @@ export class MusicDirector {
     // The backdrop's world in the menus; the results theme from the final lap; the menu theme from the results.
     if (i.route !== 'race' && i.route !== 'results' && i.worldId) add(i.worldId);
     if (i.route === 'loading' && i.worldId) add(i.worldId);
-    if (t.lift || i.playerFinished) add('results');
+    // From the final lap: the stingers (all ten are small; rendered together), then the results theme.
+    if (t.lift || i.playerFinished) {
+      for (const id of STINGER_IDS) add(id);
+      add('results');
+    }
     if (i.route === 'results' || i.race === 'results' || i.route === 'cup') add('menu');
     if (!this.played) add('menu');
     return out;
