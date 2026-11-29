@@ -13,7 +13,7 @@
  * context is not running after a resume (iOS can leave it `interrupted`).
  */
 import { clamp } from '../core/math';
-import { AMBIENCE_LEVEL, ECHO, MUSIC_TRIM, UI_LEVEL } from './mixLevels';
+import { AMBIENCE_LEVEL, ECHO, MUSIC_TRIM, OUTPUT_TRIM, UI_LEVEL } from './mixLevels';
 
 /** v1's master level at MASTER = 1. */
 export const MASTER_LEVEL = 0.8;
@@ -278,13 +278,18 @@ export class AudioEngine {
     mono.channelCount = 1;
     mono.channelCountMode = 'explicit';
     mono.channelInterpretation = 'speakers';
-    compressor.connect(limiter);
+    // The output trim (M6d's mix pass): after v1's compressor, which works hard at race levels, so a lower input would
+    // barely lower its output.
+    const trim = ac.createGain();
+    trim.gain.value = OUTPUT_TRIM;
+    compressor.connect(trim);
+    trim.connect(limiter);
     limiter.connect(clip);
     mono.connect(ac.destination);
     this.limiter = limiter;
     this.clip = clip;
     this.monoNode = mono;
-    this.made(3);
+    this.made(4);
     this.wireOutput();
   }
 

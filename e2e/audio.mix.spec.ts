@@ -92,23 +92,39 @@ for (const world of ['jade-ruins', 'orbital-ring']) {
 
 test('the mix measures −18 ± 2 LUFS over an autopilot race on Neon Bay at the default sliders', async ({ page }) => {
   test.skip(!process.env.MEASURE_LOUDNESS, 'a measurement for the mix pass: MEASURE_LOUDNESS=1');
-  test.setTimeout(900_000);
+  test.setTimeout(1_500_000);
   await page.goto('/?autopilot=1&perf=1&debug=1&quality=low&world=neon-bay&features=music');
   await page.waitForFunction(() => (window as unknown as { __machzero?: Debug }).__machzero?.race !== undefined, undefined, { timeout: 60_000 });
   await unlock(page);
-  // Restart so the meter covers the race from its countdown, with the song ready.
   await expect.poll(async () => (await audio(page)).song, { timeout: 120_000 }).toBe('neon-bay');
-  await page.evaluate(() => (window as unknown as { __machzero: { restartRace(): void } }).__machzero.restartRace());
-  const t0 = Date.now();
-  const samples: string[] = [];
-  for (;;) {
-    await page.waitForTimeout(5000);
+  type Sliders = { music: number; effects: number };
+  /** Restart (the meter starts again at the countdown) and read the loudness after `seconds`, or at the results. */
+  const measure = async (sl: Sliders, seconds: number) => {
+    await page.evaluate((v) => {
+      const s = (window as unknown as { __machzero: { app: { settings: { musicVolume: { value: number }; sfxVolume: { value: number } } } } }).__machzero.app.settings;
+      s.musicVolume.value = v.music;
+      s.sfxVolume.value = v.effects;
+      (window as unknown as { __machzero: { restartRace(): void } }).__machzero.restartRace();
+    }, sl);
+    const t0 = Date.now();
+    const log: string[] = [];
+    for (;;) {
+      await page.waitForTimeout(5000);
+      const a = await audio(page);
+      const st = await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.race?.state);
+      log.push(`${((Date.now() - t0) / 1000).toFixed(0)} s: S ${a.loudness?.short.toFixed(1)} I ${a.loudness?.integrated.toFixed(1)}`);
+      if (st === 'results' || Date.now() - t0 > seconds * 1000) break;
+    }
     const a = await audio(page);
-    const st = await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.race?.state);
-    samples.push(`${((Date.now() - t0) / 1000).toFixed(0)} s: S ${a.loudness?.short.toFixed(1)} I ${a.loudness?.integrated.toFixed(1)} (${a.song})`);
-    if (st === 'results' || Date.now() - t0 > 800_000) break;
-  }
-  const a = await audio(page);
-  console.log(`[loudness] Neon Bay, default sliders: integrated ${a.loudness?.integrated.toFixed(2)} LUFS over ${((Date.now() - t0) / 1000).toFixed(0)} s\n  ${samples.join('\n  ')}`);
-  expect(Math.abs((a.loudness?.integrated ?? 0) + 18)).toBeLessThanOrEqual(2);
+    return { integrated: a.loudness?.integrated ?? NaN, seconds: (Date.now() - t0) / 1000, log };
+  };
+  // The parts first (100 s of racing each), then the whole race at the default sliders.
+  const fx = await measure({ music: 0, effects: 1 }, 100);
+  const music = await measure({ music: 0.7, effects: 0 }, 100);
+  const all = await measure({ music: 0.7, effects: 1 }, 800);
+  console.log(
+    `[loudness] Neon Bay: effects alone ${fx.integrated.toFixed(2)} LUFS (${fx.seconds.toFixed(0)} s); music alone ${music.integrated.toFixed(2)} (${music.seconds.toFixed(0)} s); ` +
+      `the whole race at the default sliders ${all.integrated.toFixed(2)} LUFS over ${all.seconds.toFixed(0)} s\n  ${all.log.join('\n  ')}`,
+  );
+  expect(Math.abs(all.integrated + 18)).toBeLessThanOrEqual(2);
 });

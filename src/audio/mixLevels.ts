@@ -6,6 +6,13 @@
 import type { WorldId } from '../content/worlds';
 import type { EngineClass } from './EngineVoice';
 
+/**
+ * The whole mix, after the master's compressor (§M6d's mix pass; SPEC §8.6: −18 LUFS at the default sliders). An
+ * autopilot race on Neon Bay at the default sliders measured −13.2 LUFS integrated on the perf overlay's meter
+ * without it: v1's effects at race speed (the wind above all) are loud, and v1's compressor holds them there.
+ */
+export const OUTPUT_TRIM = 0.575;
+
 /** The buses (§M6.1): the music's fixed trim against the effects (−6 dB), the ui and the ambience against EFFECTS. */
 export const MUSIC_TRIM = 0.5;
 export const UI_LEVEL = 0.7;

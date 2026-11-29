@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { OUTPUT_TRIM } from '../mixLevels';
 import { AudioEngine, CLIP_CEILING, softClipCurve } from '../AudioEngine';
 import { FakeAudioContext, makeFakeDom, type FakeAudioNode, type FakeDom } from './fakeAudio';
 
@@ -52,7 +53,9 @@ describe('AudioEngine', () => {
     const e = new AudioEngine(true);
     e.setLevels({ master: 1, music: 0.7, effects: 1, muted: false });
     dom.fire('pointerdown');
-    expect(chainToDestination(node(e.sfx))).toEqual(['Gain', 'Gain', 'DynamicsCompressor', 'DynamicsCompressor', 'WaveShaper', 'Destination']);
+    // sfx → master → compressor → the output trim (M6d) → limiter → soft clip → destination.
+    expect(chainToDestination(node(e.sfx))).toEqual(['Gain', 'Gain', 'DynamicsCompressor', 'Gain', 'DynamicsCompressor', 'WaveShaper', 'Destination']);
+    expect([...node(e.compressor).outputs][0].param('gain').value).toBeCloseTo(OUTPUT_TRIM);
     for (const bus of [e.music, e.ui, e.ambience]) expect([...node(bus).outputs][0]).toBe(node(e.master));
     const lim = node(e.limiter);
     expect([lim.param('threshold').value, lim.param('knee').value, lim.param('ratio').value, lim.param('attack').value, lim.param('release').value]).toEqual([-4, 0, 20, 0.001, 0.1]);
@@ -79,7 +82,7 @@ describe('AudioEngine', () => {
     expect(fb.param('gain').value).toBeCloseTo(0.35);
     expect([...fb.outputs]).toEqual([delay]);
     expect([...lp.outputs]).toContain(node(e.master));
-    expect(e.nodeCount).toBe(13);
+    expect(e.nodeCount).toBe(14);
   });
 
   it('keeps the soft clip under −3 dBFS for any input', () => {
