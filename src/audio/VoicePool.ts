@@ -22,9 +22,12 @@ export class VoicePool {
     this.order = new Array<number>(size).fill(0);
   }
 
-  /** Take a slot for a sound of `priority` starting at `now`. The caller stops the stolen voice before reusing it. */
-  claim(priority: Priority, now: number): Claim {
-    const free = this.prio.indexOf(-1);
+  /**
+   * Take a slot for a sound of `priority` starting at `now`. The caller stops the stolen voice before reusing it.
+   * `steal` (the node budget is spent, §M6.5): take no free slot, only a lower priority's voice.
+   */
+  claim(priority: Priority, now: number, steal = false): Claim {
+    const free = steal ? -1 : this.prio.indexOf(-1);
     if (free >= 0) {
       this.take(free, priority, now);
       return { slot: free };

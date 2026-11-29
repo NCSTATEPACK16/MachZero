@@ -17,11 +17,12 @@ import { buildGeysers, GEYSER_TIME, GEYSER_WARNING, geyserActive, geyserWarning 
 import { buildJets, JET_TIME, JET_WARNING, jetActive, jetWarning } from '../track/features/jet';
 import { buildStrikes, STRIKE_TIME, STRIKE_WARNING, strikeActive, strikeWarning } from '../track/features/lightning';
 import type { TimedPoint } from '../track/features/timedField';
-import type { AmbiencePlayer } from './AmbiencePlayer';
+import type { AmbienceFrame, AmbiencePlayer } from './AmbiencePlayer';
 import type { AudioEngine } from './AudioEngine';
 import { EngineVoice, engineClassOf, type EngineClass } from './EngineVoice';
 import { ENGINE_TRIM } from './mixLevels';
-import { RivalVoices } from './RivalVoices';
+import { ParamSender } from './ParamSender';
+import { RivalVoices, type RivalFrame } from './RivalVoices';
 import type { PlayOptions, SfxBank } from './SfxBank';
 import { PRESET_LEVELS } from './sfx/presetMeta';
 import type { SoundId } from './soundTable';
@@ -77,12 +78,8 @@ export function panFor(point: Vector3, player: Pick<ShipState, 'position' | 'qua
 
 /** Whether `u` is inside a closed pipe or Spine stretch (`uClosedStart..uClosedEnd`, which may wrap past 0). */
 export function inClosed(track: Pick<FrameContext['track'], 'pipes' | 'spines'>, u: number): boolean {
-  for (const s of [...track.pipes, ...track.spines]) {
-    const a = s.uClosedStart;
-    const b = s.uClosedEnd;
-    if (a <= b ? u >= a && u <= b : u >= a || u <= b) return true;
-  }
-  return false;
+  const inside = (s: { uClosedStart: number; uClosedEnd: number }) => (s.uClosedStart <= s.uClosedEnd ? u >= s.uClosedStart && u <= s.uClosedEnd : u >= s.uClosedStart || u <= s.uClosedEnd);
+  return track.pipes.some(inside) || track.spines.some(inside);
 }
 
 /** Built hazard timelines for one track (cached by track object). */
@@ -107,6 +104,13 @@ export class RaceSounds {
   ambience: AmbiencePlayer | null = null;
   /** The two rival engines. */
   rivals: RivalVoices | null = null;
+  /** Every other audio update: the slow voices' turn. */
+  private slow = false;
+  /** Every continuous voice's param targets go through here (unchanged targets are not sent again). */
+  private readonly send = new ParamSender();
+  private readonly ambienceFrame: AmbienceFrame = { worldId: '', on: false, speed: 0, toLine: 0 };
+  private readonly rivalFrame: RivalFrame = { player: null as unknown as ShipState, ships: [], live: false, pan: (pt) => panFor(pt, this.rivalFrame.player, this.panTmp) };
+  private readonly panTmp = new Vector3();
   private windFilter: BiquadFilterNode | null = null;
   private windGain: GainNode | null = null;
   private scrapeFilter: BiquadFilterNode | null = null;
@@ -126,6 +130,7 @@ export class RaceSounds {
   private readonly ahead = new Vector3();
   private readonly tmp = new Vector3();
   private readonly lastImpact = new Map<ShipId, number>();
+  private readonly lastPairHit = new Map<number, number>();
   private readonly offs: Array<() => void> = [];
   private readonly queue: Queued[] = [];
   private timelines: Timelines | null = null;
@@ -201,6 +206,7 @@ export class RaceSounds {
     this.frame = null;
     this.scrape = 0;
     this.lastImpact.clear();
+    this.lastPairHit.clear();
     this.timelines = null;
     this.paused = false;
     this.iceOn = false;
@@ -210,7 +216,7 @@ export class RaceSounds {
     if (!ac) return;
     const t = ac.currentTime;
     this.voice?.silence(t, 0.08);
-    for (const g of [this.windGain, this.scrapeGain, this.humGain]) g?.gain.setTargetAtTime(0, t, 0.08);
+    for (const g of [this.windGain, this.scrapeGain, this.humGain]) if (g) this.send.target(g.gain, 0, t, 0.08);
     this.silenceM6(t, 0.08);
   }
 
@@ -275,24 +281,32 @@ export class RaceSounds {
 
     // Wind
     const windLevel = live ? 0.28 * ratio * ratio : 0;
-    this.windGain?.gain.setTargetAtTime(windLevel, t, fade ?? 0.12);
-    this.windFilter?.frequency.setTargetAtTime(350 + 2600 * Math.min(ratio, 1.3), t, 0.12);
+    if (this.windGain) this.send.target(this.windGain.gain, windLevel, t, fade ?? 0.12);
+    if (this.windFilter) this.send.target(this.windFilter.frequency, 350 + 2600 * Math.min(ratio, 1.3), t, 0.12);
 
     // Pit hum
     const humOn = live && p.inPit;
-    this.humGain?.gain.setTargetAtTime(humOn ? 0.05 : 0, t, fade ?? (humOn ? 0.15 : 0.3));
+    if (this.humGain) this.send.target(this.humGain.gain, humOn ? 0.05 : 0, t, fade ?? (humOn ? 0.15 : 0.3));
     if (humOn) {
       const rise = 1 + (p.energy / p.def.stats.energyMax) * 0.5;
-      this.humOscs.forEach((o, i) => o.frequency.setTargetAtTime([196, 294.3, 392.6][i] * rise, t, 0.2));
+      this.humOscs.forEach((o, i) => this.send.target(o.frequency, [196, 294.3, 392.6][i] * rise, t, 0.2));
     }
 
     // Rail scrape
-    this.scrapeGain?.gain.setTargetAtTime(this.scrape * 0.32, t, fade ?? 0.03);
-    this.scrapeFilter?.frequency.setTargetAtTime(900 + this.scrape * 3200, t, 0.04);
+    if (this.scrapeGain) this.send.target(this.scrapeGain.gain, this.scrape * 0.32, t, fade ?? 0.03);
+    if (this.scrapeFilter) this.send.target(this.scrapeFilter.frequency, 900 + this.scrape * 3200, t, 0.04);
 
-    if (this.ambience) {
+    // The slow voices (the rivals, the ambience and the crowd) update at half the rate: 20 Hz is smooth under their
+    // time constants, and it halves their main-thread cost (§M6.5's audio line).
+    this.slow = !this.slow;
+    if (this.ambience && this.slow) {
       const u = p.trackU;
-      this.ambience.update(t, { worldId: ctx.track.worldId, on: (live || state === 'results') && !this.paused, speed: p.speed, toLine: Math.min(u, 1 - u) * ctx.track.length });
+      const af = this.ambienceFrame;
+      af.worldId = ctx.track.worldId;
+      af.on = (live || state === 'results') && !this.paused;
+      af.speed = p.speed;
+      af.toLine = Math.min(u, 1 - u) * ctx.track.length;
+      this.ambience.update(t, af);
     }
 
     this.mineBeep(ctx, dt);
@@ -482,6 +496,14 @@ export class RaceSounds {
     if (g <= 0.02) return;
     const i = clamp(0.35 + intensity, 0, 1) * g;
     const player = this.isPlayer(a) || this.isPlayer(b);
+    // One hit sound per pair per 0.15 s on the audio clock, as for the rails: the hits a frame drains start at the
+    // same instant, and one pair's hits stacked there are one sound (that churned the voice pool, M6d).
+    const ac = this.engine.ac;
+    const key = Math.min(a, b) * 4096 + Math.max(a, b);
+    if (ac) {
+      if (ac.currentTime - (this.lastPairHit.get(key) ?? -1) <= 0.15) return;
+      this.lastPairHit.set(key, ac.currentTime);
+    }
     this.play('hit.ship', { gain: i, priority: player ? 1 : 2, pan: !player ? this.panOf(a) : 0 });
   }
 
@@ -531,7 +553,7 @@ export class RaceSounds {
     if (!ac || !paused) return;
     const t = ac.currentTime;
     this.voice?.silence(t, PAUSE_TAU);
-    for (const g of [this.windGain, this.scrapeGain, this.humGain]) g?.gain.setTargetAtTime(0, t, PAUSE_TAU);
+    for (const g of [this.windGain, this.scrapeGain, this.humGain]) if (g) this.send.target(g.gain, 0, t, PAUSE_TAU);
     this.silenceM6(t, PAUSE_TAU);
   }
 
@@ -541,7 +563,7 @@ export class RaceSounds {
     this.engine.setEcho(false);
     for (const v of [this.ice, ...this.telegraphs.values()]) {
       if (!v) continue;
-      v.gain.gain.setTargetAtTime(0, t, tau);
+      this.send.target(v.gain.gain, 0, t, tau);
       v.on = false;
     }
   }
@@ -555,7 +577,7 @@ export class RaceSounds {
     if (on && !v.on) this.bank.note('ice.crackle');
     v.on = on;
     // 80 ms in, 200 ms out.
-    v.gain.gain.setTargetAtTime(on && !this.paused ? v.level : 0, ac.currentTime, on ? 0.08 / 3 : 0.2 / 3);
+    this.send.target(v.gain.gain, on && !this.paused ? v.level : 0, ac.currentTime, on ? 0.08 / 3 : 0.2 / 3);
   }
 
   /** A looping preset voice on the sfx bus, silent until its level is set. */
@@ -612,14 +634,20 @@ export class RaceSounds {
   private m6Update(ctx: FrameContext, t: number, live: boolean): void {
     const tl = this.timelinesFor(ctx);
     const p = ctx.player;
-    this.rivals?.update(t, { player: p, ships: ctx.ships, live: live && !this.paused, pan: (pt) => panFor(pt, p, this.tmp) });
+    if (this.rivals && this.slow) {
+      const rf = this.rivalFrame;
+      rf.player = p;
+      rf.ships = ctx.ships;
+      rf.live = live && !this.paused;
+      this.rivals.update(t, rf);
+    }
     this.engine.setEcho(live && !this.paused && inClosed(ctx.track, p.trackU));
     const now = ctx.hazardTime;
     const scale = ctx.telegraphScale ?? 1;
     const racing = live && ctx.race.state === 'racing';
 
     // Ice (the voice follows the pause and the race state).
-    if (this.ice) this.ice.gain.gain.setTargetAtTime(this.iceOn && live ? this.ice.level : 0, t, this.iceOn && live ? 0.08 / 3 : 0.2 / 3);
+    if (this.ice) this.send.target(this.ice.gain.gain, this.iceOn && live ? this.ice.level : 0, t, this.iceOn && live ? 0.08 / 3 : 0.2 / 3);
 
     // Gates: a one-shot rumble when a gate ahead starts its closing warning.
     tl.gates.forEach((g, i) => {
@@ -685,8 +713,8 @@ export class RaceSounds {
     v.on = level > 0;
     // A telegraph is a warning: the music ducks while it sounds (decision C).
     if (v.on) this.music?.warning(TELEGRAPH_DUCK);
-    v.gain.gain.setTargetAtTime(level, t, 0.05);
-    v.src.playbackRate.setTargetAtTime(0.8 + 0.6 * best, t, 0.05);
+    this.send.target(v.gain.gain, level, t, 0.05);
+    this.send.target(v.src.playbackRate, 0.8 + 0.6 * best, t, 0.05);
   }
 
   /** The telegraph voice's level now (tests). */

@@ -6,6 +6,7 @@ import { EventBus, type GameEvents } from '../../core/events';
 import { makeCircleTrack, makeShip, placeShip } from '../../game/__tests__/helpers';
 import { buildStrikes } from '../../track/features/lightning';
 import { AudioSystem } from '../AudioSystem';
+import { ONE_SHOT_NODE_CAP } from '../SfxBank';
 import { PRESET_IDS } from '../sfx/presets';
 import { FakeAudioContext, makeFakeDom, type FakeAudioNode } from './fakeAudio';
 
@@ -211,6 +212,36 @@ describe('decision H: priorities', () => {
     at(1.1);
     // Only the (empty) panner is made; no layer starts.
     expect(ac.nodes.slice(before).filter((n) => n.kind !== 'StereoPanner')).toEqual([]);
+  });
+});
+
+describe('ship hits', () => {
+  it('one pair’s hits drained in one frame play one sound; another pair’s still plays', () => {
+    const { audio, bus, ctx, track, at } = setup({ strikeAt: null });
+    const third = makeShip(2, false);
+    placeShip(third, track, 0.1, -10);
+    ctx.ships.push(third);
+    const p = new THREE.Vector3();
+    for (let i = 0; i < 5; i++) bus.emit('ship:shipHit', { a: 0, b: 1, point: p, intensity: 0.5 });
+    bus.emit('ship:shipHit', { a: 2, b: 0, point: p, intensity: 0.5 });
+    at(1);
+    expect(audio.debug().played.filter((id) => id === 'hit.ship').length).toBe(2);
+  });
+});
+
+describe('the node budget (§M6.5: ≤ 150 alive)', () => {
+  it('past the one-shot cap, another ship’s sound only plays by taking a lower voice; a warning always plays', () => {
+    const { audio, ac, bus, at } = setup({ strikeAt: null });
+    at(1);
+    audio.engine.nodeCount = ONE_SHOT_NODE_CAP; // as if the field filled the graph
+    const before = ac.nodes.length;
+    bus.emit('ship:boost', { shipId: 1 });
+    at(1.1);
+    expect(ac.nodes.slice(before).filter((n) => n.kind !== 'StereoPanner'), 'no layer of a rival’s boost').toEqual([]);
+    const mid = ac.log.length;
+    bus.emit('item:warn', { from: 1, target: 0 });
+    at(1.2);
+    expect(ac.log.slice(mid).filter((l) => l.includes('setValueAtTime(1320')).length, 'the EMP alarm plays').toBe(3);
   });
 });
 

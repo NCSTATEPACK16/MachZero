@@ -7,7 +7,7 @@ import { makeCircleTrack, makeShip, placeShip } from '../../game/__tests__/helpe
 import { AudioSystem } from '../AudioSystem';
 import { RIVAL_MATCH } from '../mixLevels';
 import { dopplerFor, HANDOVER, nearestRivals, nearnessAt } from '../RivalVoices';
-import { FakeAudioContext, fmt, makeFakeDom, type FakeAudioNode } from './fakeAudio';
+import { FakeAudioContext, makeFakeDom, type FakeAudioNode } from './fakeAudio';
 
 afterEach(() => vi.unstubAllGlobals());
 beforeEach(() => FakeAudioContext.reset('running'));
@@ -86,15 +86,18 @@ describe('the two nearest rivals', () => {
     // Ship 3 comes alongside (5 m), ship 2 drops back to 40 m: ship 2's voice goes over to ship 3.
     move(3, 5);
     move(2, 40);
-    frames(1);
-    const tSwap = ac.currentTime;
-    expect(ac.log.slice(before)).toContain(`#${g.id}.gain.setTargetAtTime(0, ${fmt(tSwap)}, 0.05)`);
+    frames(2); // the rivals update at 20 Hz: one of these two frames is theirs
+    const fadeOut = ac.log.slice(before).find((l) => l.startsWith(`#${g.id}.gain.setTargetAtTime(0, `));
+    expect(fadeOut, 'the old ship fades out').toBeDefined();
+    expect(fadeOut).toMatch(/, 0\.05\)$/);
+    const tSwap = Number(/setTargetAtTime\(0, ([\d.]+),/.exec(fadeOut!)![1]);
     expect(audio.race.rivals!.ships[slotOf2], 'still on its old ship while it fades').toBe(2);
     // Before 150 ms: still fading, no level set on it.
     const mid = ac.log.length;
-    frames(3); // 100 ms
+    frames(2); // under 150 ms since the fade began
+    expect(ac.currentTime - tSwap).toBeLessThan(HANDOVER);
     expect(ac.log.slice(mid).some((l) => l.startsWith(`#${g.id}.gain.setTargetAtTime(`) && !l.includes('(0,'))).toBe(false);
-    frames(3); // past 150 ms
+    frames(4); // past 150 ms
     expect(ac.currentTime - tSwap).toBeGreaterThanOrEqual(HANDOVER);
     expect(audio.race.rivals!.ships[slotOf2]).toBe(3);
     expect(g.param('gain').value).toBeGreaterThan(0);

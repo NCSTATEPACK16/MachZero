@@ -92,7 +92,7 @@ describe('the ambience in a race', () => {
     await frames(3);
     const nodes = audio.engine.nodeCount;
     track.worldId = 'abyss-line';
-    await frames(3);
+    await frames(6); // the ambience updates at 20 Hz: it asks, then starts the new loop when it lands
     expect(audio.ambience!.playing).toBe('abyss-line');
     // The old loop is told to stop after its fade; when it ends its two nodes go.
     const old = ac.nodes.filter((x) => x.kind === 'BufferSource' && x.onended);

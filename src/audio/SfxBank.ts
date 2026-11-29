@@ -12,6 +12,13 @@ import type { SoundId } from './soundTable';
 import { VoicePool, type Priority } from './VoicePool';
 
 const NOISE_SECONDS = 2;
+/**
+ * The node budget (§M6.5: ≤ 150 alive) for the one-shots: past this many nodes alive, another ship's sound or a
+ * decoration is dropped, the player's own sound only plays by taking a lower priority's voice (decision H), and a
+ * warning (priority 0) always plays. Below 150 by a few sounds' worth of nodes, since a stolen voice lets its nodes
+ * go a moment after the new one is built.
+ */
+export const ONE_SHOT_NODE_CAP = 140;
 /** How many recently played sound ids `played` keeps (the e2e reads them). */
 const PLAYED_KEEP = 64;
 
@@ -156,7 +163,8 @@ export class SfxBank {
     if (!ac || !buf || base === undefined) return false;
     const level = base * (opts.gain ?? 1);
     if (level <= 0) return false;
-    const claim = this.claim(opts.priority ?? 1);
+    const pan0 = this.engine.mono ? 0 : opts.pan ?? 0;
+    const claim = this.claim(opts.priority ?? 1, pan0 !== 0 ? 3 : 2);
     if (!claim) return false;
     const bus = opts.bus === 'ui' ? this.engine.ui : this.engine.sfx;
     if (!bus) return false;
@@ -206,10 +214,14 @@ export class SfxBank {
   // The pool
   // ---------------------------------------------------------------------
 
-  private claim(priority: Priority): ReturnType<VoicePool['claim']> {
+  private claim(priority: Priority, nodes: number): ReturnType<VoicePool['claim']> {
     const ac = this.engine.ac;
     if (!ac) return null;
-    const c = this.pool.claim(priority, ac.currentTime);
+    // Past the cap: other ships' sounds and decoration are dropped, the player's own only take a lower voice (whose
+    // nodes go a moment later, so a burst of steals in one frame cannot run far past the budget), warnings always play.
+    const over = priority > 0 && this.engine.nodeCount + nodes > ONE_SHOT_NODE_CAP;
+    if (over && priority > 1) return null;
+    const c = this.pool.claim(priority, ac.currentTime, over);
     if (c && 'steal' in c) {
       this.owners[c.steal]?.stop(ac.currentTime);
       this.owners[c.steal] = null;
@@ -242,15 +254,15 @@ export class SfxBank {
   }
 
   /** A pool voice for one more layer (or null). */
-  private layerSlot(priority: Priority): { ok: boolean; claim: ReturnType<VoicePool['claim']> } {
-    const claim = this.claim(priority);
+  private layerSlot(priority: Priority, nodes: number): { ok: boolean; claim: ReturnType<VoicePool['claim']> } {
+    const claim = this.claim(priority, nodes);
     return { ok: claim !== null, claim };
   }
 
   private tone(out: AudioNode, priority: Priority, track: { start(): void; end(): void } | undefined, freq: number, dur: number, type: OscillatorType, vol: number, opts: ToneOptions = {}): void {
     const ac = this.engine.ac;
     if (!ac || !out || vol <= 0) return;
-    const { ok, claim } = this.layerSlot(priority);
+    const { ok, claim } = this.layerSlot(priority, 2);
     if (!ok) return;
     const t0 = ac.currentTime + (opts.delay ?? 0);
     const attack = Math.min(opts.attack ?? 0.006, dur * 0.5);
@@ -283,7 +295,7 @@ export class SfxBank {
     const ac = this.engine.ac;
     const buf = this.engine.noiseBuffer;
     if (!ac || !out || !buf || vol <= 0) return;
-    const { ok, claim } = this.layerSlot(priority);
+    const { ok, claim } = this.layerSlot(priority, 3);
     if (!ok) return;
     const t0 = ac.currentTime + (o.delay ?? 0);
     const attack = Math.min(o.attack ?? 0.004, dur * 0.5);

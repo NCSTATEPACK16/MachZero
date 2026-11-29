@@ -7,6 +7,7 @@
 import type { ShipDefinition } from '../core/contracts';
 import { chassisById } from '../content/ships';
 import type { AudioEngine } from './AudioEngine';
+import { ParamSender } from './ParamSender';
 
 export type EngineClass = 'light' | 'balanced' | 'heavy';
 
@@ -77,6 +78,7 @@ export class EngineVoice {
   private readonly boostOsc: OscillatorNode;
   private readonly boostGain: GainNode;
   private readonly nodes: AudioNode[] = [];
+  private readonly send = new ParamSender();
 
   /** Built in v1's order, so Balanced's calls are v1's exactly (the golden test). */
   constructor(
@@ -139,17 +141,18 @@ export class EngineVoice {
   update(t: number, p: EngineParams): void {
     const base = p.base * this.def.pitch;
     const tc = 0.05;
-    for (const osc of this.oscs) osc.frequency.setTargetAtTime(base, t, tc);
-    this.boostOsc.frequency.setTargetAtTime(base * 2.01, t, tc);
-    this.filter.frequency.setTargetAtTime(p.cutoff * this.def.cutoff, t, 0.08);
-    this.gain.gain.setTargetAtTime(p.level, t, p.levelTau);
-    this.boostGain.gain.setTargetAtTime(p.boost, t, p.boostTau);
+    const send = this.send;
+    for (const osc of this.oscs) send.target(osc.frequency, base, t, tc);
+    send.target(this.boostOsc.frequency, base * 2.01, t, tc);
+    send.target(this.filter.frequency, p.cutoff * this.def.cutoff, t, 0.08);
+    send.target(this.gain.gain, p.level, t, p.levelTau);
+    send.target(this.boostGain.gain, p.boost, t, p.boostTau);
   }
 
   /** Fade the engine and its boost to silence. */
   silence(t: number, tau: number): void {
-    this.gain.gain.setTargetAtTime(0, t, tau);
-    this.boostGain.gain.setTargetAtTime(0, t, tau);
+    this.send.target(this.gain.gain, 0, t, tau);
+    this.send.target(this.boostGain.gain, 0, t, tau);
   }
 
   /** Fade out and let the nodes go (a new class replaces this voice). */

@@ -73,6 +73,7 @@ export class AmbiencePlayer {
   private readonly samples = new Map<AmbienceId, Float32Array>();
   private readonly asked = new Set<AmbienceId>();
   private fade = 0;
+  private crowdSent = -1;
 
   constructor(
     private readonly engine: AudioEngine,
@@ -107,12 +108,17 @@ export class AmbiencePlayer {
     this.ask('crowd');
     if (id && this.world?.id !== id && this.samples.has(id)) this.startWorld(t, id);
     if (!this.crowd && this.samples.has('crowd')) this.startCrowd(t);
-    const fade = f.on ? Math.pow(10, speedFadeDb(f.speed) / 20) : 0;
+    // The fade in steps of 0.25 dB, and the crowd's gain only when it moves: an update that changes nothing sends nothing.
+    const fade = f.on ? Math.pow(10, Math.round(speedFadeDb(f.speed) * 4) / 80) : 0;
     if (fade !== this.fade) {
       this.fade = fade;
       this.engine.setAmbienceFade(fade, FADE_TAU);
     }
-    this.crowdGainNode?.gain.setTargetAtTime(crowdGain(f.toLine) * CROWD_LEVEL, t, 0.25);
+    const crowd = Math.round(crowdGain(f.toLine) * 100) / 100;
+    if (this.crowdGainNode && crowd !== this.crowdSent) {
+      this.crowdSent = crowd;
+      this.crowdGainNode.gain.setTargetAtTime(crowd * CROWD_LEVEL, t, 0.25);
+    }
   }
 
   /** A cheer from the crowd (GO, the player's finish). */

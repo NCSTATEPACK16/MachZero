@@ -55,3 +55,14 @@ describe('VoicePool (decision H)', () => {
     expect(pool.claim(1, 2)).toEqual({ steal: 0 });
   });
 });
+
+describe('the node budget (§M6.5)', () => {
+  it('a steal-only claim takes no free slot, only a lower priority’s voice', () => {
+    const pool = new VoicePool(4);
+    pool.claim(3, 0);
+    pool.claim(1, 0);
+    expect(pool.claim(2, 1, true)).toEqual({ steal: 0 });
+    expect(pool.claim(2, 2, true)).toBeNull(); // the rest are free slots or not lower
+    expect(pool.claim(2, 3)).toEqual({ slot: 2 });
+  });
+});

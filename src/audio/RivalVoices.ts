@@ -33,17 +33,33 @@ export function dopplerFor(rival: Pick<ShipState, 'position' | 'velocity'>, play
   return 1 + clamp(closing / d / SOUND_SPEED, -DOPPLER_MAX, DOPPLER_MAX);
 }
 
-/** The two nearest rivals within range (by distance), as ship ids. */
-export function nearestRivals(player: ShipState, ships: readonly ShipState[], count = 2): ShipId[] {
-  const near: Array<{ id: ShipId; d: number }> = [];
+/** The two nearest rivals within range (by distance), as ship ids; `out` is reused (no allocation per update). */
+export function nearestRivals(player: ShipState, ships: readonly ShipState[], out: ShipId[] = []): ShipId[] {
+  let a: ShipState | null = null;
+  let b: ShipState | null = null;
+  let da = RIVAL_RANGE;
+  let db = RIVAL_RANGE;
   for (const s of ships) {
     if (s === player || s.def.id === player.def.id || s.status === 'retired') continue;
     const d = s.position.distanceTo(player.position);
-    if (d < RIVAL_RANGE) near.push({ id: s.def.id, d });
+    if (d < da) {
+      b = a;
+      db = da;
+      a = s;
+      da = d;
+    } else if (d < db) {
+      b = s;
+      db = d;
+    }
   }
-  near.sort((a, b) => a.d - b.d);
-  return near.slice(0, count).map((n) => n.id);
+  out.length = 0;
+  if (a) out.push(a.def.id);
+  if (b) out.push(b.def.id);
+  return out;
 }
+
+/** Skip a param update that would not be heard: within 0.5% of what was last sent (and both not zero). */
+const same = (a: number, b: number): boolean => a === b || Math.abs(a - b) <= 0.005 * Math.max(Math.abs(a), Math.abs(b));
 
 interface Voice {
   oscs: OscillatorNode[];
@@ -58,6 +74,8 @@ interface Voice {
   swapAt: number;
   /** The next update sets pitch and pan at once (a new ship on a silent voice). */
   snap: boolean;
+  /** The values last sent: pitch, cutoff, level, pan (an update that changes none of them sends nothing). */
+  sent: [number, number, number, number];
 }
 
 export interface RivalFrame {
@@ -72,6 +90,7 @@ export interface RivalFrame {
 export class RivalVoices {
   private readonly voices: Voice[] = [];
   private readonly tmp = new Vector3();
+  private readonly want: ShipId[] = [];
 
   constructor(
     private readonly engine: AudioEngine,
@@ -105,12 +124,12 @@ export class RivalVoices {
       oscs.push(o);
     }
     this.engine.made(5);
-    return { oscs, filter, gain, panner, ship: null, next: null, swapping: false, swapAt: 0, snap: false };
+    return { oscs, filter, gain, panner, ship: null, next: null, swapping: false, swapAt: 0, snap: false, sent: [0, 0, 0, 0] };
   }
 
   /** Per audio update (40 Hz, after physics): who the voices follow, and their pitch, level and pan. */
   update(t: number, f: RivalFrame): void {
-    const want = f.live ? nearestRivals(f.player, f.ships) : [];
+    const want = nearestRivals(f.player, f.live ? f.ships : [], this.want);
     // A voice keeps a ship that is still wanted; the others take the wanted ships no voice has.
     const targetOf = (v: Voice) => (v.swapping ? v.next : v.ship);
     const keep = this.voices.map((v) => {
@@ -130,7 +149,7 @@ export class RivalVoices {
         v.swapping = true;
         v.next = take;
         v.swapAt = t + HANDOVER;
-        v.gain.gain.setTargetAtTime(0, t, HAND_TAU);
+        this.level(v, 0, t);
       }
     });
     for (const v of this.voices) {
@@ -144,7 +163,7 @@ export class RivalVoices {
       const ship = v.ship === null ? undefined : f.ships.find((s) => s.def.id === v.ship);
       if (!ship) {
         v.ship = null;
-        v.gain.gain.setTargetAtTime(0, t, HAND_TAU);
+        this.level(v, 0, t);
         continue;
       }
       this.sound(v, ship, t, f);
@@ -159,17 +178,27 @@ export class RivalVoices {
     const cutoff = (260 + 2300 * Math.min(ratio, 1.2) + throttle * 700 + (ship.boosting ? 1400 : 0)) * def.cutoff;
     const level = (0.035 + 0.075 * throttle + 0.05 * Math.min(ratio, 1)) * nearnessAt(ship.position.distanceTo(f.player.position)) * RIVAL_LEVEL * RIVAL_MATCH;
     const pan = this.engine.mono ? 0 : f.pan(ship.position);
+    const sent = v.sent;
     if (v.snap) {
       // A new ship: its pitch and pan at once (the voice is silent), then it fades in.
       v.snap = false;
       for (const o of v.oscs) o.frequency.setValueAtTime(base, t);
       v.filter.frequency.setValueAtTime(cutoff, t);
       v.panner.pan.setValueAtTime(pan, t);
+      sent[0] = base;
+      sent[1] = cutoff;
+      sent[3] = pan;
     } else {
-      for (const o of v.oscs) o.frequency.setTargetAtTime(base, t, 0.05);
-      v.filter.frequency.setTargetAtTime(cutoff, t, 0.08);
-      v.panner.pan.setTargetAtTime(pan, t, 0.05);
+      if (!same(sent[0], base)) for (const o of v.oscs) o.frequency.setTargetAtTime((sent[0] = base), t, 0.05);
+      if (!same(sent[1], cutoff)) v.filter.frequency.setTargetAtTime((sent[1] = cutoff), t, 0.08);
+      if (Math.abs(sent[3] - pan) > 0.01) v.panner.pan.setTargetAtTime((sent[3] = pan), t, 0.05);
     }
+    this.level(v, level, t);
+  }
+
+  private level(v: Voice, level: number, t: number): void {
+    if (same(v.sent[2], level)) return;
+    v.sent[2] = level;
     v.gain.gain.setTargetAtTime(level, t, HAND_TAU);
   }
 
@@ -177,6 +206,7 @@ export class RivalVoices {
   silence(t: number, tau: number): void {
     for (const v of this.voices) {
       v.gain.gain.setTargetAtTime(0, t, tau);
+      v.sent[2] = 0;
       v.ship = null;
       v.next = null;
       v.swapping = false;

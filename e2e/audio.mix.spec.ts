@@ -47,7 +47,7 @@ async function unlock(page: Page): Promise<void> {
 
 for (const world of ['jade-ruins', 'orbital-ring']) {
   test(`an 8-ship autopilot race on ${world} with every sound: nodes ≤ 150, audio p95 ≤ 1 ms, no errors`, async ({ page }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(300_000);
     const errors = collectErrors(page);
     await page.goto(`/?autopilot=1&debug=1&quality=low&world=${world}`);
     await page.waitForFunction(() => (window as unknown as { __machzero?: Debug }).__machzero?.race?.state === 'racing', undefined, { timeout: 60_000 });
@@ -67,9 +67,9 @@ for (const world of ['jade-ruins', 'orbital-ring']) {
         { timeout: 120_000, intervals: [250] },
       )
       .toEqual([world, world]);
-    // Real frames for a while with everything sounding, skipping ahead between them so the field spreads and closes.
+    // Skip ahead in 5 s chunks with real frames between, so the field spreads and closes (the node peak, the rivals).
     for (let i = 0; i < 6; i++) {
-      for (let k = 0; k < 12; k++) {
+      for (let k = 0; k < 8; k++) {
         const a = await audio(page);
         peak = Math.max(peak, a.nodes);
         rivalsHeard ||= a.rivals.some((r) => r !== null);
@@ -77,6 +77,14 @@ for (const world of ['jade-ruins', 'orbital-ring']) {
       }
       if ((await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.race?.state)) !== 'racing') break;
       await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.simulate(5));
+    }
+    // Then 50 s of real frames only, which fill the perf overlay's window (its last 240 frames; SwiftShader runs at
+    // 5–6 fps): the frame after a 5 s skip drains up to 64 queued sounds at once, which no race does.
+    for (let k = 0; k < 200; k++) {
+      const a = await audio(page);
+      peak = Math.max(peak, a.nodes);
+      rivalsHeard ||= a.rivals.some((r) => r !== null);
+      await page.waitForTimeout(250);
     }
     const a = await audio(page);
     expect(a.engine, 'the player has a class engine').not.toBeNull();
