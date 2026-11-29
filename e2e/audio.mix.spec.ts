@@ -1,0 +1,114 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * M6d (IMPLEMENTATION §M6d step 7): 8-ship autopilot races on Jade Ruins and Orbital Ring with every sound (the music,
+ * the class's engine, the two rival engines, the world's ambience, the crowd): the node budget, the `audio` line's
+ * p95 ≤ 1 ms (CI, SwiftShader), no console errors. And, opt-in (`MEASURE_LOUDNESS=1`), the mix's loudness over a whole
+ * autopilot race on Neon Bay at the default sliders, read from the perf overlay's meter (§M6d step 5).
+ */
+
+interface AudioDebug {
+  state: string;
+  nodes: number;
+  presetsMs: number | null;
+  song: string | null;
+  ambience: string | null;
+  rivals: Array<number | null>;
+  engine: string | null;
+  played: string[];
+  loudness: { short: number; integrated: number } | null;
+  bufferBytes: number;
+}
+interface Debug {
+  audio(): AudioDebug;
+  perf(): { audioP95: number | null; p95: number; fps: number };
+  race?: { state: string };
+  ships: unknown[];
+  simulate(seconds: number): Promise<void>;
+}
+
+const audio = (page: Page) => page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.audio());
+const perf = (page: Page) => page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.perf());
+
+function collectErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(e.message));
+  return errors;
+}
+
+async function unlock(page: Page): Promise<void> {
+  await page.keyboard.press('Shift');
+  await expect.poll(async () => (await audio(page)).state, { timeout: 30_000 }).toBe('running');
+  await expect.poll(async () => (await audio(page)).presetsMs !== null, { timeout: 60_000 }).toBe(true);
+}
+
+for (const world of ['jade-ruins', 'orbital-ring']) {
+  test(`an 8-ship autopilot race on ${world} with every sound: nodes ≤ 150, audio p95 ≤ 1 ms, no errors`, async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = collectErrors(page);
+    await page.goto(`/?autopilot=1&debug=1&quality=low&world=${world}&features=music`);
+    await page.waitForFunction(() => (window as unknown as { __machzero?: Debug }).__machzero?.race?.state === 'racing', undefined, { timeout: 60_000 });
+    await unlock(page);
+    expect(await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.ships.length)).toBe(8);
+    let peak = 0;
+    let rivalsHeard = false;
+    // The song, the ambience and the crowd land from the Worker; the field runs together off the grid.
+    await expect
+      .poll(
+        async () => {
+          const a = await audio(page);
+          peak = Math.max(peak, a.nodes);
+          rivalsHeard ||= a.rivals.some((r) => r !== null);
+          return [a.song, a.ambience];
+        },
+        { timeout: 120_000, intervals: [250] },
+      )
+      .toEqual([world, world]);
+    // Real frames for a while with everything sounding, skipping ahead between them so the field spreads and closes.
+    for (let i = 0; i < 6; i++) {
+      for (let k = 0; k < 12; k++) {
+        const a = await audio(page);
+        peak = Math.max(peak, a.nodes);
+        rivalsHeard ||= a.rivals.some((r) => r !== null);
+        await page.waitForTimeout(250);
+      }
+      if ((await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.race?.state)) !== 'racing') break;
+      await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.simulate(5));
+    }
+    const a = await audio(page);
+    expect(a.engine, 'the player has a class engine').not.toBeNull();
+    expect(rivalsHeard, 'a rival engine voice followed a ship').toBe(true);
+    expect(peak, 'audio nodes alive').toBeLessThanOrEqual(150);
+    const p = await perf(page);
+    console.log(`[audio mix] ${world}: nodes peak ${peak}; audio p95 ${p.audioP95?.toFixed(3)} ms; frame p95 ${p.p95.toFixed(1)} ms`);
+    expect(p.audioP95).not.toBeNull();
+    expect(p.audioP95!).toBeLessThanOrEqual(1);
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+}
+
+test('the mix measures −18 ± 2 LUFS over an autopilot race on Neon Bay at the default sliders', async ({ page }) => {
+  test.skip(!process.env.MEASURE_LOUDNESS, 'a measurement for the mix pass: MEASURE_LOUDNESS=1');
+  test.setTimeout(900_000);
+  await page.goto('/?autopilot=1&perf=1&debug=1&quality=low&world=neon-bay&features=music');
+  await page.waitForFunction(() => (window as unknown as { __machzero?: Debug }).__machzero?.race !== undefined, undefined, { timeout: 60_000 });
+  await unlock(page);
+  // Restart so the meter covers the race from its countdown, with the song ready.
+  await expect.poll(async () => (await audio(page)).song, { timeout: 120_000 }).toBe('neon-bay');
+  await page.evaluate(() => (window as unknown as { __machzero: { restartRace(): void } }).__machzero.restartRace());
+  const t0 = Date.now();
+  const samples: string[] = [];
+  for (;;) {
+    await page.waitForTimeout(5000);
+    const a = await audio(page);
+    const st = await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.race?.state);
+    samples.push(`${((Date.now() - t0) / 1000).toFixed(0)} s: S ${a.loudness?.short.toFixed(1)} I ${a.loudness?.integrated.toFixed(1)} (${a.song})`);
+    if (st === 'results' || Date.now() - t0 > 800_000) break;
+  }
+  const a = await audio(page);
+  console.log(`[loudness] Neon Bay, default sliders: integrated ${a.loudness?.integrated.toFixed(2)} LUFS over ${((Date.now() - t0) / 1000).toFixed(0)} s\n  ${samples.join('\n  ')}`);
+  expect(Math.abs((a.loudness?.integrated ?? 0) + 18)).toBeLessThanOrEqual(2);
+});

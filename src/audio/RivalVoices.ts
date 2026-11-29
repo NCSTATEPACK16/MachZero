@@ -12,7 +12,7 @@ import type { ShipId, ShipState } from '../core/contracts';
 import { clamp } from '../core/math';
 import type { AudioEngine } from './AudioEngine';
 import { ENGINE_CLASSES, engineClassOf } from './EngineVoice';
-import { RIVAL_LEVEL } from './mixLevels';
+import { RIVAL_LEVEL, RIVAL_MATCH } from './mixLevels';
 
 export const RIVAL_RANGE = 60;
 /** The hand-over: fade out over this long, then in on the new ship over the same. */
@@ -157,7 +157,7 @@ export class RivalVoices {
     const throttle = ship.status === 'racing' ? ship.lastControls.throttle : 0.25;
     const base = (46 + 150 * Math.min(ratio, 1) + 42 * Math.max(0, ratio - 1) + throttle * 14) * def.pitch * dopplerFor(ship, f.player, this.tmp);
     const cutoff = (260 + 2300 * Math.min(ratio, 1.2) + throttle * 700 + (ship.boosting ? 1400 : 0)) * def.cutoff;
-    const level = (0.035 + 0.075 * throttle + 0.05 * Math.min(ratio, 1)) * nearnessAt(ship.position.distanceTo(f.player.position)) * RIVAL_LEVEL;
+    const level = (0.035 + 0.075 * throttle + 0.05 * Math.min(ratio, 1)) * nearnessAt(ship.position.distanceTo(f.player.position)) * RIVAL_LEVEL * RIVAL_MATCH;
     const pan = this.engine.mono ? 0 : f.pan(ship.position);
     if (v.snap) {
       // A new ship: its pitch and pan at once (the voice is silent), then it fades in.

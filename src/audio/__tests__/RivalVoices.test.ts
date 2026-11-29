@@ -5,6 +5,7 @@ import { CONFIG } from '../../core/config';
 import { EventBus, type GameEvents } from '../../core/events';
 import { makeCircleTrack, makeShip, placeShip } from '../../game/__tests__/helpers';
 import { AudioSystem } from '../AudioSystem';
+import { RIVAL_MATCH } from '../mixLevels';
 import { dopplerFor, HANDOVER, nearestRivals, nearnessAt } from '../RivalVoices';
 import { FakeAudioContext, fmt, makeFakeDom, type FakeAudioNode } from './fakeAudio';
 
@@ -130,7 +131,7 @@ describe('the two nearest rivals', () => {
     const base = 46 + 150 * ratio + 14;
     for (const o of voices()[slot].oscs) expect(o.param('frequency').value).toBeCloseTo(base * (1 + 10 / 340), 4);
     const d = rival.position.distanceTo(player.position);
-    expect(voices()[slot].gain.param('gain').value).toBeCloseTo((0.035 + 0.075 + 0.05 * ratio) * nearnessAt(d) * 0.6, 6);
+    expect(voices()[slot].gain.param('gain').value).toBeCloseTo((0.035 + 0.075 + 0.05 * ratio) * nearnessAt(d) * 0.6 * RIVAL_MATCH, 6);
     void fwd;
   });
 

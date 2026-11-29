@@ -10,6 +10,7 @@ import type { FrameContext, IAudioSystem } from '../core/contracts';
 import type { EventBus, GameBus, MenuEvents } from '../core/events';
 import { AmbiencePlayer } from './AmbiencePlayer';
 import { AudioEngine } from './AudioEngine';
+import { LoudnessTap } from './LoudnessTap';
 import { MenuSounds } from './MenuSounds';
 import { MusicDirector, type JukeboxPick, type MusicInput } from './MusicDirector';
 import { MusicPlayer } from './MusicPlayer';
@@ -41,6 +42,12 @@ export interface AudioDebug {
   audioMs: number;
   /** The world's ambience loop playing (modern). */
   ambience: string | null;
+  /** The rival engine voices' ships, the player's engine class and whether the echo is on (modern). */
+  rivals: Array<number | null>;
+  engine: string | null;
+  echo: boolean;
+  /** The loudness meter's reading (LUFS; with `?perf=1`). */
+  loudness: { short: number; integrated: number } | null;
   /** The stingers started so far (the last 16), and whether one sounds now. */
   stingers: string[];
   stingerPlaying: boolean;
@@ -72,6 +79,8 @@ export class AudioSystem implements IAudioSystem {
   /** The results were showing last frame (for `closeResults`), and the player had finished. */
   private inResults = false;
   private finished = false;
+  private tap: LoudnessTap | null = null;
+  private meterOn = false;
   /** SOUND TEST's song. */
   private jukeboxPick: JukeboxPick | null = null;
   private jukeboxSeq = 0;
@@ -136,6 +145,7 @@ export class AudioSystem implements IAudioSystem {
     this.race.update(ctx);
     this.player.tick();
     this.audioMs = now() - t0;
+    this.tap?.read();
   }
 
   /** A frame with no race to update (the music still ticks). */
@@ -144,6 +154,29 @@ export class AudioSystem implements IAudioSystem {
     const t0 = now();
     this.player.tick();
     this.audioMs = now() - t0;
+    this.tap?.read();
+  }
+
+  /** The loudness meter (`?perf=1`, modern): a tap on the output, built when the context exists. */
+  startMeter(): void {
+    if (!this.modern || this.meterOn) return;
+    this.meterOn = true;
+    this.engine.onContext((ac) => {
+      if (!this.engine.clip) return;
+      this.tap = new LoudnessTap(ac, this.engine.clip);
+      this.engine.made(5);
+    });
+  }
+
+  /** Short-term (3 s) and integrated loudness (LUFS) since the last reset, or null without the meter. */
+  get loudness(): { short: number; integrated: number } | null {
+    const g = this.tap?.gauge;
+    return g ? { short: g.short, integrated: g.integrated } : null;
+  }
+
+  /** A race begins: its integrated loudness starts again. */
+  resetLoudness(): void {
+    this.tap?.gauge.reset();
   }
 
   /**
@@ -264,6 +297,10 @@ export class AudioSystem implements IAudioSystem {
       voices: this.bank.activeVoices,
       bufferBytes: this.bank.bufferBytes + (m?.bufferBytes ?? 0) + (this.ambience?.bufferBytes ?? 0),
       ambience: this.ambience?.playing ?? null,
+      loudness: this.loudness,
+      rivals: this.race.rivals?.ships ?? [],
+      engine: this.race.engineVoice?.cls ?? null,
+      echo: this.engine.echoing,
       presetsMs: this.presetsMs,
       presetsBy: this.presetsBy,
       played: [...this.bank.played],

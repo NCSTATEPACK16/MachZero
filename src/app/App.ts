@@ -1029,6 +1029,7 @@ export class App {
         dynScale: this.dynres?.scale ?? 1,
         calls: r.calls,
         triangles: r.triangles,
+        loudness: this.audio.loudness,
       });
     }
   }
@@ -1063,12 +1064,16 @@ export class App {
   /** Per race: restart the run stats at GO; at the results, log the race's frame summary. */
   private bindPerf(s: RaceSession): void {
     s.bus.on('race:countdown', ({ value }) => {
-      if (value === 3) this.frameStats.resetRun();
+      if (value === 3) {
+        this.frameStats.resetRun();
+        this.audio.resetLoudness();
+      }
     });
     s.bus.on('race:results', () => {
       const sum = this.frameStats.summary();
       this.perf?.setRaceSummary(s.setup.worldId, sum);
-      if (this.perf) console.info(`[perf] ${s.setup.worldId} ${this.qualityLevel.value}: ${formatSummary(sum)}; p95 ${sum.p95.toFixed(1)} ms (missed = over ${MISSED_FRAME_MS} ms)`);
+      const loud = this.audio.loudness;
+      if (this.perf) console.info(`[perf] ${s.setup.worldId} ${this.qualityLevel.value}: ${formatSummary(sum)}; p95 ${sum.p95.toFixed(1)} ms (missed = over ${MISSED_FRAME_MS} ms)${loud ? `; loudness ${loud.integrated.toFixed(1)} LUFS integrated` : ''}`);
     });
   }
 
@@ -1412,7 +1417,10 @@ export class App {
   private applySettings(s: SettingsData): void {
     this.applyQuality(s);
     const perf = this.flags.perf || s.perfPanel;
-    if (perf && !this.perf) this.perf = new PerfOverlay(document.body, this.frameStats);
+    if (perf && !this.perf) {
+      this.perf = new PerfOverlay(document.body, this.frameStats);
+      this.audio.startMeter();
+    }
     else if (!perf && this.perf) {
       this.perf.dispose();
       this.perf = null;

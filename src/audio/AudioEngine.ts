@@ -13,16 +13,12 @@
  * context is not running after a resume (iOS can leave it `interrupted`).
  */
 import { clamp } from '../core/math';
-import { ECHO } from './mixLevels';
+import { AMBIENCE_LEVEL, ECHO, MUSIC_TRIM, UI_LEVEL } from './mixLevels';
 
 /** v1's master level at MASTER = 1. */
 export const MASTER_LEVEL = 0.8;
-/** The music bus's fixed trim against the effects (−6 dB). */
-export const MUSIC_TRIM = 0.5;
-/** The ui bus's level against EFFECTS. */
-export const UI_LEVEL = 0.7;
-/** The ambience bus's level against EFFECTS (× the speed fade, M6d). */
-export const AMBIENCE_LEVEL = 0.35;
+/** The bus levels live in the mix table. */
+export { AMBIENCE_LEVEL, MUSIC_TRIM, UI_LEVEL };
 /** Slider changes ramp with this time constant (v1's). */
 export const LEVEL_TAU = 0.02;
 /** The master rises from silence over this long when the page is shown again. */
