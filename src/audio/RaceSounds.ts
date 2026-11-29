@@ -20,6 +20,7 @@ import type { TimedPoint } from '../track/features/timedField';
 import type { AudioEngine } from './AudioEngine';
 import { EngineVoice, engineClassOf, type EngineClass } from './EngineVoice';
 import { ENGINE_TRIM } from './mixLevels';
+import { RivalVoices } from './RivalVoices';
 import type { PlayOptions, SfxBank } from './SfxBank';
 import { PRESET_LEVELS } from './sfx/presetMeta';
 import type { SoundId } from './soundTable';
@@ -91,6 +92,8 @@ export class RaceSounds {
   // persistent voices
   /** The player's engine (its class's voice; v1's is Balanced). */
   private voice: EngineVoice | null = null;
+  /** Modern: the two rival engines. */
+  rivals: RivalVoices | null = null;
   private windFilter: BiquadFilterNode | null = null;
   private windGain: GainNode | null = null;
   private scrapeFilter: BiquadFilterNode | null = null;
@@ -131,6 +134,7 @@ export class RaceSounds {
       this.buildWind(ac, out);
       this.buildScrape(ac, out);
       this.buildHum(ac, out);
+      if (modern) this.rivals = new RivalVoices(engine, ac, out);
     });
   }
 
@@ -199,6 +203,7 @@ export class RaceSounds {
     for (const g of [this.windGain, this.scrapeGain, this.humGain]) g?.gain.setTargetAtTime(0, t, 0.08);
     if (this.modern) this.silenceModern(t, 0.08);
   }
+
 
   /** Events waiting for the next frame (tests). */
   get queued(): number {
@@ -514,6 +519,7 @@ export class RaceSounds {
   }
 
   private silenceModern(t: number, tau: number): void {
+    this.rivals?.silence(t, tau);
     for (const v of [this.ice, ...this.telegraphs.values()]) {
       if (!v) continue;
       v.gain.gain.setTargetAtTime(0, t, tau);
@@ -587,6 +593,7 @@ export class RaceSounds {
   private modernUpdate(ctx: FrameContext, t: number, live: boolean): void {
     const tl = this.timelinesFor(ctx);
     const p = ctx.player;
+    this.rivals?.update(t, { player: p, ships: ctx.ships, live: live && !this.paused, pan: (pt) => panFor(pt, p, this.tmp) });
     const now = ctx.hazardTime;
     const scale = ctx.telegraphScale ?? 1;
     const racing = live && ctx.race.state === 'racing';

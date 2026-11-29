@@ -13,6 +13,7 @@ afterEach(() => vi.unstubAllGlobals());
 beforeEach(() => FakeAudioContext.reset('running'));
 
 const PERIOD = 8;
+const audioOf = new WeakMap<FakeAudioContext, AudioSystem>();
 
 /** A race on a circle track with one lightning point `metres` ahead of the player (negative: behind). */
 function setup(opts: { modern?: boolean; strikeAt?: number | null; scale?: number } = {}) {
@@ -23,6 +24,7 @@ function setup(opts: { modern?: boolean; strikeAt?: number | null; scale?: numbe
   const audio = new AudioSystem({ modern: opts.modern ?? true });
   dom.fire('pointerdown');
   const ac = FakeAudioContext.instances.at(-1)!;
+  audioOf.set(ac, audio);
   for (const id of PRESET_IDS) audio.bank.addRendered(id, new Float32Array(441).fill(0.5), 44100);
   const track = makeCircleTrack();
   if (opts.strikeAt !== null) {
@@ -146,7 +148,11 @@ describe('the M6 event sounds', () => {
 });
 
 describe('decision G: panning, and MONO', () => {
-  const panners = (ac: FakeAudioContext): FakeAudioNode[] => ac.nodes.filter((n) => n.kind === 'StereoPanner');
+  /** The one-shots' panners (the two rival engine voices, M6d, have their own for the whole race). */
+  const panners = (ac: FakeAudioContext): FakeAudioNode[] => {
+    const rivals = new Set<unknown>(audioOf.get(ac)?.race.rivals?.debugNodes().map((v) => v.panner) ?? []);
+    return ac.nodes.filter((n) => n.kind === 'StereoPanner' && !rivals.has(n));
+  };
 
   it('pans a rival 15 m to the right to 0.5; the player is centred', () => {
     const { ac, bus, at } = setup({ strikeAt: null });
