@@ -1589,7 +1589,7 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
 
 ---
 
-## M6 — Audio: music, sound effects, ambience, the mix — 🛠 BUILDING (designed 2026-11-24; M6a #54 and M6b #55 merged; M6c built, PR #56; M6d next)
+## M6 — Audio: music, sound effects, ambience, the mix — 🛠 BUILDING (designed 2026-11-24; M6a #54, M6b #55 and M6c #56 merged; M6d building, `v2/m6d-mix-release`)
 
 SPEC §8 says what and why. This section is the how. **Design decisions (design interview with the owner, 2026-11-24, 35 questions in two rounds and a summary; settled, don't re-open)** are listed below, first for the whole milestone, then per PR. M6 gives MachZero its soundtrack (8 world songs, a menu theme, a results theme, 8 stingers), the sounds v1 never had (menus, the shop, the results, the road, the 2.1 hazards), an engine voice per class, ambience, and a mix that is safe for children.
 
@@ -2160,7 +2160,7 @@ export interface SongDef {
 
 ---
 
-### M6c — The other six world songs, the results theme and the stingers — ✅ BUILT (PR #56, `v2/m6c-songs`, base `main`; waiting on the owner's listening approval and device check)
+### M6c — The other six world songs, the results theme and the stingers — ✅ MERGED (#56, `v2/m6c-songs`, 2026-11-29; its listening checklist was left blank, so M6d's PR carries the listening approval of the whole sound set, the music included)
 
 **Design decisions:**
 - **The songs:** `sunset-mesa`, `cryo-station`, `jade-ruins`, `tempest-spire`, `cinder-forge`, `abyss-line`, and `results` (§M6.3), in the style the owner approved in M6b, with any change the approval asked for applied to every song.

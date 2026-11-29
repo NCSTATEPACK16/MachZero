@@ -1,8 +1,8 @@
-# Next-session brief: MachZero (2.0 live, iOS 1.1.0, X7 merged; M6 audio: M6a (#54) and M6b (#55) merged, M6c built (PR #56, waiting on the listening approval); next: M6d after M6c merges, and the X4–X6 world looks when their images arrive)
+# Next-session brief: MachZero (2.0 live, iOS 1.1.0, X7 merged; M6 audio: M6a (#54), M6b (#55) and M6c (#56) merged; M6d building on `v2/m6d-mix-release`; then the X4–X6 world looks when their images arrive)
 
-**MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is built** (PR #56): the other six world songs, the results theme, the ten stingers and the results flow. **M6d starts once M6c is merged** (its listening checklist decides any rework first). The 2.1 prompt at the bottom of this file continues the world looks.
+**MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is merged** (#56, 2026-11-29, its listening checklist blank: M6d's PR carries the listening approval of the whole sound set). **M6d is building** on `v2/m6d-mix-release`. The 2.1 prompt at the bottom of this file continues the world looks.
 
-## M6c built (2026-11-29, PR #56)
+## M6c built (2026-11-29, PR #56; merged 2026-11-29)
 
 - **Status.** [NCSTATEPACK16/MachZero#56](https://github.com/NCSTATEPACK16/MachZero/pull/56), branch `v2/m6c-songs`, base `main`. Not merged. Waiting on:
   - **the listening approval**: the PR's checklist, one line per song (its sound, its melody, its lift) and per stinger, APPROVE or REWORK. The M6b songs' style checklist was never filled in, so the menu theme, Neon Bay (now with its snare on 2 and 4) and Orbital Ring are on it too;
