@@ -21,7 +21,7 @@ export type FeatureSet = Readonly<Record<FeatureName, boolean>>;
  * link that names one still loads, since unknown names are ignored.
  */
 export const FEATURE_DEFAULTS: FeatureSet = {
-  music: false,
+  music: true, // M6d: on (its own commit, so it can be reverted alone)
   expansion: false,
 };
 
