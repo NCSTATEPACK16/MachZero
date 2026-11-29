@@ -18,7 +18,7 @@ export interface CatalogEntry {
 }
 
 const world = (id: WorldId, title: string, bpm: number, key: string, ready = false): CatalogEntry => ({ id, title, bpm, key, kind: 'world', worldId: id, ready });
-const sting = (id: MusicId, title: string): CatalogEntry => ({ id, title, bpm: 120, key: 'C major', kind: 'stinger', ready: false });
+const sting = (id: MusicId, title: string): CatalogEntry => ({ id, title, bpm: 120, key: 'C major', kind: 'stinger', ready: true });
 
 export const CATALOG: readonly CatalogEntry[] = [
   { id: 'menu', title: 'MACHZERO — "STARTING GRID"', bpm: 108, key: 'F major', kind: 'menu', ready: true },

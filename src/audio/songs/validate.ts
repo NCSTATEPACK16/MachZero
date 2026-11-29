@@ -36,6 +36,9 @@ export function validateSong(def: SongDef): string[] {
   }
 
   // Patterns: every token parses, notes in range, every track exists, every track the same whole number of bars.
+  // A stinger's pattern may end mid-bar: at 80–160 BPM no whole number of bars lasts 1.2 s (§M6.3's table), so a
+  // stinger counts steps instead, and its tracks still agree.
+  const stingerDef = kind === 'stinger';
   for (const [pname, pattern] of Object.entries(def.patterns)) {
     let bars: number | null = null;
     for (const [tname, steps] of Object.entries(pattern)) {
@@ -49,6 +52,11 @@ export function validateSong(def: SongDef): string[] {
       errs.push(...r.errors);
       const [lo, hi] = INSTRUMENTS[t.instrument].range;
       for (const n of r.notes) for (const m of n.midis) if (m < lo || m > hi) errs.push(`pattern ${pname}, track ${tname}, step ${n.step + 1}: MIDI ${m} is outside ${t.instrument}'s range ${lo}–${hi}`);
+      if (stingerDef) {
+        if (bars === null) bars = r.count;
+        else if (r.count !== bars) errs.push(`pattern ${pname}: track ${tname} has ${r.count} steps, another track ${bars}`);
+        continue;
+      }
       if (r.count % 16 !== 0) errs.push(`pattern ${pname}, track ${tname}: ${r.count} steps is not a whole number of bars`);
       const b = r.count / 16;
       if (bars === null) bars = b;

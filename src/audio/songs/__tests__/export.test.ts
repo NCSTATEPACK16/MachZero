@@ -1,7 +1,8 @@
 /**
- * Listening exports for the owner (IMPLEMENTATION §M6b step 8), opt-in: `npm run songs:export`. For each song in the
- * registry it writes, as the player would play them:
- *   <id>.wav       the intro, then the loop twice; the lift comes in over one bar at the second pass
+ * Listening exports for the owner (IMPLEMENTATION §M6b step 8), opt-in: `npm run songs:export` (`SONG=<id>[,<id>]`
+ * for some). For each song and stinger in the registry it writes, as the player would play them:
+ *   <id>.wav       the intro, then the loop twice; the lift comes in over one bar at the second pass (a stinger:
+ *                  once, with its tail)
  *   <id>-lift.wav  (world songs) the loop's first 8 bars without the lift, then the same 8 bars with it
  * into EXPORT_DIR (default `.song-exports/`, git-ignored), then M4A beside them when ffmpeg is installed.
  * Audio files are never committed.
@@ -11,9 +12,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { it } from 'vitest';
 import { renderSong, type RenderedSong } from '../../dsp/render';
+import { kindOf, type MusicId } from '../format';
 import { SONGS } from '../index';
 
 const DIR = process.env.EXPORT_DIR ?? '.song-exports';
+/** SONG=<id>[,<id>] exports only those. */
+const only = process.env.SONG?.split(',');
 
 function wav(l: Float32Array, r: Float32Array, sampleRate: number): Buffer {
   const n = l.length;
@@ -72,8 +76,10 @@ it.skipIf(!process.env.EXPORT_SONGS)('exports every song for listening', () => {
   mkdirSync(DIR, { recursive: true });
   let ffmpeg = true;
   for (const [id, def] of Object.entries(SONGS)) {
+    if (only && !only.includes(id)) continue;
     const s = renderSong(def!);
-    const files: Array<[string, [Float32Array, Float32Array]]> = [[id, playback(s, [0, 1])]];
+    // A stinger plays once (its buffer holds the stinger and its tail); a song plays its intro and two passes.
+    const files: Array<[string, [Float32Array, Float32Array]]> = [[id, kindOf(id as MusicId) === 'stinger' ? s.loop : playback(s, [0, 1])]];
     if (s.lift) {
       const eight = Math.round(8 * (240 / s.bpm) * s.sampleRate);
       const [offL, offR] = playback(s, [0], 0, eight);

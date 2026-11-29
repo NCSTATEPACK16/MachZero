@@ -11,6 +11,7 @@ import { menu } from './menu';
 import { neonBay } from './neon-bay';
 import { orbitalRing } from './orbital-ring';
 import { results } from './results';
+import { STINGERS } from './stingers';
 import { sunsetMesa } from './sunset-mesa';
 import { tempestSpire } from './tempest-spire';
 
@@ -25,4 +26,5 @@ export const SONGS: Partial<Record<MusicId, SongDef>> = {
   'cinder-forge': cinderForge,
   'abyss-line': abyssLine,
   results,
+  ...STINGERS,
 };

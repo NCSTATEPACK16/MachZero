@@ -102,6 +102,17 @@ describe('validateSong (§M6.4)', () => {
     expect(validateSong({ ...sting('finish'), loop: ['S'] }).join()).toMatch(/a stinger has no loop/);
   });
 
+  it('a stinger may end mid-bar (no tempo fits 1.2 s into whole bars), but its tracks still agree', () => {
+    // 10 sixteenths at 120 BPM = 1.25 s: `record` (1.2 s ± 0.25).
+    const ten = Array(10).fill('.').join(' ');
+    const d: SongDef = { ...world(), id: 'record', bpm: 120, tracks: { kick: { instrument: 'kick', gain: 0.8 }, lead: { instrument: 'bell', gain: 0.5 } }, patterns: { S: { kick: `x ${ten.slice(2)}`, lead: `C6 ${ten.slice(2)}` } }, intro: ['S'], loop: [] };
+    expect(validateSong(d)).toEqual([]);
+    d.patterns.S.lead = `C6 ${ten}`;
+    expect(validateSong(d).join()).toMatch(/track lead has 11 steps, another track 10/);
+    // A song's patterns still need whole bars.
+    expect(validateSong({ ...world(), patterns: { ...world().patterns, A: { kick: hits(8) + ' . . . .' } } }).join()).toMatch(/not a whole number of bars/);
+  });
+
   it('at most 24 voices sound at once', () => {
     const d = world();
     d.tracks.pad = { instrument: 'saw-pad', gain: 0.4 };
