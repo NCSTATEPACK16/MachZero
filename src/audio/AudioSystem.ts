@@ -14,7 +14,7 @@ import { MusicDirector, type JukeboxPick, type MusicInput } from './MusicDirecto
 import { MusicPlayer } from './MusicPlayer';
 import { RaceSounds } from './RaceSounds';
 import { catalogEntry } from './songs/catalog';
-import type { MusicId } from './songs/format';
+import type { MusicId, StingerId } from './songs/format';
 import { RenderClient, type RenderClientOptions } from './render/RenderClient';
 import { SfxBank } from './SfxBank';
 import { PRESET_IDS } from './sfx/presetMeta';
@@ -38,10 +38,13 @@ export interface AudioDebug {
   duckDb: number;
   /** ms of the last frame's audio work (RaceSounds.update, its queue, MusicPlayer.tick). */
   audioMs: number;
+  /** The stingers started so far (the last 16), and whether one sounds now. */
+  stingers: string[];
+  stingerPlaying: boolean;
 }
 
 /** What the App tells the music each frame; the race's own part (the player's laps) comes from RaceSounds. */
-export type MusicScene = Omit<MusicInput, 'playerLap' | 'playerFinished' | 'jukebox'>;
+export type MusicScene = Omit<MusicInput, 'playerLap' | 'playerFinished' | 'jukebox' | 'stinger'>;
 
 export interface AudioSystemOptions {
   /** The `music` flag (default: the page's flag). */
@@ -61,6 +64,9 @@ export class AudioSystem implements IAudioSystem {
   readonly player: MusicPlayer | null;
   private readonly director: MusicDirector | null;
   private lastPrepare = '';
+  /** The results were showing last frame (for `closeResults`), and the player had finished. */
+  private inResults = false;
+  private finished = false;
   /** SOUND TEST's song. */
   private jukeboxPick: JukeboxPick | null = null;
   private jukeboxSeq = 0;
@@ -93,6 +99,7 @@ export class AudioSystem implements IAudioSystem {
       this.director = new MusicDirector(opts.songReady ?? ((id) => catalogEntry(id)?.ready ?? false));
       this.bank.onWarning = () => music.warning();
       this.race.music = music;
+      this.menu.music = music;
     } else {
       this.player = null;
       this.director = null;
@@ -138,13 +145,33 @@ export class AudioSystem implements IAudioSystem {
   setScene(scene: MusicScene): void {
     const director = this.director;
     if (!director || !this.player || !this.render) return;
-    const cue = director.update({ ...scene, playerLap: this.race.playerLap, playerFinished: this.race.playerFinished, jukebox: scene.route === 'soundtest' ? this.jukeboxPick : null });
+    // The stingers (M6c): armed at the finish, closed when the results go away, started when due.
+    const finished = this.race.playerFinished;
+    if (finished && !this.finished) this.menu.armResults();
+    this.finished = finished;
+    const inResults = !scene.intro && (scene.route === 'results' || scene.route === 'cup' || scene.resultsOpen || (scene.route === 'race' && scene.race === 'results'));
+    if (this.inResults && !inResults) this.menu.closeResults();
+    this.inResults = inResults;
+    this.menu.tick();
+    const cue = director.update({ ...scene, playerLap: this.race.playerLap, playerFinished: finished, stinger: this.menu.holdingTheme, jukebox: scene.route === 'soundtest' ? this.jukeboxPick : null });
     const prepare = cue.prepare.join();
     if (cue.changed || prepare !== this.lastPrepare) {
       this.lastPrepare = prepare;
       if (cue.restart && cue.song !== null && scene.race !== 'countdown') this.player.resetRace();
       this.player.apply(cue);
     }
+  }
+
+  /** SOUND TEST: play a stinger now (it is rendered first if it must be; answers whether it started). */
+  playStinger(id: StingerId): boolean {
+    if (!this.player) return false;
+    if (this.engine.ac?.state !== 'running') this.engine.unlock();
+    const s = this.player.playStinger(id);
+    if (s !== null) {
+      this.menu.stingersPlayed.push(id);
+      if (this.menu.stingersPlayed.length > 16) this.menu.stingersPlayed.shift();
+    }
+    return s !== null;
   }
 
   /** SOUND TEST: play a song (from its intro, or straight into its loop), set its lift, or stop it. */
@@ -236,6 +263,8 @@ export class AudioSystem implements IAudioSystem {
       muffle: m?.muffle ?? false,
       duckDb: m?.duckDb ?? 0,
       audioMs: this.audioMs,
+      stingers: [...this.menu.stingersPlayed],
+      stingerPlaying: this.player?.stingerPlaying ?? false,
     };
   }
 

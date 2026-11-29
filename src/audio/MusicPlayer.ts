@@ -12,18 +12,24 @@
  * scheduled; an AudioParam's `value` is never read), so nothing clicks. Ducks (decision C): countdown −8 dB, stinger
  * −10, warning −4, pause −12 with a 1.2 kHz low-pass; the deepest active one wins, with its attack or release.
  * A song not rendered yet is requested; it starts when it lands, if still wanted, with a fade of at least 1 s.
+ *
+ * Stingers (M6c) play once, straight onto the music bus (not through the song duck, §M6.1), each through its own
+ * gain so leaving the results can fade it; each holds the stinger duck (−10 dB) on the song for its written length.
  */
 import type { AudioEngine } from './AudioEngine';
 import { BufferCache, CACHE_BYTES } from './BufferCache';
 import { COUNTDOWN_DUCK_HOLD, DUCKS, dbToGain, duckTarget, rampTau, type DuckSource } from './duck';
 import type { RenderedSong } from './dsp/render';
 import type { MusicCue } from './MusicDirector';
-import type { MusicId } from './songs/format';
+import { kindOf, STINGER_SECONDS, type MusicId, type StingerId } from './songs/format';
 
 /** Where songs come from (the render client, or a test). */
 export interface SongSource {
-  request(id: MusicId, purpose: 'play' | 'prepare'): Promise<RenderedSong | null>;
+  /** 'stinger' requests never replace one another (all ten are prepared together). */
+  request(id: MusicId, purpose: RenderPurpose): Promise<RenderedSong | null>;
 }
+
+export type RenderPurpose = 'play' | 'prepare' | 'stinger';
 
 /** A source starts this far ahead of now, so every node is in place first. */
 const START_LEAD = 0.05;
@@ -114,8 +120,18 @@ export interface MusicDebug {
   bufferBytes: number;
 }
 
+interface PlayingStinger {
+  id: StingerId;
+  src: AudioBufferSourceNode;
+  gain: GainNode;
+  level: Level;
+  ending: boolean;
+  release: () => void;
+}
+
 export class MusicPlayer {
   chain: MusicChain | null = null;
+  private readonly stingers = new Set<PlayingStinger>();
   private readonly cache: BufferCache<Entry>;
   private current: Playing | null = null;
   private readonly fading = new Set<Playing>();
@@ -229,10 +245,77 @@ export class MusicPlayer {
 
   private prepare(id: MusicId): void {
     if (this.cache.has(id) || this.inFlight.has(id)) return;
-    this.fetch(id, 'prepare');
+    this.fetch(id, kindOf(id) === 'stinger' ? 'stinger' : 'prepare');
   }
 
-  private fetch(id: MusicId, purpose: 'play' | 'prepare'): void {
+  // ---------------------------------------------------------------------
+  // Stingers
+  // ---------------------------------------------------------------------
+
+  /**
+   * Play a stinger now. Answers its written length (s), or null when it is not rendered yet (it is then asked for)
+   * or there is no running context.
+   */
+  playStinger(id: StingerId): number | null {
+    const ac = this.engine.ac;
+    if (!this.cache.has(id)) {
+      if (!this.inFlight.has(id)) this.fetch(id, 'stinger');
+      return null;
+    }
+    if (!ac || ac.state !== 'running' || !this.engine.music) return null;
+    const got = this.buffersFor(id);
+    if (!got) return null;
+    const seconds = STINGER_SECONDS[id];
+    const t0 = ac.currentTime + START_LEAD;
+    const gain = ac.createGain();
+    gain.connect(this.engine.music);
+    const src = ac.createBufferSource();
+    src.buffer = got.buffers.loop;
+    src.connect(gain);
+    src.start(t0);
+    this.engine.made(2);
+    const s: PlayingStinger = {
+      id,
+      src,
+      gain,
+      level: new Level(1),
+      ending: false,
+      release: () => {
+        if (!this.stingers.delete(s)) return;
+        src.disconnect();
+        gain.disconnect();
+        this.engine.freed(2);
+        if (![...this.stingers].some((o) => o.id === id)) this.cache.unpin(id);
+      },
+    };
+    this.stingers.add(s);
+    this.cache.pin(id);
+    src.onended = () => s.release();
+    this.holdDuck('stinger', START_LEAD + seconds);
+    this.tickDucks();
+    return seconds;
+  }
+
+  /** Fade every playing stinger out (the results screen went away). */
+  stopStingers(seconds: number): void {
+    const ac = this.engine.ac;
+    if (!ac) return;
+    const now = ac.currentTime;
+    for (const s of this.stingers) {
+      if (s.ending) continue;
+      s.ending = true;
+      s.level.ramp(s.gain.gain, now, now, 0, now + Math.max(MIN_FADE, seconds));
+      s.src.stop(now + Math.max(MIN_FADE, seconds) + START_LEAD);
+    }
+    this.holds.delete('stinger');
+  }
+
+  /** A stinger is sounding (tests, debug). */
+  get stingerPlaying(): boolean {
+    return [...this.stingers].some((s) => !s.ending);
+  }
+
+  private fetch(id: MusicId, purpose: RenderPurpose): void {
     this.inFlight.add(id);
     void this.source.request(id, purpose).then((song) => {
       this.inFlight.delete(id);
@@ -434,6 +517,10 @@ export class MusicPlayer {
 
   dispose(): void {
     const ac = this.engine.ac;
+    for (const s of [...this.stingers]) {
+      if (ac) s.src.stop();
+      s.release();
+    }
     for (const p of [this.current, ...this.fading]) {
       if (!p) continue;
       if (ac) for (const s of p.srcs) s.stop();

@@ -1057,7 +1057,6 @@ export class App {
       intro: this.introUntil > 0,
       run: s?.restarts ?? 0,
       resultsOpen: !this.resultsScreen && s?.state === 'results',
-      stinger: false,
     });
   }
 
