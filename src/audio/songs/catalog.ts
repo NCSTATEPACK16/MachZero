@@ -25,7 +25,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   world('neon-bay', 'NEON BAY — "GRID RUNNER"', 118, 'A minor', true),
   world('sunset-mesa', 'SUNSET MESA — "HIGHWAY 66"', 124, 'D Dorian', true),
   world('cryo-station', 'CRYO STATION — "COLD START"', 110, 'E minor', true),
-  world('jade-ruins', 'JADE RUINS — "TEMPLE RUN"', 128, 'G Phrygian'),
+  world('jade-ruins', 'JADE RUINS — "TEMPLE RUN"', 128, 'G Phrygian', true),
   world('orbital-ring', 'ORBITAL RING — "LOW ORBIT"', 96, 'C Lydian', true),
   world('tempest-spire', 'TEMPEST SPIRE — "EYE OF THE STORM"', 132, 'F# minor'),
   world('cinder-forge', 'CINDER FORGE — "HAMMERFALL"', 140, 'C Phrygian'),

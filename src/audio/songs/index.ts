@@ -4,6 +4,7 @@
  */
 import { cryoStation } from './cryo-station';
 import type { MusicId, SongDef } from './format';
+import { jadeRuins } from './jade-ruins';
 import { menu } from './menu';
 import { neonBay } from './neon-bay';
 import { orbitalRing } from './orbital-ring';
@@ -15,6 +16,7 @@ export const SONGS: Partial<Record<MusicId, SongDef>> = {
   'neon-bay': neonBay,
   'sunset-mesa': sunsetMesa,
   'cryo-station': cryoStation,
+  'jade-ruins': jadeRuins,
   'orbital-ring': orbitalRing,
   results,
 };
