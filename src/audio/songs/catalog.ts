@@ -23,7 +23,7 @@ const sting = (id: MusicId, title: string): CatalogEntry => ({ id, title, bpm: 1
 export const CATALOG: readonly CatalogEntry[] = [
   { id: 'menu', title: 'MACHZERO — "STARTING GRID"', bpm: 108, key: 'F major', kind: 'menu', ready: true },
   world('neon-bay', 'NEON BAY — "GRID RUNNER"', 118, 'A minor', true),
-  world('sunset-mesa', 'SUNSET MESA — "HIGHWAY 66"', 124, 'D Dorian'),
+  world('sunset-mesa', 'SUNSET MESA — "HIGHWAY 66"', 124, 'D Dorian', true),
   world('cryo-station', 'CRYO STATION — "COLD START"', 110, 'E minor'),
   world('jade-ruins', 'JADE RUINS — "TEMPLE RUN"', 128, 'G Phrygian'),
   world('orbital-ring', 'ORBITAL RING — "LOW ORBIT"', 96, 'C Lydian', true),

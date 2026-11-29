@@ -7,10 +7,12 @@ import { menu } from './menu';
 import { neonBay } from './neon-bay';
 import { orbitalRing } from './orbital-ring';
 import { results } from './results';
+import { sunsetMesa } from './sunset-mesa';
 
 export const SONGS: Partial<Record<MusicId, SongDef>> = {
   menu,
   'neon-bay': neonBay,
+  'sunset-mesa': sunsetMesa,
   'orbital-ring': orbitalRing,
   results,
 };

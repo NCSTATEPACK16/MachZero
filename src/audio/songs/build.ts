@@ -47,3 +47,10 @@ export function up(note: string, semis: number): string {
   const midi = 12 * (Number(m[2]) + 1) + NAMES.indexOf(m[1]) + semis;
   return `${NAMES[midi % 12]}${Math.floor(midi / 12) - 1}`;
 }
+
+/**
+ * A rhythm picture played on a note or chord: 'x' plays it, 'X' accents it (single notes only), '-' holds it, '.'
+ * rests ('|' and spaces are for the reader). on('x.-.x...', 'A3+C4+E4')
+ */
+export const on = (pic: string, note: string): string =>
+  [...pic.replace(/[\s|]/g, '')].map((c) => (c === 'x' ? note : c === 'X' ? (note.includes('+') ? note : `${note}!`) : c)).join(' ');
