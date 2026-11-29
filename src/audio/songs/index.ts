@@ -6,9 +6,11 @@ import type { MusicId, SongDef } from './format';
 import { menu } from './menu';
 import { neonBay } from './neon-bay';
 import { orbitalRing } from './orbital-ring';
+import { results } from './results';
 
 export const SONGS: Partial<Record<MusicId, SongDef>> = {
   menu,
   'neon-bay': neonBay,
   'orbital-ring': orbitalRing,
+  results,
 };

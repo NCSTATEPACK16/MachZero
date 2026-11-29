@@ -13,7 +13,7 @@ export interface CatalogEntry {
   key: string;
   kind: SongKind;
   worldId?: WorldId;
-  /** Written and in the registry (M6b: the menu theme, Neon Bay, Orbital Ring). */
+  /** Written and in the registry (since M6c: every song and stinger). */
   ready: boolean;
 }
 
@@ -23,14 +23,14 @@ const sting = (id: MusicId, title: string): CatalogEntry => ({ id, title, bpm: 1
 export const CATALOG: readonly CatalogEntry[] = [
   { id: 'menu', title: 'MACHZERO — "STARTING GRID"', bpm: 108, key: 'F major', kind: 'menu', ready: true },
   world('neon-bay', 'NEON BAY — "GRID RUNNER"', 118, 'A minor', true),
-  world('sunset-mesa', 'SUNSET MESA', 124, 'D Dorian'),
-  world('cryo-station', 'CRYO STATION', 110, 'E minor'),
-  world('jade-ruins', 'JADE RUINS', 128, 'G Phrygian'),
+  world('sunset-mesa', 'SUNSET MESA — "HIGHWAY 66"', 124, 'D Dorian'),
+  world('cryo-station', 'CRYO STATION — "COLD START"', 110, 'E minor'),
+  world('jade-ruins', 'JADE RUINS — "TEMPLE RUN"', 128, 'G Phrygian'),
   world('orbital-ring', 'ORBITAL RING — "LOW ORBIT"', 96, 'C Lydian', true),
-  world('tempest-spire', 'TEMPEST SPIRE', 132, 'F# minor'),
-  world('cinder-forge', 'CINDER FORGE', 140, 'C Phrygian'),
-  world('abyss-line', 'ABYSS LINE', 104, 'D Mixolydian'),
-  { id: 'results', title: 'RESULTS', bpm: 112, key: 'C major', kind: 'results', ready: false },
+  world('tempest-spire', 'TEMPEST SPIRE — "EYE OF THE STORM"', 132, 'F# minor'),
+  world('cinder-forge', 'CINDER FORGE — "HAMMERFALL"', 140, 'C Phrygian'),
+  world('abyss-line', 'ABYSS LINE — "DEEP BLUE"', 104, 'D Mixolydian'),
+  { id: 'results', title: 'RESULTS — "VICTORY LAP"', bpm: 112, key: 'C major', kind: 'results', ready: true },
   sting('win', 'WIN'),
   sting('podium', 'PODIUM'),
   sting('finish', 'FINISH'),
