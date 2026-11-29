@@ -1,6 +1,18 @@
-# Next-session brief: MachZero (2.0 live, iOS 1.1.0, X7 merged; M6 audio: M6a (#54), M6b (#55) and M6c (#56) merged; M6d building on `v2/m6d-mix-release`; then the X4–X6 world looks when their images arrive)
+# Next-session brief: MachZero (2.0 live, iOS 1.1.0, X7 merged; M6 audio: M6a–M6c merged, M6d built (PR #PR_NUM, waiting on the device gate and the listening approval of the sound set); next: the X4–X6 world looks when their images arrive)
 
-**MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is merged** (#56, 2026-11-29, its listening checklist blank: M6d's PR carries the listening approval of the whole sound set). **M6d is building** on `v2/m6d-mix-release`. The 2.1 prompt at the bottom of this file continues the world looks.
+**MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is merged** (#56, 2026-11-29, its listening checklist blank: M6d's PR carries the listening approval of the whole sound set). **M6d is built** (PR #PR_NUM): the engine voices, the rivals, the ambience, the crowd, the echo, the mix, the meter; `music` on, then removed as a flag with v1's graph. **M6 is done once it merges.** The 2.1 prompt at the bottom of this file continues the world looks.
+
+## M6d built (2026-11-29, PR #PR_NUM)
+
+- **Status.** [NCSTATEPACK16/MachZero#PR_NUM](https://github.com/NCSTATEPACK16/MachZero/pull/PR_NUM), branch `v2/m6d-mix-release`, base `main`. Not merged. Waiting on the owner's **device gate** (both devices, `VITE_FEATURES=expansion`):
+  - **the baseline** (still not measured): p95 on pre-M6 `main`, 8 ships, Jade Ruins and Orbital Ring, both devices; then the same on this build (p95 ≤ baseline + 1 ms, 60 fps at the device's preset);
+  - the ringer switch, AirPods, background and resume; a race by pad only and one by touch only;
+  - **the listening approval of the sound set as a whole**, the music included (#56's checklist was left blank): a race in each class (the engine voices), each world's ambience, the crowd, the echo (Cryo Station's pipe, Abyss Line's Spine), the mix on the speakers and on AirPods. A change is a follow-up commit on the PR before the merge; levels are all in `src/audio/mixLevels.ts`.
+- **What it built:** IMPLEMENTATION §M6d "As built" is the record: the files, every deviation (the output trim, the rival and engine levels by measurement, the ambience at 22.05 kHz and its 2 MB out of the music cache, the three-part seamless loop, the echo returning to the master, the meter's approximation), the node budget and the audio line under load (fixed: v1's sounds rendered once and played as one voice each, unchanged param targets not resent, the slow voices at 20 Hz, a node cap on the one-shots, one hit sound per pair per 0.15 s).
+- **The mix measured −17.9 LUFS** over an autopilot race on Neon Bay at the default sliders (`MEASURE_LOUDNESS=1 npx playwright test e2e/audio.mix.spec.ts -g measures`; effects alone −19.2, music alone −24.8). It was −13.2 before the output trim.
+- **Nobody listened in the session.** Listening files: `npm run songs:export` now writes the ambience and the crowd too (`SONG=ambience`), into `.song-exports/` (git-ignored; M4A with ffmpeg). The engine voices and the mix are heard in a race.
+- **Size:** M6 is at **+41.4 KB of 45** (M6d +6.2 KB); 3.6 KB left under the M6 line, 159 KB under the 600 KB app budget.
+- **After the merge:** M6 is done. Mark §M6 ✅ DONE in IMPLEMENTATION.md and this file's header. What comes next is the 2.1 world looks (X4–X6), when their images arrive (`assets/reference/worlds/<id>/chosen.jpg`); the prompt at the bottom of this file.
 
 ## M6c built (2026-11-29, PR #56; merged 2026-11-29)
 
@@ -14,7 +26,7 @@
 - **Size:** M6 is at +35.2 KB of 45; **9.8 KB left for M6d.** M6d adds code, not songs: the engine and rival voices, the ambience recipes (which render in the Worker), the crowd, the echo, the meter. Keep the ambience recipes compact.
 - **iOS renders in the background** (the owner read SOUND TEST on the iPhone): the Worker loads under `capacitor://`, so the sliced main-thread path is a fallback only.
 
-### Paste this prompt: M6d
+### The M6d prompt (used on 2026-11-29; M6d is built, see "M6d built" above)
 
 ```
 You are the Principal Engineer building MachZero, a Three.js + Rapier + Vite anti-gravity racer. It is live at
@@ -585,7 +597,7 @@ is not marked done, read its section and the "As built" notes of the milestones 
 stacked PR. Hold sim tests come before each new track feature. Never build a world's look without
 assets/reference/worlds/<id>/chosen.jpg: build the track, gimmick, hazard, AI and sims on a placeholder theme
 and move on. Commit after each meaningful step and push each PR before starting the next. Each milestone ends
-at its gate: the user approves the look and reads iPhone AND iPad fps. M6 needs the user first (M7 and M8 are done).
+at its gate: the user approves the look and reads iPhone AND iPad fps. M6, M7 and M8 are done (M6 once M6d, #PR_NUM, merges).
 
 HOW TO WORK (agreed with the user; follow exactly):
 - Every PR ships to BOTH the Netlify site and the iOS app (IMPLEMENTATION §0 rule 9). Check controller-only play

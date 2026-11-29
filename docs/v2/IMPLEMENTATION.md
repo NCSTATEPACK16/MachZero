@@ -1589,7 +1589,7 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
 
 ---
 
-## M6 — Audio: music, sound effects, ambience, the mix — 🛠 BUILDING (designed 2026-11-24; M6a #54, M6b #55 and M6c #56 merged; M6d building, `v2/m6d-mix-release`)
+## M6 — Audio: music, sound effects, ambience, the mix — 🛠 BUILDING (designed 2026-11-24; M6a #54, M6b #55 and M6c #56 merged; M6d built, `v2/m6d-mix-release`, waiting on the device gate; M6 is done once it merges)
 
 SPEC §8 says what and why. This section is the how. **Design decisions (design interview with the owner, 2026-11-24, 35 questions in two rounds and a summary; settled, don't re-open)** are listed below, first for the whole milestone, then per PR. M6 gives MachZero its soundtrack (8 world songs, a menu theme, a results theme, 8 stingers), the sounds v1 never had (menus, the shop, the results, the road, the 2.1 hazards), an engine voice per class, ambience, and a mix that is safe for children.
 
@@ -2232,7 +2232,7 @@ export interface SongDef {
 
 ---
 
-### M6d — Engine voices, rival engines, ambience, the crowd, the echo, the mix pass; `music` on
+### M6d — Engine voices, rival engines, ambience, the crowd, the echo, the mix pass; `music` on — ✅ BUILT (PR on `v2/m6d-mix-release`, base `main`; waiting on the owner's device gate and the listening approval of the sound set)
 
 **Design decisions:**
 - **Engine voices per class** (the player's engine; v1's voice is Balanced, exactly):
@@ -2275,10 +2275,10 @@ export interface SongDef {
 7. e2e: an 8-ship autopilot race on Jade Ruins and one on Orbital Ring with every sound: `nodes` ≤ 150; the `audio` line's p95 ≤ 1 ms on CI; no console errors.
 
 **Done when:**
-- [ ] The three engine voices and the rival voices play; ambience on all 8 worlds; the crowd; the echo.
-- [ ] The full SPEC §8.7 list holds.
-- [ ] `music` is on, then removed as a flag; every existing test passes.
-- [ ] App JS: M6 in total ≤ +45 KB gzip; `public/game` + 0.
+- [x] The three engine voices and the rival voices play; ambience on all 8 worlds; the crowd; the echo (unit tests against the fake context; the 8-ship race e2e on Jade Ruins and Orbital Ring reads the class engine, a rival voice following a ship, the song and the world's ambience).
+- [ ] The full SPEC §8.7 list holds. **What a cloud session can show holds** (every event's sound and twin: the M6a–M6c tables and tests; the node and audio-line budgets; App JS; `public/game` + 0); **the rest is the owner's** (the listening approval of every song, stinger and the sound set; 60 fps and p95 against the baseline on both devices; the ringer switch, AirPods, background and return, a race by pad only and by touch only).
+- [x] `music` is on (its own commit), then removed as a flag with v1's graph (another commit); every existing test passes (the golden test deleted with v1's graph, as planned).
+- [x] App JS: M6 in total **+41.4 KB** of 45 (gzip, in play); `public/game` + 0.
 
 **The device gate (both devices, `VITE_FEATURES=expansion`):**
 - **fps:** an 8-ship race on Jade Ruins and on Orbital Ring at the device's preset, with the music and every sound: 60 fps, p95 ≤ the M6a baseline + 1 ms.
@@ -2286,6 +2286,47 @@ export interface SongDef {
 - **A race by pad only** and **a race by touch only**: every menu sound, the race sounds, the results stinger.
 - **The listening approval of the sound set as a whole:** the engine voices (a race in each class), the ambience of each world, the crowd, the echo, and the mix of music and effects on the speakers and on AirPods. Say what to change; a change is a follow-up commit before the merge.
 - **The merge.**
+
+**As built (2026-11-29, branch `v2/m6d-mix-release`)** (read before touching audio again):
+- **Owner input at the start:** none needed. #56's comments held no REWORK (its checklist was left blank, so this PR's listening approval covers the whole sound set, the music included). The baseline p95 on pre-M6 `main` is still not measured; the PR asks for it.
+- **Where things are.**
+
+  | File | What |
+  |---|---|
+  | `audio/EngineVoice.ts` | The player's engine per class (`ENGINE_CLASSES`, `engineClassOf`, the drive curve). Built in v1's order, so Balanced's calls were v1's call for call (tested against the golden log until v1's graph went) |
+  | `audio/RivalVoices.ts` | The two rival voices: `nearestRivals`, `dopplerFor`, `nearnessAt`, the hand-over |
+  | `audio/AmbiencePlayer.ts` | The world's loop and the crowd's on the ambience bus; `speedFadeDb`, `crowdGain`, the cheers |
+  | `audio/sfx/ambience.ts`, `sfx/ambienceMeta.ts` | The recipes and their renderer (Worker and fallback only); the ids and the rate (the page) |
+  | `audio/ParamSender.ts` | Sends an AudioParam target only when it moves (the continuous voices) |
+  | `audio/sfx/v1Render.ts` | v1's recipes rendered once in an OfflineAudioContext, played as one voice each |
+  | `audio/LoudnessTap.ts` | The meter: `LoudnessGauge` (pure: 100 ms sub-blocks, 3 s short-term, BS.1770's gated integrated) and the tap |
+  | `audio/mixLevels.ts` | Every M6 level: the output trim, the buses, the presets, the engine trims, the rivals, the ambience per world, the crowd, the echo |
+  | `e2e/audio.mix.spec.ts` | The 8-ship races on Jade Ruins and Orbital Ring; the opt-in loudness measurement (`MEASURE_LOUDNESS=1`) |
+
+- **Deviations, each with its reason:**
+  - **An output trim after the master compressor** (`OUTPUT_TRIM` 0.575, −4.8 dB; not in §M6.1's diagram). The mix measured **−13.2 LUFS** over an autopilot race on Neon Bay at the default sliders before it: v1's effects at race speed (the wind above all) are loud and v1's compressor holds them there, so a lower master input would barely lower its output. With it: **−17.9 LUFS** over the whole race (327 s); effects alone −19.2, music alone −24.8 (the music sits 5.6 dB under the effects).
+  - **The rival voice's level** is the rival's engine level (v1's formula) × v1's nearness × 0.6 × `RIVAL_MATCH` (0.64). "Nearness × 0.6" alone would play a rival louder than the player's own engine; and the rival voice's two oscillators at full level measured 3.9 dB over Balanced at the same level, which `RIVAL_MATCH` takes back.
+  - **Engine trims:** measured in an OfflineAudioContext (cruise, top speed, boost, idle), Light read 1.3 dB under Balanced and Heavy 3.7 dB over (its drive and louder sub), so `ENGINE_TRIM` is 1.16 / 1 / 0.65: the class changes the sound, not the level. Heavy's drive is tanh(2x)/tanh(2) (±1 stays ±1).
+  - **The ambience and the crowd render at 22.05 kHz** (mono): their content needs nothing above 11 kHz, and it halves their memory. **Their 2 MB comes out of the music cache** (`AMBIENCE_SHARE`), as do v1's rendered sounds' 2.5 MB (below): `MUSIC_CACHE_BYTES` is now 92.5 MB, so presets, v1's sounds, music, ambience and crowd stay within 100 MB. The menu theme is evicted after a race on more worlds than before (it is prepared again on the way back to the menus, §M6b).
+  - **A seamless noise loop is built in three parts** (the songs' fold does not fit filtered noise): tones at whole cycles per loop (exactly periodic, no fold); noise beds rendered past the end and crossfaded at equal power over 0.5 s; events whose tails past the end land on the start. The seam test checks that the step at the loop point is no bigger than the loop's own steps (99.9th percentile) and that the level across it (±0.25 s) is within 1 dB of the unfolded render's.
+  - **The echo returns to the master, not into the sfx bus:** into the bus, its send would feed itself through the bus as a second, unshaped loop. Every sound on the sfx bus feeds it (the rivals' engines too, which are in the pipe as well).
+  - **The crowd is on the ambience bus**, so the speed fade lowers it as §M6.1's diagram has it; at the start and the finish the cheer (+6 dB) carries over it.
+  - **The ambience plays in the results state too** (under the stinger and the results theme); off in `title` and while paused, as designed.
+  - **On the main-thread fallback an ambience renders in one timer slice** (about 0.1 s on a phone), not in 6 ms slices like a song: a render is short, and iOS renders in the Worker.
+  - **The meter** approximates K-weighting with two biquads (a +4 dB high-shelf at 1.5 kHz, a high-pass at 38 Hz) and reads the newest samples per frame from a 4096-sample analyser per channel (a channel splitter, so the power is summed per channel as BS.1770 sums it). A frame longer than the window (85 ms at 48 kHz) counts the window's power for the whole frame.
+  - **The test that held Balanced's log to v1's call for call** went with v1's graph (it compared the two paths). The per-class test still holds Balanced's layers, pitch and filter to v1's numbers.
+- **The ambience, measured** (Node on a shared 2.1 GHz cloud Xeon; each normalised to −18 LUFS with its peak ≤ 0.9): Neon Bay 8 s, Sunset Mesa 12, Cryo Station 10, Jade Ruins 12, Orbital Ring 12, Tempest Spire 12, Cinder Forge 10, Abyss Line 12, the crowd 8; 64–215 ms each to render. The first recipes had 73–98% of their energy below 120 Hz on four worlds (Neon Bay, Cryo Station, Orbital Ring, Cinder Forge), which a phone's speaker does not play; rebalanced, every world but Abyss Line (65%, underwater by design) has at least half its energy above 120 Hz. **SFX presets and ambience together exceed the 400 ms Worker line in Node** (the presets 355 ms at boot, then one world and the crowd, 150–300 ms, when a world is selected); they are separate requests and nothing waits on them. The device numbers are the owner's.
+- **The audio line and the node budget under load (found by the race e2e, step 7).** Run beside another SwiftShader worker (as CI runs two), the first build read an `audio` p95 of 1.1–1.6 ms and peaks of 161–183 nodes on Orbital Ring. Root causes and fixes, none of them a looser assertion:
+  - **Most AudioParam calls repeated the last target** (a silent hum, scrape or boost at 0 every update, a steady telegraph, the rivals' pan). `ParamSender` sends a `setTargetAtTime` only when the target moves by more than 0.3% (or to or from 0); the rivals keep their own record (0.5%; pan 0.01).
+  - **The slow voices** (the rivals, the ambience and the crowd) update at 20 Hz, every other audio update: their time constants (50–300 ms) hide it. `nearestRivals` allocates nothing.
+  - **One-shot layers outlived the 28-voice pool:** a stolen voice is let go when its `ended` event reaches the main thread, which under load is a frame or more later. 42 layers were alive at once, nearly all `hit.ship`. Now: past `ONE_SHOT_NODE_CAP` (140 nodes) another ship's sound or a decoration is dropped and the player's own only plays by taking a lower voice; a warning always plays.
+  - **Starting a sound was the cost.** Measured per frame: frames that start no sound cost 0.2 ms at p95, frames that start one 0.2–1.3 ms (a v1 recipe builds a node pair or trio per layer, up to 20 nodes and 40 calls), and those were about 4.5% of all frames, so the p95 fell on one cluster or the other run to run. **v1's sounds are now rendered once** (`sfx/v1Render.ts`): each recipe is built with the same nodes and parameters in an OfflineAudioContext at level 1, after the first frame, and plays as one voice (a source and a gain, and a panner when panned). Until a render lands, the live recipe plays. Differences: each layer's noise starts at one random place chosen at the render (v1 chose per play); the level `g` scales the whole sound after its envelope (v1 scaled each layer's peak, so its exponential attack from 0.0001 differed slightly with the level); a layered sound counts as one voice of the 28; rendered at 32 kHz (everything to 16 kHz), 17.7 s in all, 2.3 MB. The debug hook's `v1Rendered` reads 24 (22 recipes and the lap record's and the win's variants).
+  - **The hits came in bursts** from the drain after the e2e's 5 s physics skips (5 s of an 8-ship field's events start at the same instant). One hit sound per pair per 0.15 s on the audio clock, as v1 already did for the rails.
+  - **The e2e times the audio line over 50 s of real frames** after the skips (the perf overlay's p95 is over its last 240 frames), not over the frames right after a skip, which drain up to 64 sounds at once, as no race does. The node peak is read throughout.
+- **Budgets measured** (this container, 4 cores, SwiftShader, two workers): audio nodes peak 89–101 with v1's sounds rendered (126–138 before; ≤ 150); the `audio` line's p95 0.2 ms on both worlds, three runs in a row (≤ 1 ms on CI). The offline proxy (now node for node M6d's race graph): 1.9–2.2% of real time (≤ 10%).
+- **Size:** app JS in play 410.2 → 416.4 KB gzip, **+6.2 KB for M6d** (the page 217.0 → 221.3 KB, +4.3: the engine voices, the rivals, the ambience player, the echo, the meter, the mix table, v1's offline render; the Worker 21.0 → 22.9 KB, +1.9: the ambience recipes and their renderer; the small chunks +0.0). Removing v1's graph path saved almost nothing (it was a few branches). **M6 in total: +41.4 KB of 45; 3.6 KB left.**
+- **API facts** (Context7 was not available; web search, MDN and caniuse): an `AnalyserNode` works with its output unconnected; `getFloatTimeDomainData` is in Safari from 14.1 (iOS 14.5); `WaveShaperNode.curve` and `oversample` from iOS 6; `StereoPannerNode` from iOS 14.5.
+- **Nobody listened in the session.** Every level was set by measurement. `npm run songs:export` now writes the ambience and the crowd too (`SONG=ambience` for those alone; three passes, so the seam is heard twice); the engine voices and the mix are heard in a race.
 
 ---
 
