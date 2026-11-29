@@ -26,3 +26,6 @@ export const AMBIENCE_TRIM: Readonly<Record<WorldId, number>> = {
 
 /** The crowd's loop at the start line, × the ambience bus. */
 export const CROWD_LEVEL = 1;
+
+/** The echo in Cryo Station's pipe and on Abyss Line's Spine (§M6.1, §M6d): the send, its delay and its loop. */
+export const ECHO = { send: 0.35, delay: 0.09, feedback: 0.35, lowpass: 2500, rise: 0.2, fall: 0.4 } as const;

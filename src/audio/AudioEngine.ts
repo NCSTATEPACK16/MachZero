@@ -13,6 +13,7 @@
  * context is not running after a resume (iOS can leave it `interrupted`).
  */
 import { clamp } from '../core/math';
+import { ECHO } from './mixLevels';
 
 /** v1's master level at MASTER = 1. */
 export const MASTER_LEVEL = 0.8;
@@ -60,6 +61,9 @@ export class AudioEngine {
   ui: GainNode | null = null;
   ambience: GainNode | null = null;
   limiter: DynamicsCompressorNode | null = null;
+  /** Modern: the echo send off the sfx bus (§M6.1; on in a pipe or on the Spine, M6d). */
+  echo: GainNode | null = null;
+  private echoOn = false;
   clip: WaveShaperNode | null = null;
   monoNode: GainNode | null = null;
   noiseBuffer: AudioBuffer | null = null;
@@ -308,6 +312,37 @@ export class AudioEngine {
     this.ui = bus(this.levels.effects * UI_LEVEL);
     this.ambience = bus(this.levels.effects * AMBIENCE_LEVEL * this.ambienceFade);
     this.made(3);
+    // The echo: sfx → send → delay ⟲ (low-pass → feedback) → master. It returns to the master, not into the sfx bus,
+    // so its only loop is its own feedback; the sfx bus's level (EFFECTS) is already on what it sends.
+    const send = ac.createGain();
+    send.gain.value = 0;
+    const delay = ac.createDelay(0.5);
+    delay.delayTime.value = ECHO.delay;
+    const lp = ac.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = ECHO.lowpass;
+    const fb = ac.createGain();
+    fb.gain.value = ECHO.feedback;
+    this.sfx!.connect(send);
+    send.connect(delay);
+    delay.connect(lp);
+    lp.connect(fb);
+    fb.connect(delay);
+    lp.connect(master);
+    this.echo = send;
+    this.made(4);
+  }
+
+  /** Modern: the echo send rises to its level over 0.2 s (in a pipe, on the Spine) and falls over 0.4 s. */
+  setEcho(on: boolean): void {
+    if (on === this.echoOn || !this.ac || !this.echo) return;
+    this.echoOn = on;
+    this.echo.gain.setTargetAtTime(on ? ECHO.send : 0, this.ac.currentTime, (on ? ECHO.rise : ECHO.fall) / 3);
+  }
+
+  /** Whether the echo is on (tests, debug). */
+  get echoing(): boolean {
+    return this.echoOn;
   }
 }
 

@@ -75,6 +75,16 @@ export function panFor(point: Vector3, player: Pick<ShipState, 'position' | 'qua
   return clamp((dx * right.x + dy * right.y + dz * right.z) / PAN_METRES, -PAN_MAX, PAN_MAX);
 }
 
+/** Whether `u` is inside a closed pipe or Spine stretch (`uClosedStart..uClosedEnd`, which may wrap past 0). */
+export function inClosed(track: Pick<FrameContext['track'], 'pipes' | 'spines'>, u: number): boolean {
+  for (const s of [...track.pipes, ...track.spines]) {
+    const a = s.uClosedStart;
+    const b = s.uClosedEnd;
+    if (a <= b ? u >= a && u <= b : u >= a || u <= b) return true;
+  }
+  return false;
+}
+
 /** Built hazard timelines for one track (cached by track object). */
 interface Timelines {
   track: unknown;
@@ -531,6 +541,7 @@ export class RaceSounds {
   private silenceModern(t: number, tau: number): void {
     this.rivals?.silence(t, tau);
     this.ambience?.silence();
+    this.engine.setEcho(false);
     for (const v of [this.ice, ...this.telegraphs.values()]) {
       if (!v) continue;
       v.gain.gain.setTargetAtTime(0, t, tau);
@@ -605,6 +616,7 @@ export class RaceSounds {
     const tl = this.timelinesFor(ctx);
     const p = ctx.player;
     this.rivals?.update(t, { player: p, ships: ctx.ships, live: live && !this.paused, pan: (pt) => panFor(pt, p, this.tmp) });
+    this.engine.setEcho(live && !this.paused && inClosed(ctx.track, p.trackU));
     const now = ctx.hazardTime;
     const scale = ctx.telegraphScale ?? 1;
     const racing = live && ctx.race.state === 'racing';

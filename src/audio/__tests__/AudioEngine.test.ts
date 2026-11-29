@@ -66,7 +66,20 @@ describe('AudioEngine', () => {
     expect(node(e.ambience).param('gain').value).toBeCloseTo(0.35);
     e.setAmbienceFade(0.5, 0.3);
     expect(node(e.ambience).param('gain').value).toBeCloseTo(0.175);
-    expect(e.nodeCount).toBe(9);
+    // The echo (M6d): sfx → send (0 until a pipe) → delay 90 ms ⟲ low-pass 2.5 kHz → feedback 0.35; back to the master.
+    const send = node(e.echo);
+    expect(send.param('gain').value).toBe(0);
+    expect([...node(e.sfx).outputs]).toContain(send);
+    const delay = [...send.outputs][0];
+    expect(delay.kind).toBe('Delay(0.5)');
+    expect(delay.param('delayTime').value).toBeCloseTo(0.09);
+    const lp = [...delay.outputs][0];
+    expect([lp.prop('type'), lp.param('frequency').value]).toEqual(['lowpass', 2500]);
+    const fb = [...lp.outputs].find((n) => n !== node(e.master))!;
+    expect(fb.param('gain').value).toBeCloseTo(0.35);
+    expect([...fb.outputs]).toEqual([delay]);
+    expect([...lp.outputs]).toContain(node(e.master));
+    expect(e.nodeCount).toBe(13);
   });
 
   it('keeps the soft clip under −3 dBFS for any input', () => {
