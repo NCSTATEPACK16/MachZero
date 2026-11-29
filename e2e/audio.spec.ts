@@ -1,11 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * M6a audio (IMPLEMENTATION §M6a step 12), with `music` on: menu sounds by keyboard, the shop's refusal, the
+ * M6a audio (IMPLEMENTATION §M6a step 12): menu sounds by keyboard, the shop's refusal, the
  * lightning telegraph and bolt in a race on Tempest Spire, the node budget, MONO and the sliders persisting. M6b and
  * M6c: the menu theme, a race's song, its lift, the results stinger and theme, and every song and stinger in SOUND TEST. Playwright
- * presses a key once to unlock the audio context, as a player's first input would. The other specs run with `music`
- * off and must stay as they are.
+ * presses a key once to unlock the audio context, as a player's first input would.
  */
 
 interface AudioDebug {
@@ -63,6 +62,7 @@ async function unlock(page: Page): Promise<void> {
 
 test('menus by keyboard and the shop make their sounds; no errors; nodes within budget', async ({ page }) => {
   const errors = collectErrors(page);
+  // An old preview link naming `music` (removed as a flag in M6d) still loads, with the music on.
   await page.goto('/?features=music&debug=1');
   await expect(screen(page)).toHaveAttribute('data-screen', 'create', { timeout: 60_000 });
   await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.app.createProfile('SOUND', 1, 'classic'));
@@ -95,7 +95,7 @@ test('menus by keyboard and the shop make their sounds; no errors; nodes within 
 test('a race on Tempest Spire plays the lightning telegraph and the bolt, within the node budget', async ({ page }) => {
   test.setTimeout(270_000);
   const errors = collectErrors(page);
-  await page.goto('/?autopilot=1&debug=1&quality=low&world=tempest-spire&features=music,expansion');
+  await page.goto('/?autopilot=1&debug=1&quality=low&world=tempest-spire&features=expansion');
   await page.waitForFunction(() => (window as unknown as { __machzero?: Debug }).__machzero?.race?.state === 'racing', undefined, { timeout: 60_000 });
   await unlock(page);
   expect(await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.app.session.track.id)).toBe('tempest-spire');
@@ -130,7 +130,7 @@ test('a race on Tempest Spire plays the lightning telegraph and the bolt, within
 
 test('MONO and the three sliders persist across a reload', async ({ page }) => {
   const errors = collectErrors(page);
-  await page.goto('/?features=music&debug=1');
+  await page.goto('/?debug=1');
   await expect(screen(page)).toHaveAttribute('data-screen', 'create', { timeout: 60_000 });
   await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.app.createProfile('MONO', 2, 'classic'));
   await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.app.openSettings('menu'));
@@ -165,7 +165,7 @@ const MB100 = 100 * 1024 * 1024;
 test('the menu theme starts after the first input, within the buffer budget', async ({ page }) => {
   test.setTimeout(150_000);
   const errors = collectErrors(page);
-  await page.goto('/?features=music&debug=1');
+  await page.goto('/?debug=1');
   await expect(screen(page)).toHaveAttribute('data-screen', 'create', { timeout: 60_000 });
   await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.app.createProfile('THEME', 1, 'classic'));
   await unlock(page);
@@ -179,7 +179,7 @@ test('the menu theme starts after the first input, within the buffer budget', as
 test('an autopilot race on Neon Bay plays neon-bay, the lift on the final lap, then a stinger and the results theme', async ({ page }) => {
   test.setTimeout(330_000);
   const errors = collectErrors(page);
-  await page.goto('/?autopilot=1&debug=1&quality=low&world=neon-bay&features=music');
+  await page.goto('/?autopilot=1&debug=1&quality=low&world=neon-bay');
   await page.waitForFunction(() => (window as unknown as { __machzero?: Debug }).__machzero?.race?.state === 'racing', undefined, { timeout: 60_000 });
   await unlock(page);
   await expect.poll(async () => (await audio(page)).song, { timeout: 120_000 }).toBe('neon-bay');
@@ -237,7 +237,7 @@ test('an autopilot race on Neon Bay plays neon-bay, the lift on the final lap, t
 test('SOUND TEST plays all ten songs and ten stingers, with the lift and the loop, within the buffer budget', async ({ page }) => {
   test.setTimeout(600_000);
   const errors = collectErrors(page);
-  await page.goto('/?features=music&jukebox=1&debug=1');
+  await page.goto('/?jukebox=1&debug=1');
   await expect(screen(page)).toHaveAttribute('data-screen', 'create', { timeout: 60_000 });
   await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.app.createProfile('JUKE', 3, 'classic'));
   await expect(screen(page)).toHaveAttribute('data-screen', 'soundtest', { timeout: 30_000 });

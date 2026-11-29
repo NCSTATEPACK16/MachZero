@@ -3,8 +3,7 @@
  * plays here; the tests check that every event is either in the table or in SILENT_EVENTS, that every sound id exists,
  * and that every warning (priority 0) has its visual or haptic twin (§M6.6).
  *
- * `since: 'v1'` rows play with `music` off and on; `'M6'` rows only with `music` on, and an M6 row for an event
- * replaces the v1 row for it.
+ * `since` says where a row comes from (v1's sounds, or M6's); an M6 row for an event replaces the v1 row for it.
  */
 import type { GameEvents, MenuEvents } from '../core/events';
 import { PRESET_LEVELS, type PresetId } from './sfx/presetMeta';
@@ -155,10 +154,9 @@ export const WARNING_TWINS: Readonly<Record<string, { visual: string; haptic?: s
 export const isV1Sound = (id: string): id is V1SoundId => id in V1_SOUNDS;
 export const isPreset = (id: string): id is PresetId => id in PRESET_LEVELS;
 
-/** The rule an event plays: the M6 row when `modern` (music on) and there is one, else the v1 row. */
-export function rulesFor(kind: SoundSource['kind'], event: string, modern: boolean): SoundRule[] {
+/** The rule an event plays: the M6 row when there is one, else the v1 row. */
+export function rulesFor(kind: SoundSource['kind'], event: string): SoundRule[] {
   const rows = SOUND_RULES.filter((r) => r.source.kind === kind && r.source.event === event);
-  if (!modern) return rows.filter((r) => r.since === 'v1');
   const m6 = rows.filter((r) => r.since === 'M6');
   return m6.length > 0 ? m6 : rows;
 }

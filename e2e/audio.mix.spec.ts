@@ -49,7 +49,7 @@ for (const world of ['jade-ruins', 'orbital-ring']) {
   test(`an 8-ship autopilot race on ${world} with every sound: nodes ≤ 150, audio p95 ≤ 1 ms, no errors`, async ({ page }) => {
     test.setTimeout(240_000);
     const errors = collectErrors(page);
-    await page.goto(`/?autopilot=1&debug=1&quality=low&world=${world}&features=music`);
+    await page.goto(`/?autopilot=1&debug=1&quality=low&world=${world}`);
     await page.waitForFunction(() => (window as unknown as { __machzero?: Debug }).__machzero?.race?.state === 'racing', undefined, { timeout: 60_000 });
     await unlock(page);
     expect(await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.ships.length)).toBe(8);
@@ -93,7 +93,7 @@ for (const world of ['jade-ruins', 'orbital-ring']) {
 test('the mix measures −18 ± 2 LUFS over an autopilot race on Neon Bay at the default sliders', async ({ page }) => {
   test.skip(!process.env.MEASURE_LOUDNESS, 'a measurement for the mix pass: MEASURE_LOUDNESS=1');
   test.setTimeout(1_500_000);
-  await page.goto('/?autopilot=1&perf=1&debug=1&quality=low&world=neon-bay&features=music');
+  await page.goto('/?autopilot=1&perf=1&debug=1&quality=low&world=neon-bay');
   await page.waitForFunction(() => (window as unknown as { __machzero?: Debug }).__machzero?.race !== undefined, undefined, { timeout: 60_000 });
   await unlock(page);
   await expect.poll(async () => (await audio(page)).song, { timeout: 120_000 }).toBe('neon-bay');

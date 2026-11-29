@@ -63,7 +63,7 @@ export interface GameEvents {
 
 /**
  * Sound hooks for the M8 screens (IMPLEMENTATION §M8a step 8), emitted on the App's menu bus (`App.events`), which
- * lives as long as the app (each race has its own `GameBus`). `audio/MenuSounds.ts` plays them (behind `music`).
+ * lives as long as the app (each race has its own `GameBus`). `audio/MenuSounds.ts` plays them.
  */
 export interface MenuEvents {
   /** Results screen: one tally line appeared. */

@@ -146,11 +146,9 @@ describe('RenderClient: the Worker and its fallback', () => {
     expect((await settle(p, timers)).by).toBe('main');
   });
 
-  it('is never created before startRendering, and only with music on', () => {
+  it('is never created before startRendering', () => {
     const make = vi.fn(() => new FakeWorker());
-    const off = new AudioSystem({ modern: false, render: { makeWorker: make } });
-    off.startRendering();
-    const on = new AudioSystem({ modern: true, render: { makeWorker: make } });
+    const on = new AudioSystem({ render: { makeWorker: make } });
     expect(make).not.toHaveBeenCalled();
     on.startRendering();
     expect(make).toHaveBeenCalledTimes(1);
@@ -165,7 +163,7 @@ describe('RenderClient: the Worker and its fallback', () => {
     vi.stubGlobal('document', dom.document);
     vi.stubGlobal('navigator', dom.navigator);
     const w = new FakeWorker();
-    const audio = new AudioSystem({ modern: true, render: { makeWorker: () => w } });
+    const audio = new AudioSystem({ render: { makeWorker: () => w } });
     audio.startRendering();
     w.reply();
     await flush();

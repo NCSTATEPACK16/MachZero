@@ -1,6 +1,6 @@
 /**
  * Menu sounds (IMPLEMENTATION §M6.2, menu rows): the UI layer's sound events (`ui/uiSounds.ts`) and the menu bus
- * (`App.events`), on the ui bus. Modern (`music`) only: with the flag off the menus stay silent, as in v1.
+ * (`App.events`), on the ui bus.
  *
  * Rate limit: at most one UI sound per 40 ms, except that a confirm, back or tab inside 40 ms of a move still plays
  * (the move tick is shorter than the window). The touch race buttons never reach here (`uiSounds` ignores them).
@@ -27,7 +27,7 @@ const DECORATION = new Set<string>(['ui.move', 'ui.confirm', 'ui.back', 'ui.slid
 export const STINGER_FADE = 0.5;
 
 export class MenuSounds {
-  /** The music player (modern); stingers play on it. */
+  /** The music player; stingers play on it. */
   music: MusicPlayer | null = null;
   readonly stingers = new StingerQueue();
   /** Every stinger started, in order (the debug hook; the last 16). */
@@ -40,12 +40,10 @@ export class MenuSounds {
   constructor(
     private readonly engine: AudioEngine,
     private readonly bank: SfxBank,
-    readonly modern: boolean,
   ) {}
 
   /** Subscribe to the menu bus; returns the unsubscribe. */
   bind(events: EventBus<MenuEvents>): () => void {
-    if (!this.modern) return () => undefined;
     const play = (id: SoundId, rate?: number) => () => this.play(id, 1, rate);
     const offs = [
       events.on('ui:locked', play('ui.locked')),
@@ -118,7 +116,6 @@ export class MenuSounds {
 
   /** A UI sound event. `value` is a slider's position 0..1 (its pitch). */
   ui(kind: UiSoundKind, value?: number): void {
-    if (!this.modern) return;
     const ac = this.engine.ac;
     if (!ac) return;
     const now = ac.currentTime;

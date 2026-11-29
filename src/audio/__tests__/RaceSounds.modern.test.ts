@@ -1,4 +1,4 @@
-/** M6a step 5: the new race sounds with `music` on: the timeline telegraphs, the panning of decision G, priorities. */
+/** M6a step 5: the new race sounds: the timeline telegraphs, the panning of decision G, priorities. */
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FrameContext, RaceSnapshot, ShipState, TrackFeature } from '../../core/contracts';
@@ -16,12 +16,12 @@ const PERIOD = 8;
 const audioOf = new WeakMap<FakeAudioContext, AudioSystem>();
 
 /** A race on a circle track with one lightning point `metres` ahead of the player (negative: behind). */
-function setup(opts: { modern?: boolean; strikeAt?: number | null; scale?: number } = {}) {
+function setup(opts: { strikeAt?: number | null; scale?: number } = {}) {
   const dom = makeFakeDom();
   vi.stubGlobal('window', dom.window);
   vi.stubGlobal('document', dom.document);
   vi.stubGlobal('navigator', dom.navigator);
-  const audio = new AudioSystem({ modern: opts.modern ?? true });
+  const audio = new AudioSystem();
   dom.fire('pointerdown');
   const ac = FakeAudioContext.instances.at(-1)!;
   audioOf.set(ac, audio);
@@ -102,19 +102,12 @@ describe('the hazard telegraphs (§M6.2 timeline sounds)', () => {
     expect(rookie.audio.race.telegraphLevel('lightning.charge')).toBeCloseTo(warnAt(5.5, 2) * 0.2, 5);
   });
 
-  it('plays no telegraph with music off', () => {
-    const { audio, at } = setup({ modern: false });
-    at(7.05);
-    at(7.85);
-    expect(audio.race.telegraphLevel('lightning.charge')).toBeNull();
-    expect(audio.debug().played).not.toContain('lightning.bolt');
-  });
 });
 
 describe('the M6 event sounds', () => {
-  it('plays jump, land, respawn, wind and the hazard hits with music on, and nothing new with it off', () => {
-    for (const modern of [true, false]) {
-      const { audio, bus, at } = setup({ modern, strikeAt: null });
+  it('plays jump, land, respawn, wind and the hazard hits', () => {
+    {
+      const { audio, bus, at } = setup({ strikeAt: null });
       const p = new THREE.Vector3();
       bus.emit('ship:jump', { shipId: 0, intensity: 0.8 });
       bus.emit('ship:land', { shipId: 0, intensity: 0.6 });
@@ -128,8 +121,7 @@ describe('the M6 event sounds', () => {
       bus.emit('hazard:jet', { shipId: 0, jet: 0, point: p });
       at(1);
       const played = audio.debug().played;
-      if (modern) expect(played).toEqual(['jump.launch', 'jump.land', 'respawn', 'wind.gust', 'gate.hit', 'debris.hit', 'lightning.hit', 'geyser.hit', 'jet.hit']);
-      else expect(played).toEqual(['mine.blast', 'mine.blast']);
+      expect(played).toEqual(['jump.launch', 'jump.land', 'respawn', 'wind.gust', 'gate.hit', 'debris.hit', 'lightning.hit', 'geyser.hit', 'jet.hit']);
     }
   });
 

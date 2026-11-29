@@ -1,11 +1,11 @@
 /**
- * Race sounds (IMPLEMENTATION §M6a, §M6.2): one race's bus at a time, the continuous voices (v1's engine, boost, wind,
- * scrape and pit hum; with `modern`, the ice crackle and the three hazard telegraphs), and the sounds read from the
- * hazard timelines.
+ * Race sounds (IMPLEMENTATION §M6a, §M6.2, §M6d): one race's bus at a time, the continuous voices (the player's engine
+ * per class, v1's boost, wind, scrape and pit hum, the ice crackle, the three hazard telegraphs, the two rival engines,
+ * the ambience and the crowd, the echo), and the sounds read from the hazard timelines.
  *
  * Decision F: the race bus emits from inside the physics step, so the handlers here only queue the event; `update`
  * drains the queue once per rendered frame, after physics, and only then builds nodes. A sound can start up to one
- * frame later than in v1; with `modern` off, nothing else differs from v1 (the v1 golden test).
+ * frame later than in v1.
  */
 import { Vector3 } from 'three';
 import { CONFIG } from '../core/config';
@@ -103,9 +103,9 @@ export class RaceSounds {
   // persistent voices
   /** The player's engine (its class's voice; v1's is Balanced). */
   private voice: EngineVoice | null = null;
-  /** Modern: the world's ambience and the crowd (owned by AudioSystem). */
+  /** The world's ambience and the crowd (owned by AudioSystem). */
   ambience: AmbiencePlayer | null = null;
-  /** Modern: the two rival engines. */
+  /** The two rival engines. */
   rivals: RivalVoices | null = null;
   private windFilter: BiquadFilterNode | null = null;
   private windGain: GainNode | null = null;
@@ -113,7 +113,7 @@ export class RaceSounds {
   private scrapeGain: GainNode | null = null;
   private humOscs: OscillatorNode[] = [];
   private humGain: GainNode | null = null;
-  // modern continuous voices
+  // the M6 continuous voices
   private ice: Telegraph | null = null;
   private iceOn = false;
   private readonly telegraphs = new Map<TelegraphId, Telegraph>();
@@ -130,7 +130,7 @@ export class RaceSounds {
   private readonly queue: Queued[] = [];
   private timelines: Timelines | null = null;
   private paused = false;
-  /** The music's hooks (modern only). */
+  /** The music's hooks. */
   music: RaceMusicHooks | null = null;
   /** Laps the player has completed, and whether the player has finished (the music director reads them). */
   playerLap = 0;
@@ -139,7 +139,6 @@ export class RaceSounds {
   constructor(
     private readonly engine: AudioEngine,
     private readonly bank: SfxBank,
-    readonly modern: boolean,
   ) {
     engine.onContext((ac) => {
       const out = engine.sfx!;
@@ -147,7 +146,7 @@ export class RaceSounds {
       this.buildWind(ac, out);
       this.buildScrape(ac, out);
       this.buildHum(ac, out);
-      if (modern) this.rivals = new RivalVoices(engine, ac, out);
+      this.rivals = new RivalVoices(engine, ac, out);
     });
   }
 
@@ -181,19 +180,17 @@ export class RaceSounds {
       q('race:lap', () => 1),
       q('race:finish', () => 1),
     );
-    if (this.modern) {
-      this.offs.push(
-        q('ship:respawn', () => 1),
-        q('ship:jump', (e) => near(e.shipId)),
-        q('ship:land', (e) => (e.intensity >= 0.15 ? near(e.shipId) : null)),
-        q('ship:ice', () => 1),
-        q('ship:wind', (e) => (e.active ? 1 : null)),
-        q('hazard:gate', (e) => near(e.shipId)),
-        q('hazard:debris', (e) => near(e.shipId)),
-        q('hazard:lightning', (e) => near(e.shipId)),
-        q('race:state', () => 1),
-      );
-    }
+    this.offs.push(
+      q('ship:respawn', () => 1),
+      q('ship:jump', (e) => near(e.shipId)),
+      q('ship:land', (e) => (e.intensity >= 0.15 ? near(e.shipId) : null)),
+      q('ship:ice', () => 1),
+      q('ship:wind', (e) => (e.active ? 1 : null)),
+      q('hazard:gate', (e) => near(e.shipId)),
+      q('hazard:debris', (e) => near(e.shipId)),
+      q('hazard:lightning', (e) => near(e.shipId)),
+      q('race:state', () => 1),
+    );
   }
 
   /** Stop listening to the current race and fade its continuous voices out. */
@@ -214,7 +211,7 @@ export class RaceSounds {
     const t = ac.currentTime;
     this.voice?.silence(t, 0.08);
     for (const g of [this.windGain, this.scrapeGain, this.humGain]) g?.gain.setTargetAtTime(0, t, 0.08);
-    if (this.modern) this.silenceModern(t, 0.08);
+    this.silenceM6(t, 0.08);
   }
 
 
@@ -259,18 +256,18 @@ export class RaceSounds {
     const ratio = clamp(p.speed / CONFIG.TOP_SPEED, 0, 1.4);
     const throttle = driving ? p.lastControls.throttle : state === 'countdown' ? 0.25 : p.status === 'finished' ? 0.15 : 0;
     const boosting = live && p.boosting;
-    // Decision D: a paused race fades in 80 ms (modern); v1 lets the engine fall with its own time constant.
-    const fade = this.modern && state === 'paused' ? PAUSE_TAU : null;
+    // Decision D: a paused race fades in 80 ms.
+    const fade = state === 'paused' ? PAUSE_TAU : null;
 
-    // Engine (modern: the player's class's voice, rebuilt when the class changes between races)
+    // Engine: the player's class's voice, rebuilt when the class changes between races
     const base = 46 + 150 * Math.min(ratio, 1) + 42 * Math.max(0, ratio - 1) + throttle * 14;
     const cutoff = 260 + 2300 * Math.min(ratio, 1.2) + throttle * 700 + (boosting ? 1400 : 0);
     const engineLevel = live ? 0.035 + 0.075 * throttle + 0.05 * Math.min(ratio, 1) : 0;
-    if (this.modern && this.voice && engineClassOf(p.def) !== this.voice.cls) this.swapVoice(ac, engineClassOf(p.def));
+    if (this.voice && engineClassOf(p.def) !== this.voice.cls) this.swapVoice(ac, engineClassOf(p.def));
     this.voice?.update(t, {
       base,
       cutoff,
-      level: engineLevel * (this.modern ? ENGINE_TRIM[this.voice.cls] : 1),
+      level: engineLevel * (this.voice ? ENGINE_TRIM[this.voice.cls] : 1),
       levelTau: fade ?? (live ? 0.08 : 0.25),
       boost: boosting ? 0.32 : 0,
       boostTau: fade ?? (boosting ? 0.05 : 0.2),
@@ -311,7 +308,7 @@ export class RaceSounds {
       this.alarmClock = 1;
     }
 
-    if (this.modern) this.modernUpdate(ctx, t, live);
+    this.m6Update(ctx, t, live);
   }
 
   private drain(): void {
@@ -354,10 +351,10 @@ export class RaceSounds {
         this.near('mine.blast', item.e.shipId);
         break;
       case 'hazard:geyser':
-        this.near(this.modern ? 'geyser.hit' : 'mine.blast', item.e.shipId);
+        this.near('geyser.hit', item.e.shipId);
         break;
       case 'hazard:jet':
-        this.near(this.modern ? 'jet.hit' : 'mine.blast', item.e.shipId);
+        this.near('jet.hit', item.e.shipId);
         break;
       case 'item:use':
         this.near(item.e.kind === 'shield' ? 'shield.up' : 'mine.drop', item.e.shipId);
@@ -396,7 +393,7 @@ export class RaceSounds {
         if (this.engine.ac) this.ambience?.cheer(this.engine.ac.currentTime);
         this.play('finish.fanfare', { priority: 1, x: item.e.position === 1 ? 1 : 0 });
         break;
-      // --- modern only (not subscribed with `modern` off) ---
+      // --- M6 ---
       case 'ship:respawn':
         if (this.isPlayer(item.e.shipId)) this.play('respawn', { priority: 1 });
         break;
@@ -433,12 +430,12 @@ export class RaceSounds {
     this.bank.play(id, opts);
   }
 
-  /** A sound at a ship: v1's nearness as its level; with `modern`, panned and at priority 2 when not the player. */
+  /** A sound at a ship: v1's nearness as its level; panned and at priority 2 when not the player. */
   private near(id: SoundId, shipId: ShipId, scale = 1): void {
     const g = this.nearness(shipId);
     if (g <= 0.02) return;
     const player = this.isPlayer(shipId);
-    this.play(id, { gain: g * scale, priority: player ? 1 : 2, pan: this.modern && !player ? this.panOf(shipId) : 0 });
+    this.play(id, { gain: g * scale, priority: player ? 1 : 2, pan: !player ? this.panOf(shipId) : 0 });
   }
 
   private panOf(id: ShipId): number {
@@ -476,7 +473,7 @@ export class RaceSounds {
     if (intensity > 0.35 && ac.currentTime - last > 0.15) {
       this.lastImpact.set(id, ac.currentTime);
       const player = this.isPlayer(id);
-      this.play('hit.rail', { gain: i, priority: player ? 1 : 2, pan: this.modern && !player ? this.panOf(id) : 0 });
+      this.play('hit.rail', { gain: i, priority: player ? 1 : 2, pan: !player ? this.panOf(id) : 0 });
     }
   }
 
@@ -485,7 +482,7 @@ export class RaceSounds {
     if (g <= 0.02) return;
     const i = clamp(0.35 + intensity, 0, 1) * g;
     const player = this.isPlayer(a) || this.isPlayer(b);
-    this.play('hit.ship', { gain: i, priority: player ? 1 : 2, pan: this.modern && !player ? this.panOf(a) : 0 });
+    this.play('hit.ship', { gain: i, priority: player ? 1 : 2, pan: !player ? this.panOf(a) : 0 });
   }
 
   /** Proximity beep: the nearest armed mine ahead of the player beeps faster as it closes in. */
@@ -512,7 +509,7 @@ export class RaceSounds {
   }
 
   // ---------------------------------------------------------------------
-  // Modern: pause, ice, the hazard timelines
+  // Pause, ice, the hazard timelines
   // ---------------------------------------------------------------------
 
   private swapVoice(ac: AudioContext, cls: EngineClass): void {
@@ -535,10 +532,10 @@ export class RaceSounds {
     const t = ac.currentTime;
     this.voice?.silence(t, PAUSE_TAU);
     for (const g of [this.windGain, this.scrapeGain, this.humGain]) g?.gain.setTargetAtTime(0, t, PAUSE_TAU);
-    this.silenceModern(t, PAUSE_TAU);
+    this.silenceM6(t, PAUSE_TAU);
   }
 
-  private silenceModern(t: number, tau: number): void {
+  private silenceM6(t: number, tau: number): void {
     this.rivals?.silence(t, tau);
     this.ambience?.silence();
     this.engine.setEcho(false);
@@ -612,7 +609,7 @@ export class RaceSounds {
     return this.timelines;
   }
 
-  private modernUpdate(ctx: FrameContext, t: number, live: boolean): void {
+  private m6Update(ctx: FrameContext, t: number, live: boolean): void {
     const tl = this.timelinesFor(ctx);
     const p = ctx.player;
     this.rivals?.update(t, { player: p, ships: ctx.ships, live: live && !this.paused, pan: (pt) => panFor(pt, p, this.tmp) });

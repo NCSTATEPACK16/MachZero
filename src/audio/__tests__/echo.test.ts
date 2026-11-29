@@ -30,7 +30,7 @@ describe('the echo send', () => {
     vi.stubGlobal('window', dom.window);
     vi.stubGlobal('document', dom.document);
     vi.stubGlobal('navigator', dom.navigator);
-    const audio = new AudioSystem({ modern: true });
+    const audio = new AudioSystem();
     dom.fire('pointerdown');
     const ac = FakeAudioContext.instances.at(-1)!;
     const track = makeCircleTrack();

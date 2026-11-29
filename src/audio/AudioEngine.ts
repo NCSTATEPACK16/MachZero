@@ -2,12 +2,9 @@
  * The audio context and the mix graph (IMPLEMENTATION §M6.1, decisions B, I, J, K). Owned by the App for the page's
  * lifetime through `AudioSystem`.
  *
- * With `modern` off (`music` off) the graph and the context's life are v1's exactly: master (MASTER × 0.8) → the v1
- * compressor → destination, the sfx bus under the master, the context created on the first input and suspended and
- * resumed with the page's visibility. The v1 golden test holds it to that.
- *
- * With `modern` on: four buses (music, sfx, ui, ambience) under the master, then the compressor, a limiter and a tanh
- * soft clip (ceiling −3 dBFS), and a mono node while MONO is on; `navigator.audioSession.type = 'ambient'` before the
+ * Four buses (music, sfx, ui, ambience) under the master (MASTER × 0.8, v1's level), then v1's compressor, the output
+ * trim, a limiter and a tanh soft clip (ceiling −3 dBFS), and a mono node while MONO is on; the echo send off the sfx
+ * bus; `navigator.audioSession.type = 'ambient'` before the
  * context (the ringer switch); a hidden page pauses the race and suspends the context; a visible one resumes it and
  * raises the master from silence over 0.5 s; `touchend` also unlocks, and the unlock listeners come back whenever the
  * context is not running after a resume (iOS can leave it `interrupted`).
@@ -50,14 +47,13 @@ export class AudioEngine {
   ac: AudioContext | null = null;
   master: GainNode | null = null;
   compressor: DynamicsCompressorNode | null = null;
-  /** The sfx bus (race sounds); with `modern` off, v1's only bus. */
+  /** The sfx bus (race sounds). */
   sfx: GainNode | null = null;
-  /** Modern only. */
   music: GainNode | null = null;
   ui: GainNode | null = null;
   ambience: GainNode | null = null;
   limiter: DynamicsCompressorNode | null = null;
-  /** Modern: the echo send off the sfx bus (§M6.1; on in a pipe or on the Spine, M6d). */
+  /** The echo send off the sfx bus (§M6.1; on in a pipe or on the Spine, M6d). */
   echo: GainNode | null = null;
   private echoOn = false;
   clip: WaveShaperNode | null = null;
@@ -78,7 +74,7 @@ export class AudioEngine {
   private hiddenHandler: (() => void) | null = null;
   private readonly hasDom: boolean;
 
-  constructor(readonly modern: boolean) {
+  constructor() {
     this.hasDom = typeof window !== 'undefined' && typeof document !== 'undefined';
     if (this.hasDom) {
       this.listen();
@@ -92,7 +88,7 @@ export class AudioEngine {
     if (this.ac) fn(this.ac);
   }
 
-  /** Modern: what to do when the page is hidden (the App pauses a race that is running or counting down). */
+  /** What to do when the page is hidden (the App pauses a race that is running or counting down). */
   onHidden(fn: (() => void) | null): void {
     this.hiddenHandler = fn;
   }
@@ -150,13 +146,12 @@ export class AudioEngine {
     const t = this.ac.currentTime;
     this.master.gain.setTargetAtTime(this.masterLevel(), t, LEVEL_TAU);
     this.sfx.gain.setTargetAtTime(this.levels.effects, t, LEVEL_TAU);
-    if (!this.modern) return;
     this.music?.gain.setTargetAtTime(this.levels.music * MUSIC_TRIM, t, LEVEL_TAU);
     this.ui?.gain.setTargetAtTime(this.levels.effects * UI_LEVEL, t, LEVEL_TAU);
     this.ambience?.gain.setTargetAtTime(this.levels.effects * AMBIENCE_LEVEL * this.ambienceFade, t, LEVEL_TAU);
   }
 
-  /** The ambience bus's speed fade (modern): EFFECTS × AMBIENCE_LEVEL × `fade`, ramping with `tau`. */
+  /** The ambience bus's speed fade: EFFECTS × AMBIENCE_LEVEL × `fade`, ramping with `tau`. */
   setAmbienceFade(fade: number, tau: number): void {
     this.ambienceFade = fade;
     if (this.ac && this.ambience) this.ambience.gain.setTargetAtTime(this.levels.effects * AMBIENCE_LEVEL * fade, this.ac.currentTime, tau);
@@ -170,7 +165,7 @@ export class AudioEngine {
     window.addEventListener('pointerdown', this.unlock, { passive: true });
     window.addEventListener('keydown', this.unlock, { passive: true });
     window.addEventListener('touchstart', this.unlock, { passive: true });
-    if (this.modern) window.addEventListener('touchend', this.unlock, { passive: true });
+    window.addEventListener('touchend', this.unlock, { passive: true });
     this.listening = true;
   }
 
@@ -179,7 +174,7 @@ export class AudioEngine {
     window.removeEventListener('pointerdown', this.unlock);
     window.removeEventListener('keydown', this.unlock);
     window.removeEventListener('touchstart', this.unlock);
-    if (this.modern) window.removeEventListener('touchend', this.unlock);
+    window.removeEventListener('touchend', this.unlock);
   }
 
   /** Create the context on the first input; resume it on every later one until it runs. */
@@ -193,12 +188,6 @@ export class AudioEngine {
 
   private readonly onVisibility = (): void => {
     const ac = this.ac;
-    if (!this.modern) {
-      if (!ac) return;
-      if (document.hidden) void ac.suspend().catch(() => undefined);
-      else void ac.resume().catch(() => undefined);
-      return;
-    }
     if (document.hidden) {
       this.hiddenHandler?.();
       if (ac) void ac.suspend().catch(() => undefined);
@@ -221,7 +210,7 @@ export class AudioEngine {
   };
 
   private build(): void {
-    if (this.modern) setAmbientSession();
+    setAmbientSession();
     const w = window as unknown as { AudioContext?: Ctor; webkitAudioContext?: Ctor };
     const C = w.AudioContext ?? w.webkitAudioContext;
     if (!C) return;
@@ -243,15 +232,14 @@ export class AudioEngine {
     master.gain.value = this.masterLevel();
     master.connect(compressor);
     this.compressor = compressor;
-    if (this.modern) this.buildOutput(ac, compressor);
-    else compressor.connect(ac.destination);
+    this.buildOutput(ac, compressor);
     this.master = master;
     const sfx = ac.createGain();
     sfx.gain.value = this.levels.effects;
     sfx.connect(master);
     this.sfx = sfx;
     this.made(3);
-    if (this.modern) this.buildBuses(ac, master);
+    this.buildBuses(ac, master);
 
     // Shared white-noise buffer used by every noise source.
     const len = Math.floor(ac.sampleRate * NOISE_SECONDS);
@@ -263,7 +251,7 @@ export class AudioEngine {
     for (const fn of this.contextListeners) fn(ac);
   }
 
-  /** Modern: compressor → limiter → soft clip → (mono) → destination. */
+  /** Compressor → output trim → limiter → soft clip → (mono) → destination. */
   private buildOutput(ac: AudioContext, compressor: DynamicsCompressorNode): void {
     const limiter = ac.createDynamicsCompressor();
     limiter.threshold.value = -4;
@@ -334,7 +322,7 @@ export class AudioEngine {
     this.made(4);
   }
 
-  /** Modern: the echo send rises to its level over 0.2 s (in a pipe, on the Spine) and falls over 0.4 s. */
+  /** The echo send rises to its level over 0.2 s (in a pipe, on the Spine) and falls over 0.4 s. */
   setEcho(on: boolean): void {
     if (on === this.echoOn || !this.ac || !this.echo) return;
     this.echoOn = on;

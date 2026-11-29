@@ -1,4 +1,8 @@
-/** M6d step 1: the player's engine voice per class (IMPLEMENTATION §M6d), against the fake context. */
+/**
+ * M6d step 1: the player's engine voice per class (IMPLEMENTATION §M6d), against the fake context. Balanced is v1's
+ * engine: its layers, pitch and filter are v1's numbers (below), and until M6d removed v1's graph a test held its
+ * whole log, call for call, to v1's (with the v1 golden test).
+ */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FrameContext, Loadout, RaceSnapshot, ShipState } from '../../core/contracts';
 import { CONFIG } from '../../core/config';
@@ -20,12 +24,12 @@ export function withClass(ship: ShipState, cls: EngineClass | null): ShipState {
 }
 
 /** A race with the player at `speed` m/s and full throttle; `frames` updates at 30 fps. */
-export function race(opts: { modern: boolean; cls?: EngineClass | null; speed?: number }) {
+export function race(opts: { cls?: EngineClass | null; speed?: number }) {
   const dom = makeFakeDom();
   vi.stubGlobal('window', dom.window);
   vi.stubGlobal('document', dom.document);
   vi.stubGlobal('navigator', dom.navigator);
-  const audio = new AudioSystem({ modern: opts.modern });
+  const audio = new AudioSystem();
   dom.fire('pointerdown');
   const ac = FakeAudioContext.instances.at(-1)!;
   const track = makeCircleTrack();
@@ -66,7 +70,7 @@ describe('the engine voice per class', () => {
 
   for (const cls of ['light', 'balanced', 'heavy'] as const) {
     it(`${cls}: its layers, pitch and filter at 70 m/s`, () => {
-      const { audio, frames } = race({ modern: true, cls });
+      const { audio, frames } = race({ cls });
       frames(3);
       const voice = audio.race.engineVoice!;
       expect(voice.cls).toBe(cls);
@@ -105,36 +109,8 @@ describe('the engine voice per class', () => {
     ]);
   });
 
-  it("Balanced's log with `music` on equals v1's (music off), call for call", () => {
-    const logOf = (modern: boolean) => {
-      const { audio, ac, ctx, player, frames } = race({ modern, cls: 'balanced' });
-      const start = ac.log.length;
-      for (let i = 0; i < 40; i++) {
-        player.speed = i * 4;
-        player.boosting = i > 20 && i < 26;
-        player.lastControls.throttle = i % 7 === 0 ? 0.5 : 1;
-        frames(1);
-      }
-      ctx.race.state = 'countdown';
-      frames(3);
-      // The engine's nodes, renumbered by creation order, and every call on them.
-      const ids = (audio.race.engineVoice!.debugNodes().all as unknown as FakeAudioNode[]).map((n) => n.id);
-      const map = new Map<number, string>(ids.map((id, i) => [id, `E${i}`]));
-      map.set((audio.engine.sfx as unknown as FakeAudioNode).id, 'SFX');
-      const rename = (l: string) => l.replace(/#(\d+)/g, (m, id) => map.get(Number(id)) ?? m);
-      const all = ac.log.map(rename);
-      return { build: all.slice(0, start).filter((l) => /^E\d/.test(l)), frames: all.slice(start).filter((l) => /^E\d/.test(l)) };
-    };
-    const v1 = logOf(false);
-    const m6 = logOf(true);
-    expect(v1.build.length).toBeGreaterThan(20);
-    expect(v1.frames.length).toBeGreaterThan(100);
-    expect(m6.build).toEqual(v1.build);
-    expect(m6.frames).toEqual(v1.frames);
-  });
-
   it('a new class between races replaces the voice and lets the old one go', () => {
-    const { audio, ac, player, frames } = race({ modern: true, cls: 'balanced' });
+    const { audio, ac, player, frames } = race({ cls: 'balanced' });
     frames(2);
     const old = audio.race.engineVoice!;
     const nodes = audio.engine.nodeCount;
@@ -146,11 +122,5 @@ describe('the engine voice per class', () => {
     for (const o of oscs(old.debugNodes().all as unknown as FakeAudioNode[])) o.onended?.();
     expect(audio.engine.nodeCount).toBe(nodes + 1); // Heavy has a drive node more than Balanced
     void ac;
-  });
-
-  it('with `music` off the class never changes the voice (v1 is Balanced)', () => {
-    const { audio, frames } = race({ modern: false, cls: 'heavy' });
-    frames(3);
-    expect(audio.race.engineVoice!.cls).toBe('balanced');
   });
 });

@@ -8,12 +8,12 @@ import { FakeAudioContext, makeFakeDom } from './fakeAudio';
 beforeEach(() => FakeAudioContext.reset('running'));
 afterEach(() => vi.unstubAllGlobals());
 
-function setup(modern = true) {
+function setup() {
   const dom = makeFakeDom();
   vi.stubGlobal('window', dom.window);
   vi.stubGlobal('document', dom.document);
   vi.stubGlobal('navigator', dom.navigator);
-  const audio = new AudioSystem({ modern });
+  const audio = new AudioSystem();
   dom.fire('pointerdown');
   for (const id of PRESET_IDS) audio.bank.addRendered(id, new Float32Array(64).fill(0.3), 44100);
   const ac = FakeAudioContext.instances.at(-1)!;
@@ -66,13 +66,6 @@ describe('MenuSounds (§M6.2 menu rows)', () => {
     expect(audio.debug().played).toEqual(['ui.move', 'ui.confirm', 'ui.slider']);
     const slider = ac.nodes.filter((n) => n.kind === 'BufferSource').at(-1)!;
     expect(slider.param('playbackRate').value).toBeCloseTo(1.5);
-  });
-
-  it('is silent with music off', () => {
-    const { audio, events } = setup(false);
-    events.emit('shop:buy', { slot: 'item' });
-    audio.uiSound('confirm');
-    expect(audio.debug().played).toEqual([]);
   });
 
   it('unbinds', () => {

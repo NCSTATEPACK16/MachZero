@@ -33,24 +33,15 @@ function chainToDestination(start: FakeAudioNode): string[] {
 
 describe('AudioEngine', () => {
   it('creates no context before the first input', () => {
-    const e = new AudioEngine(true);
+    const e = new AudioEngine();
     expect(FakeAudioContext.instances.length).toBe(0);
     expect(e.state).toBe('none');
     dom.fire('pointerdown');
     expect(FakeAudioContext.instances.length).toBe(1);
   });
 
-  it("builds v1's graph with music off: master → compressor → destination, sfx under the master", () => {
-    const e = new AudioEngine(false);
-    dom.fire('keydown');
-    expect(chainToDestination(node(e.sfx))).toEqual(['Gain', 'Gain', 'DynamicsCompressor', 'Destination']);
-    expect(e.music).toBeNull();
-    expect(e.limiter).toBeNull();
-    expect(dom.listeners('touchend')).toBe(0);
-  });
-
-  it('builds the §M6.1 graph with music on: four buses, compressor, limiter, soft clip', () => {
-    const e = new AudioEngine(true);
+  it('builds the §M6.1 graph: four buses, compressor, limiter, soft clip', () => {
+    const e = new AudioEngine();
     e.setLevels({ master: 1, music: 0.7, effects: 1, muted: false });
     dom.fire('pointerdown');
     // sfx → master → compressor → the output trim (M6d) → limiter → soft clip → destination.
@@ -96,7 +87,7 @@ describe('AudioEngine', () => {
   });
 
   it('ramps slider changes with τ = 20 ms and mutes the master', () => {
-    const e = new AudioEngine(true);
+    const e = new AudioEngine();
     dom.fire('pointerdown');
     const ac = ctx();
     e.setAmbienceFade(1, 0.3);
@@ -115,7 +106,7 @@ describe('AudioEngine', () => {
   });
 
   it('inserts and removes the mono node, and zeroes the pans', () => {
-    const e = new AudioEngine(true);
+    const e = new AudioEngine();
     dom.fire('pointerdown');
     const ac = ctx();
     const panner = ac.createStereoPanner();
@@ -131,7 +122,7 @@ describe('AudioEngine', () => {
   });
 
   it('counts nodes up and down', () => {
-    const e = new AudioEngine(true);
+    const e = new AudioEngine();
     dom.fire('pointerdown');
     const base = e.nodeCount;
     e.made(5);
@@ -139,7 +130,7 @@ describe('AudioEngine', () => {
     expect(e.nodeCount).toBe(base + 3);
   });
 
-  it('sets an ambient audio session before the context, only with music on', () => {
+  it('sets an ambient audio session before the context', () => {
     const session = { type: 'auto' };
     dom.navigator.audioSession = session;
     let typeAtCreate = '';
@@ -150,33 +141,23 @@ describe('AudioEngine', () => {
         super(o);
       }
     };
-    new AudioEngine(false);
-    dom.fire('pointerdown');
+    new AudioEngine();
     expect(session.type).toBe('auto');
-    FakeAudioContext.reset('running');
-    vi.stubGlobal('window', { ...dom.window });
-    const dom2 = makeFakeDom();
-    dom2.navigator.audioSession = session;
-    dom2.window.AudioContext = dom.window.AudioContext;
-    vi.stubGlobal('window', dom2.window);
-    vi.stubGlobal('document', dom2.document);
-    vi.stubGlobal('navigator', dom2.navigator);
-    new AudioEngine(true);
-    dom2.fire('pointerdown');
+    dom.fire('pointerdown');
     expect(session.type).toBe('ambient');
     expect(typeAtCreate).toBe('ambient');
   });
 
   it('survives a browser without navigator.audioSession or without audio at all', () => {
-    const e = new AudioEngine(true);
+    const e = new AudioEngine();
     FakeAudioContext.throwOnCreate = true;
     dom.fire('pointerdown');
     expect(e.ac).toBeNull();
     expect(e.state).toBe('none');
   });
 
-  it('with music on: hidden pauses and suspends; visible resumes with a 0.5 s master ramp', async () => {
-    const e = new AudioEngine(true);
+  it('hidden pauses and suspends; visible resumes with a 0.5 s master ramp', async () => {
+    const e = new AudioEngine();
     const paused = vi.fn();
     e.onHidden(paused);
     e.setLevels({ master: 1, music: 0.7, effects: 1, muted: false });
@@ -193,18 +174,8 @@ describe('AudioEngine', () => {
     expect(ac.state).toBe('running');
   });
 
-  it('with music off: hidden only suspends (v1), no pause callback', () => {
-    const e = new AudioEngine(false);
-    const paused = vi.fn();
-    e.onHidden(paused);
-    dom.fire('pointerdown');
-    dom.setHidden(true);
-    expect(paused).not.toHaveBeenCalled();
-    expect(ctx().state).toBe('suspended');
-  });
-
   it('adds the unlock listeners again when the context is still not running after a resume (iOS interrupted)', async () => {
-    const e = new AudioEngine(true);
+    const e = new AudioEngine();
     dom.fire('touchend');
     const ac = ctx();
     expect(dom.listeners('pointerdown')).toBe(0);

@@ -18,7 +18,7 @@ export interface FrameSample {
   updateMs: number;
   /** Render submission (CPU side of the GPU work). */
   renderMs: number;
-  /** Audio work on the main thread (with `music`, §M6.5): RaceSounds.update, its queue, MusicPlayer.tick. */
+  /** Audio work on the main thread (§M6.5): RaceSounds.update, its queue, MusicPlayer.tick. */
   audioMs?: number;
 }
 
@@ -35,7 +35,7 @@ export interface FrameSummary {
   simMs: number;
   updateMs: number;
   renderMs: number;
-  /** Audio work per frame (null without `music`): the recent average and p95. */
+  /** Audio work per frame (null when not measured): the recent average and p95. */
   audioMs: number | null;
   audioP95: number | null;
 }

@@ -116,7 +116,7 @@ export interface SettingsData {
   musicVolume: number;
   sfxVolume: number;
   muted: boolean;
-  /** One channel to both speakers, every pan centred (IMPLEMENTATION §M6.1; shown with `music`). */
+  /** One channel to both speakers, every pan centred (IMPLEMENTATION §M6.1). */
   mono: boolean;
   reducedMotion: boolean;
   colorBlind: boolean;

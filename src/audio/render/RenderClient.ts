@@ -1,8 +1,8 @@
 /**
- * The main thread's side of the render Worker (IMPLEMENTATION §M6a, §M6b, decision A): the SFX presets and the songs.
+ * The main thread's side of the render Worker (IMPLEMENTATION §M6a, §M6b, §M6d, decision A): the SFX presets, the
+ * songs and the ambience loops.
  *
- * - The Worker is created on the first request (the App makes that request after the first rendered frame, with
- *   `music` on).
+ * - The Worker is created on the first request (the App makes that request after the first rendered frame).
  * - One request at a time. A newer song request for the same purpose ('play' or 'prepare') replaces one still
  *   waiting in the queue (that one answers null). Stinger requests ('stinger') never replace one another: the ten
  *   are prepared together.
