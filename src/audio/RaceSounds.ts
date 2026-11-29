@@ -18,6 +18,8 @@ import { buildJets, JET_TIME, JET_WARNING, jetActive, jetWarning } from '../trac
 import { buildStrikes, STRIKE_TIME, STRIKE_WARNING, strikeActive, strikeWarning } from '../track/features/lightning';
 import type { TimedPoint } from '../track/features/timedField';
 import type { AudioEngine } from './AudioEngine';
+import { EngineVoice, engineClassOf, type EngineClass } from './EngineVoice';
+import { ENGINE_TRIM } from './mixLevels';
 import type { PlayOptions, SfxBank } from './SfxBank';
 import { PRESET_LEVELS } from './sfx/presetMeta';
 import type { SoundId } from './soundTable';
@@ -48,8 +50,6 @@ export interface RaceMusicHooks {
   countdown(value: number): void;
   warning(seconds?: number): void;
 }
-
-type Osc = OscillatorType;
 
 type Queued = { [K in keyof GameEvents]: { type: K; e: GameEvents[K]; prio: Priority } }[keyof GameEvents];
 
@@ -89,11 +89,8 @@ interface Timelines {
 
 export class RaceSounds {
   // persistent voices
-  private engineOscs: OscillatorNode[] = [];
-  private engineFilter: BiquadFilterNode | null = null;
-  private engineGain: GainNode | null = null;
-  private boostOsc: OscillatorNode | null = null;
-  private boostGain: GainNode | null = null;
+  /** The player's engine (its class's voice; v1's is Balanced). */
+  private voice: EngineVoice | null = null;
   private windFilter: BiquadFilterNode | null = null;
   private windGain: GainNode | null = null;
   private scrapeFilter: BiquadFilterNode | null = null;
@@ -130,7 +127,7 @@ export class RaceSounds {
   ) {
     engine.onContext((ac) => {
       const out = engine.sfx!;
-      this.buildEngine(ac, out);
+      this.voice = new EngineVoice(engine, ac, out, 'balanced');
       this.buildWind(ac, out);
       this.buildScrape(ac, out);
       this.buildHum(ac, out);
@@ -198,7 +195,8 @@ export class RaceSounds {
     const ac = this.engine.ac;
     if (!ac) return;
     const t = ac.currentTime;
-    for (const g of [this.engineGain, this.boostGain, this.windGain, this.scrapeGain, this.humGain]) g?.gain.setTargetAtTime(0, t, 0.08);
+    this.voice?.silence(t, 0.08);
+    for (const g of [this.windGain, this.scrapeGain, this.humGain]) g?.gain.setTargetAtTime(0, t, 0.08);
     if (this.modern) this.silenceModern(t, 0.08);
   }
 
@@ -246,16 +244,19 @@ export class RaceSounds {
     // Decision D: a paused race fades in 80 ms (modern); v1 lets the engine fall with its own time constant.
     const fade = this.modern && state === 'paused' ? PAUSE_TAU : null;
 
-    // Engine
+    // Engine (modern: the player's class's voice, rebuilt when the class changes between races)
     const base = 46 + 150 * Math.min(ratio, 1) + 42 * Math.max(0, ratio - 1) + throttle * 14;
-    const tc = 0.05;
-    for (const osc of this.engineOscs) osc.frequency.setTargetAtTime(base, t, tc);
-    this.boostOsc?.frequency.setTargetAtTime(base * 2.01, t, tc);
     const cutoff = 260 + 2300 * Math.min(ratio, 1.2) + throttle * 700 + (boosting ? 1400 : 0);
-    this.engineFilter?.frequency.setTargetAtTime(cutoff, t, 0.08);
     const engineLevel = live ? 0.035 + 0.075 * throttle + 0.05 * Math.min(ratio, 1) : 0;
-    this.engineGain?.gain.setTargetAtTime(engineLevel, t, fade ?? (live ? 0.08 : 0.25));
-    this.boostGain?.gain.setTargetAtTime(boosting ? 0.32 : 0, t, fade ?? (boosting ? 0.05 : 0.2));
+    if (this.modern && this.voice && engineClassOf(p.def) !== this.voice.cls) this.swapVoice(ac, engineClassOf(p.def));
+    this.voice?.update(t, {
+      base,
+      cutoff,
+      level: engineLevel * (this.modern ? ENGINE_TRIM[this.voice.cls] : 1),
+      levelTau: fade ?? (live ? 0.08 : 0.25),
+      boost: boosting ? 0.32 : 0,
+      boostTau: fade ?? (boosting ? 0.05 : 0.2),
+    });
 
     // Wind
     const windLevel = live ? 0.28 * ratio * ratio : 0;
@@ -489,13 +490,26 @@ export class RaceSounds {
   // Modern: pause, ice, the hazard timelines
   // ---------------------------------------------------------------------
 
+  private swapVoice(ac: AudioContext, cls: EngineClass): void {
+    const out = this.engine.sfx;
+    if (!out || !this.voice) return;
+    this.voice.dispose(ac.currentTime);
+    this.voice = new EngineVoice(this.engine, ac, out, cls);
+  }
+
+  /** The player's engine voice now (tests). */
+  get engineVoice(): EngineVoice | null {
+    return this.voice;
+  }
+
   private setPaused(paused: boolean): void {
     if (this.paused === paused) return;
     this.paused = paused;
     const ac = this.engine.ac;
     if (!ac || !paused) return;
     const t = ac.currentTime;
-    for (const g of [this.engineGain, this.boostGain, this.windGain, this.scrapeGain, this.humGain]) g?.gain.setTargetAtTime(0, t, PAUSE_TAU);
+    this.voice?.silence(t, PAUSE_TAU);
+    for (const g of [this.windGain, this.scrapeGain, this.humGain]) g?.gain.setTargetAtTime(0, t, PAUSE_TAU);
     this.silenceModern(t, PAUSE_TAU);
   }
 
@@ -657,50 +671,6 @@ export class RaceSounds {
   // ---------------------------------------------------------------------
   // v1's persistent voices, verbatim
   // ---------------------------------------------------------------------
-
-  private buildEngine(ac: AudioContext, out: AudioNode): void {
-    const filter = ac.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 300;
-    filter.Q.value = 3.5;
-    const gain = ac.createGain();
-    gain.gain.value = 0;
-    filter.connect(gain);
-    gain.connect(out);
-    this.engineFilter = filter;
-    this.engineGain = gain;
-
-    const layers: Array<{ type: Osc; detune: number; level: number }> = [
-      { type: 'sawtooth', detune: 0, level: 0.5 },
-      { type: 'sawtooth', detune: 14, level: 0.4 },
-      { type: 'square', detune: -1200 + 6, level: 0.32 },
-    ];
-    for (const l of layers) {
-      const osc = ac.createOscillator();
-      osc.type = l.type;
-      osc.frequency.value = 60;
-      osc.detune.value = l.detune;
-      const g = ac.createGain();
-      g.gain.value = l.level;
-      osc.connect(g);
-      g.connect(filter);
-      osc.start();
-      this.engineOscs.push(osc);
-    }
-
-    // Boost layer: bright octave-up saw.
-    const bo = ac.createOscillator();
-    bo.type = 'sawtooth';
-    bo.frequency.value = 120;
-    const bg = ac.createGain();
-    bg.gain.value = 0;
-    bo.connect(bg);
-    bg.connect(filter);
-    bo.start();
-    this.boostOsc = bo;
-    this.boostGain = bg;
-    this.engine.made(10);
-  }
 
   private noiseLoop(ac: AudioContext): AudioBufferSourceNode {
     const src = ac.createBufferSource();
