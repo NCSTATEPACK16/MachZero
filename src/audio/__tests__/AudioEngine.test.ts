@@ -57,11 +57,15 @@ describe('AudioEngine', () => {
     const lim = node(e.limiter);
     expect([lim.param('threshold').value, lim.param('knee').value, lim.param('ratio').value, lim.param('attack').value, lim.param('release').value]).toEqual([-4, 0, 20, 0.001, 0.1]);
     expect(node(e.clip).prop('oversample')).toBe('2x');
-    // Base levels: master 0.8, music 0.7 × 0.5, ui 0.7, ambience 0.35.
+    // Base levels: master 0.8, music 0.7 × 0.5, ui 0.7, ambience 0.35 × the speed fade (M6d: 0 until a race sounds it).
     expect(node(e.master).param('gain').value).toBeCloseTo(0.8);
     expect(node(e.music).param('gain').value).toBeCloseTo(0.35);
     expect(node(e.ui).param('gain').value).toBeCloseTo(0.7);
+    expect(node(e.ambience).param('gain').value).toBe(0);
+    e.setAmbienceFade(1, 0.3);
     expect(node(e.ambience).param('gain').value).toBeCloseTo(0.35);
+    e.setAmbienceFade(0.5, 0.3);
+    expect(node(e.ambience).param('gain').value).toBeCloseTo(0.175);
     expect(e.nodeCount).toBe(9);
   });
 
@@ -79,6 +83,7 @@ describe('AudioEngine', () => {
     const e = new AudioEngine(true);
     dom.fire('pointerdown');
     const ac = ctx();
+    e.setAmbienceFade(1, 0.3);
     ac.currentTime = 3;
     ac.log.length = 0;
     e.setLevels({ master: 0.5, music: 0.2, effects: 0.6, muted: false });

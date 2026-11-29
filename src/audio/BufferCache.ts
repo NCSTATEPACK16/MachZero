@@ -11,7 +11,9 @@ export const CACHE_BYTES = 100 * 1024 * 1024;
  * alone fills its cache).
  */
 export const PRESET_BYTES = 3 * 1024 * 1024;
-export const MUSIC_CACHE_BYTES = CACHE_BYTES - PRESET_BYTES;
+/** M6d: one world's ambience and the crowd (`AmbiencePlayer.AMBIENCE_BYTES`, 2 MB) come out of the music's share too. */
+export const AMBIENCE_SHARE = 2 * 1024 * 1024;
+export const MUSIC_CACHE_BYTES = CACHE_BYTES - PRESET_BYTES - AMBIENCE_SHARE;
 
 export class BufferCache<T> {
   private readonly entries = new Map<string, { value: T; bytes: number }>();

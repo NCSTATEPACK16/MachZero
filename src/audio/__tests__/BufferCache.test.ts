@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BufferCache, CACHE_BYTES, MUSIC_CACHE_BYTES, PRESET_BYTES } from '../BufferCache';
+import { BufferCache, CACHE_BYTES, AMBIENCE_SHARE, MUSIC_CACHE_BYTES, PRESET_BYTES } from '../BufferCache';
 
 const MB = 1024 * 1024;
 
@@ -7,8 +7,8 @@ describe('BufferCache (§M6b step 4)', () => {
   it('holds 100 MB by default', () => {
     expect(CACHE_BYTES).toBe(100 * MB);
     expect(new BufferCache().budget).toBe(CACHE_BYTES);
-    // The music gets what the presets leave (M6c), so both together stay within 100 MB.
-    expect(MUSIC_CACHE_BYTES + PRESET_BYTES).toBe(CACHE_BYTES);
+    // The music gets what the presets (M6c) and the ambience and crowd (M6d) leave, so all together stay within 100 MB.
+    expect(MUSIC_CACHE_BYTES + PRESET_BYTES + AMBIENCE_SHARE).toBe(CACHE_BYTES);
   });
 
   it('put 3 songs of 40 MB → the oldest unpinned one is evicted', () => {

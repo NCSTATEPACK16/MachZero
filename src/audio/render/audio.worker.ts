@@ -4,9 +4,10 @@
  * cannot render answers `{ ok: false, error }`.
  */
 import { renderSong } from '../dsp/render';
+import { renderAmbience } from '../sfx/ambience';
 import { PRESETS, renderPreset, type SfxPreset } from '../sfx/presets';
 import { SONGS } from '../songs';
-import { songTransfer, type PresetReply, type PresetRequest, type SongReply, type SongRequest } from './protocol';
+import { songTransfer, type AmbienceReply, type AmbienceRequest, type PresetReply, type PresetRequest, type SongReply, type SongRequest } from './protocol';
 
 const scope = self as unknown as {
   onmessage: ((ev: MessageEvent) => void) | null;
@@ -14,7 +15,7 @@ const scope = self as unknown as {
 };
 
 scope.onmessage = (ev: MessageEvent) => {
-  const msg = ev.data as PresetRequest | SongRequest;
+  const msg = ev.data as PresetRequest | SongRequest | AmbienceRequest;
   if (msg?.kind === 'presets') {
     const t0 = performance.now();
     const ids: string[] = [];
@@ -27,6 +28,18 @@ scope.onmessage = (ev: MessageEvent) => {
     }
     const reply: PresetReply = { kind: 'presets', req: msg.req, ids, data, ms: performance.now() - t0 };
     scope.postMessage(reply, data.map((d) => d.buffer as ArrayBuffer));
+    return;
+  }
+  if (msg?.kind === 'ambience') {
+    try {
+      const t0 = performance.now();
+      const data = renderAmbience(msg.id);
+      const reply: AmbienceReply = { kind: 'ambience', req: msg.req, ok: true, data, ms: performance.now() - t0 };
+      scope.postMessage(reply, [data.buffer as ArrayBuffer]);
+    } catch (err) {
+      const reply: AmbienceReply = { kind: 'ambience', req: msg.req, ok: false, error: String(err) };
+      scope.postMessage(reply, []);
+    }
     return;
   }
   if (msg?.kind === 'song') {

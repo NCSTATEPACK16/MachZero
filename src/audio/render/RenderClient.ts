@@ -18,7 +18,8 @@ import type { PresetId } from '../sfx/presetMeta';
 import type { MusicId } from '../songs/format';
 import type { RenderPurpose } from '../MusicPlayer';
 import type { FallbackModule } from './fallback';
-import type { PresetReply, PresetRequest, SongReply, SongRequest } from './protocol';
+import type { AmbienceReply, AmbienceRequest, PresetReply, PresetRequest, SongReply, SongRequest } from './protocol';
+import type { AmbienceId } from '../sfx/ambienceMeta';
 
 export type { PresetReply, PresetRequest, SongReply, SongRequest } from './protocol';
 
@@ -63,6 +64,7 @@ function defaultWorker(): WorkerLike {
 
 type Job =
   | { kind: 'presets'; ids: readonly PresetId[]; sampleRate: number; resolve: (r: RenderResult) => void }
+  | { kind: 'ambience'; id: AmbienceId; resolve: (r: Float32Array | null) => void }
   | { kind: 'song'; id: MusicId; purpose: RenderPurpose; resolve: (r: RenderedSong | null) => void };
 
 export class RenderClient {
@@ -107,6 +109,23 @@ export class RenderClient {
     return new Promise((resolve) => this.enqueue({ kind: 'presets', ids, sampleRate, resolve }));
   }
 
+  /**
+   * Render an ambience loop (mono, at the ambience rate; null when it cannot be had). A newer world's request
+   * replaces one still waiting (it answers null); the crowd's is never replaced.
+   */
+  renderAmbience(id: AmbienceId): Promise<Float32Array | null> {
+    return new Promise((resolve) => {
+      for (let i = this.queue.length - 1; i >= 0 && id !== 'crowd'; i--) {
+        const j = this.queue[i];
+        if (j.kind === 'ambience' && j.id !== 'crowd') {
+          this.queue.splice(i, 1);
+          j.resolve(null);
+        }
+      }
+      this.enqueue({ kind: 'ambience', id, resolve });
+    });
+  }
+
   /** Render a song (null when it cannot be had, or when a newer request for the same purpose replaced this one). */
   renderSong(id: MusicId, purpose: RenderPurpose): Promise<RenderedSong | null> {
     return new Promise((resolve) => {
@@ -136,6 +155,7 @@ export class RenderClient {
       this.pump();
     };
     if (job.kind === 'presets') void this.runPresets(job).then((r) => (job.resolve(r), done()));
+    else if (job.kind === 'ambience') void this.runAmbience(job).then((r) => (job.resolve(r), done()));
     else void this.runSong(job).then((r) => (job.resolve(r), done()));
   }
 
@@ -154,7 +174,7 @@ export class RenderClient {
   }
 
   /** Send one message and wait for its answer, or fall back. */
-  private ask<R extends { req: number; kind: string }>(msg: PresetRequest | SongRequest, onMain: () => Promise<unknown>): Promise<{ reply: R } | { main: unknown }> {
+  private ask<R extends { req: number; kind: string }>(msg: PresetRequest | SongRequest | AmbienceRequest, onMain: () => Promise<unknown>): Promise<{ reply: R } | { main: unknown }> {
     const worker = this.ensureWorker();
     if (!worker) return onMain().then((main) => ({ main }));
     return new Promise((resolve) => {
@@ -202,6 +222,31 @@ export class RenderClient {
     if (r.reply.ok) return r.reply.song;
     console.warn(`[audio] the song ${job.id} could not be rendered: ${r.reply.error}`);
     return null;
+  }
+
+  private async runAmbience(job: Extract<Job, { kind: 'ambience' }>): Promise<Float32Array | null> {
+    const msg: AmbienceRequest = { kind: 'ambience', req: ++this.seq, id: job.id };
+    const r = await this.ask<AmbienceReply>(msg, () => this.ambienceOnMain(job.id));
+    if ('main' in r) return r.main as Float32Array | null;
+    if (r.reply.ok) return r.reply.data;
+    console.warn(`[audio] the ambience ${job.id} could not be rendered: ${r.reply.error}`);
+    return null;
+  }
+
+  /** One ambience loop in one timer slice (about 0.1 s of work on a phone; the Worker normally does it). */
+  private async ambienceOnMain(id: AmbienceId): Promise<Float32Array | null> {
+    const { renderAmbience } = await this.fallbackMod();
+    return new Promise((resolve) => {
+      this.setTimer(() => {
+        if (this.disposed) return resolve(null);
+        try {
+          resolve(renderAmbience(id));
+        } catch (err) {
+          console.warn(`[audio] the ambience ${id} could not be rendered`, err);
+          resolve(null);
+        }
+      }, 0);
+    });
   }
 
   private fail(err: unknown): void {
@@ -275,7 +320,7 @@ export class RenderClient {
   dispose(): void {
     this.disposed = true;
     for (const j of this.queue.splice(0)) {
-      if (j.kind === 'song') j.resolve(null);
+      if (j.kind === 'song' || j.kind === 'ambience') j.resolve(null);
     }
     try {
       this.worker?.terminate();

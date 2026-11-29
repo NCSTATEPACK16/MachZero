@@ -8,6 +8,7 @@
 import { isEnabled } from '../core/features';
 import type { FrameContext, IAudioSystem } from '../core/contracts';
 import type { EventBus, GameBus, MenuEvents } from '../core/events';
+import { AmbiencePlayer } from './AmbiencePlayer';
 import { AudioEngine } from './AudioEngine';
 import { MenuSounds } from './MenuSounds';
 import { MusicDirector, type JukeboxPick, type MusicInput } from './MusicDirector';
@@ -38,6 +39,8 @@ export interface AudioDebug {
   duckDb: number;
   /** ms of the last frame's audio work (RaceSounds.update, its queue, MusicPlayer.tick). */
   audioMs: number;
+  /** The world's ambience loop playing (modern). */
+  ambience: string | null;
   /** The stingers started so far (the last 16), and whether one sounds now. */
   stingers: string[];
   stingerPlaying: boolean;
@@ -62,6 +65,8 @@ export class AudioSystem implements IAudioSystem {
   readonly menu: MenuSounds;
   /** The music player (modern only). */
   readonly player: MusicPlayer | null;
+  /** The ambience and the crowd (modern only). */
+  readonly ambience: AmbiencePlayer | null;
   private readonly director: MusicDirector | null;
   private lastPrepare = '';
   /** The results were showing last frame (for `closeResults`), and the player had finished. */
@@ -100,9 +105,12 @@ export class AudioSystem implements IAudioSystem {
       this.bank.onWarning = () => music.warning();
       this.race.music = music;
       this.menu.music = music;
+      this.ambience = new AmbiencePlayer(this.engine, { request: (id) => this.render?.renderAmbience(id) ?? Promise.resolve(null) });
+      this.race.ambience = this.ambience;
     } else {
       this.player = null;
       this.director = null;
+      this.ambience = null;
     }
     if (bus) this.attach(bus);
   }
@@ -254,7 +262,8 @@ export class AudioSystem implements IAudioSystem {
       state: this.engine.state,
       nodes: this.engine.nodeCount,
       voices: this.bank.activeVoices,
-      bufferBytes: this.bank.bufferBytes + (m?.bufferBytes ?? 0),
+      bufferBytes: this.bank.bufferBytes + (m?.bufferBytes ?? 0) + (this.ambience?.bufferBytes ?? 0),
+      ambience: this.ambience?.playing ?? null,
       presetsMs: this.presetsMs,
       presetsBy: this.presetsBy,
       played: [...this.bank.played],

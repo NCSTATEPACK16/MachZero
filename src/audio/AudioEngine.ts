@@ -71,6 +71,8 @@ export class AudioEngine {
   readonly panners = new Set<StereoPannerNode>();
 
   private levels: EngineLevels = { master: 1, music: 0.7, effects: 1, muted: false };
+  /** The ambience's speed fade (M6d): × the ambience bus; 0 until a race sounds it. */
+  private ambienceFade = 0;
   private listening = false;
   private readonly contextListeners: Array<(ac: AudioContext) => void> = [];
   private hiddenHandler: (() => void) | null = null;
@@ -151,7 +153,13 @@ export class AudioEngine {
     if (!this.modern) return;
     this.music?.gain.setTargetAtTime(this.levels.music * MUSIC_TRIM, t, LEVEL_TAU);
     this.ui?.gain.setTargetAtTime(this.levels.effects * UI_LEVEL, t, LEVEL_TAU);
-    this.ambience?.gain.setTargetAtTime(this.levels.effects * AMBIENCE_LEVEL, t, LEVEL_TAU);
+    this.ambience?.gain.setTargetAtTime(this.levels.effects * AMBIENCE_LEVEL * this.ambienceFade, t, LEVEL_TAU);
+  }
+
+  /** The ambience bus's speed fade (modern): EFFECTS × AMBIENCE_LEVEL × `fade`, ramping with `tau`. */
+  setAmbienceFade(fade: number, tau: number): void {
+    this.ambienceFade = fade;
+    if (this.ac && this.ambience) this.ambience.gain.setTargetAtTime(this.levels.effects * AMBIENCE_LEVEL * fade, this.ac.currentTime, tau);
   }
 
   // ---------------------------------------------------------------------
@@ -298,7 +306,7 @@ export class AudioEngine {
     };
     this.music = bus(this.levels.music * MUSIC_TRIM);
     this.ui = bus(this.levels.effects * UI_LEVEL);
-    this.ambience = bus(this.levels.effects * AMBIENCE_LEVEL);
+    this.ambience = bus(this.levels.effects * AMBIENCE_LEVEL * this.ambienceFade);
     this.made(3);
   }
 }

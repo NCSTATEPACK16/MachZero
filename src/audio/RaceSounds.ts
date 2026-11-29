@@ -17,6 +17,7 @@ import { buildGeysers, GEYSER_TIME, GEYSER_WARNING, geyserActive, geyserWarning 
 import { buildJets, JET_TIME, JET_WARNING, jetActive, jetWarning } from '../track/features/jet';
 import { buildStrikes, STRIKE_TIME, STRIKE_WARNING, strikeActive, strikeWarning } from '../track/features/lightning';
 import type { TimedPoint } from '../track/features/timedField';
+import type { AmbiencePlayer } from './AmbiencePlayer';
 import type { AudioEngine } from './AudioEngine';
 import { EngineVoice, engineClassOf, type EngineClass } from './EngineVoice';
 import { ENGINE_TRIM } from './mixLevels';
@@ -92,6 +93,8 @@ export class RaceSounds {
   // persistent voices
   /** The player's engine (its class's voice; v1's is Balanced). */
   private voice: EngineVoice | null = null;
+  /** Modern: the world's ambience and the crowd (owned by AudioSystem). */
+  ambience: AmbiencePlayer | null = null;
   /** Modern: the two rival engines. */
   rivals: RivalVoices | null = null;
   private windFilter: BiquadFilterNode | null = null;
@@ -280,6 +283,11 @@ export class RaceSounds {
     this.scrapeGain?.gain.setTargetAtTime(this.scrape * 0.32, t, fade ?? 0.03);
     this.scrapeFilter?.frequency.setTargetAtTime(900 + this.scrape * 3200, t, 0.04);
 
+    if (this.ambience) {
+      const u = p.trackU;
+      this.ambience.update(t, { worldId: ctx.track.worldId, on: (live || state === 'results') && !this.paused, speed: p.speed, toLine: Math.min(u, 1 - u) * ctx.track.length });
+    }
+
     this.mineBeep(ctx, dt);
 
     // Low-energy alarm
@@ -310,6 +318,7 @@ export class RaceSounds {
           this.playerFinished = false;
         }
         this.music?.countdown(item.e.value);
+        if (item.e.value === 0 && this.engine.ac) this.ambience?.cheer(this.engine.ac.currentTime);
         this.play(item.e.value > 0 ? 'countdown.beep' : 'countdown.go', { priority: 0 });
         break;
       case 'ship:boost':
@@ -374,6 +383,7 @@ export class RaceSounds {
       case 'race:finish':
         if (!this.isPlayer(item.e.shipId)) break;
         this.playerFinished = true;
+        if (this.engine.ac) this.ambience?.cheer(this.engine.ac.currentTime);
         this.play('finish.fanfare', { priority: 1, x: item.e.position === 1 ? 1 : 0 });
         break;
       // --- modern only (not subscribed with `modern` off) ---
@@ -520,6 +530,7 @@ export class RaceSounds {
 
   private silenceModern(t: number, tau: number): void {
     this.rivals?.silence(t, tau);
+    this.ambience?.silence();
     for (const v of [this.ice, ...this.telegraphs.values()]) {
       if (!v) continue;
       v.gain.gain.setTargetAtTime(0, t, tau);
