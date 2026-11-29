@@ -29,7 +29,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   world('orbital-ring', 'ORBITAL RING — "LOW ORBIT"', 96, 'C Lydian', true),
   world('tempest-spire', 'TEMPEST SPIRE — "EYE OF THE STORM"', 132, 'F# minor', true),
   world('cinder-forge', 'CINDER FORGE — "HAMMERFALL"', 140, 'C Phrygian', true),
-  world('abyss-line', 'ABYSS LINE — "DEEP BLUE"', 104, 'D Mixolydian'),
+  world('abyss-line', 'ABYSS LINE — "DEEP BLUE"', 104, 'D Mixolydian', true),
   { id: 'results', title: 'RESULTS — "VICTORY LAP"', bpm: 112, key: 'C major', kind: 'results', ready: true },
   sting('win', 'WIN'),
   sting('podium', 'PODIUM'),
