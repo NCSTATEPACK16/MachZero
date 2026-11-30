@@ -1,10 +1,10 @@
-# Next-session brief: MachZero (2.0 live, iOS 1.1.0, X7 merged; M6 audio: M6a–M6c merged, M6d built (PR #PR_NUM, waiting on the device gate and the listening approval of the sound set); next: the X4–X6 world looks when their images arrive)
+# Next-session brief: MachZero (2.0 live, iOS 1.1.0, X7 merged; M6 audio: M6a–M6c merged, M6d built (PR #57, waiting on the device gate and the listening approval of the sound set); next: the X4–X6 world looks when their images arrive)
 
-**MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is merged** (#56, 2026-11-29, its listening checklist blank: M6d's PR carries the listening approval of the whole sound set). **M6d is built** (PR #PR_NUM): the engine voices, the rivals, the ambience, the crowd, the echo, the mix, the meter; `music` on, then removed as a flag with v1's graph. **M6 is done once it merges.** The 2.1 prompt at the bottom of this file continues the world looks.
+**MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is merged** (#56, 2026-11-29, its listening checklist blank: M6d's PR carries the listening approval of the whole sound set). **M6d is built** (PR #57): the engine voices, the rivals, the ambience, the crowd, the echo, the mix, the meter; `music` on, then removed as a flag with v1's graph. **M6 is done once it merges.** The 2.1 prompt at the bottom of this file continues the world looks.
 
-## M6d built (2026-11-29, PR #PR_NUM)
+## M6d built (2026-11-29, PR #57)
 
-- **Status.** [NCSTATEPACK16/MachZero#PR_NUM](https://github.com/NCSTATEPACK16/MachZero/pull/PR_NUM), branch `v2/m6d-mix-release`, base `main`. Not merged. Waiting on the owner's **device gate** (both devices, `VITE_FEATURES=expansion`):
+- **Status.** [NCSTATEPACK16/MachZero#57](https://github.com/NCSTATEPACK16/MachZero/pull/57), branch `v2/m6d-mix-release`, base `main`. Not merged. Waiting on the owner's **device gate** (both devices, `VITE_FEATURES=expansion`):
   - **the baseline** (still not measured): p95 on pre-M6 `main`, 8 ships, Jade Ruins and Orbital Ring, both devices; then the same on this build (p95 ≤ baseline + 1 ms, 60 fps at the device's preset);
   - the ringer switch, AirPods, background and resume; a race by pad only and one by touch only;
   - **the listening approval of the sound set as a whole**, the music included (#56's checklist was left blank): a race in each class (the engine voices), each world's ambience, the crowd, the echo (Cryo Station's pipe, Abyss Line's Spine), the mix on the speakers and on AirPods. A change is a follow-up commit on the PR before the merge; levels are all in `src/audio/mixLevels.ts`.
@@ -597,7 +597,7 @@ is not marked done, read its section and the "As built" notes of the milestones 
 stacked PR. Hold sim tests come before each new track feature. Never build a world's look without
 assets/reference/worlds/<id>/chosen.jpg: build the track, gimmick, hazard, AI and sims on a placeholder theme
 and move on. Commit after each meaningful step and push each PR before starting the next. Each milestone ends
-at its gate: the user approves the look and reads iPhone AND iPad fps. M6, M7 and M8 are done (M6 once M6d, #PR_NUM, merges).
+at its gate: the user approves the look and reads iPhone AND iPad fps. M6, M7 and M8 are done (M6 once M6d, #57, merges).
 
 HOW TO WORK (agreed with the user; follow exactly):
 - Every PR ships to BOTH the Netlify site and the iOS app (IMPLEMENTATION §0 rule 9). Check controller-only play
