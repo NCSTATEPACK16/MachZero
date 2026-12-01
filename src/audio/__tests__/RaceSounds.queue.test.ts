@@ -10,12 +10,12 @@ import { FakeAudioContext, makeFakeDom } from './fakeAudio';
 beforeEach(() => FakeAudioContext.reset('running'));
 afterEach(() => vi.unstubAllGlobals());
 
-function setup(modern: boolean) {
+function setup() {
   const dom = makeFakeDom();
   vi.stubGlobal('window', dom.window);
   vi.stubGlobal('document', dom.document);
   vi.stubGlobal('navigator', dom.navigator);
-  const audio = new AudioSystem({ modern });
+  const audio = new AudioSystem();
   dom.fire('pointerdown');
   const ac = FakeAudioContext.instances.at(-1)!;
   const bus = new EventBus<GameEvents>();
@@ -29,9 +29,9 @@ function setup(modern: boolean) {
 }
 
 describe('decision F: handlers only queue; update drains after physics', () => {
-  for (const modern of [false, true]) {
-    it(`builds no node inside the emit (music ${modern ? 'on' : 'off'})`, () => {
-      const { audio, ac, bus, ctx } = setup(modern);
+  {
+    it('builds no node inside the emit', () => {
+      const { audio, ac, bus, ctx } = setup();
       audio.update(ctx);
       const before = ac.nodes.length;
       bus.emit('race:countdown', { value: 3 });
@@ -46,7 +46,7 @@ describe('decision F: handlers only queue; update drains after physics', () => {
   }
 
   it(`keeps at most ${QUEUE_MAX} events, dropping the lowest priority first`, () => {
-    const { audio, bus } = setup(true);
+    const { audio, bus } = setup();
     for (let i = 0; i < QUEUE_MAX; i++) bus.emit('ship:draft', { shipId: 0, active: true }); // priority 3
     bus.emit('race:countdown', { value: 2 }); // priority 0 pushes a draft out
     expect(audio.race.queued).toBe(QUEUE_MAX);
@@ -58,7 +58,7 @@ describe('decision F: handlers only queue; update drains after physics', () => {
   });
 
   it('drops the queue at detach', () => {
-    const { audio, bus } = setup(false);
+    const { audio, bus } = setup();
     bus.emit('ship:boost', { shipId: 0 });
     audio.detach();
     expect(audio.race.queued).toBe(0);

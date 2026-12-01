@@ -3,6 +3,7 @@
  */
 import type { RenderedSong } from '../dsp/render';
 import type { MusicId } from '../songs/format';
+import type { AmbienceId } from '../sfx/ambienceMeta';
 
 export interface PresetRequest {
   kind: 'presets';
@@ -27,6 +28,14 @@ export interface SongRequest {
 }
 
 export type SongReply = { kind: 'song'; req: number; ok: true; song: RenderedSong } | { kind: 'song'; req: number; ok: false; error: string };
+
+export interface AmbienceRequest {
+  kind: 'ambience';
+  req: number;
+  id: AmbienceId;
+}
+
+export type AmbienceReply = { kind: 'ambience'; req: number; ok: true; data: Float32Array; ms: number } | { kind: 'ambience'; req: number; ok: false; error: string };
 
 /** The transferable buffers of a rendered song. */
 export function songTransfer(s: RenderedSong): ArrayBuffer[] {

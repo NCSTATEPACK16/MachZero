@@ -187,9 +187,9 @@ export class App {
     if (pendingFallback) this.toast(FALLBACK_TEXT[pendingFallback], 'warn', 9);
 
     this.graphics = new GraphicsSystem(els.app);
-    // Audio (IMPLEMENTATION §M6a): the menu bus's sounds, and a hidden page pauses a running race (both with `music`).
+    // Audio (IMPLEMENTATION §M6a): the menu bus's sounds, and a hidden page pauses a running race.
     this.audio.bindMenus(this.events);
-    if (this.audio.modern) for (const root of [els.ui, els.hud]) bindUiSounds(root, (kind, value) => this.audio.uiSound(kind, value));
+    for (const root of [els.ui, els.hud]) bindUiSounds(root, (kind, value) => this.audio.uiSound(kind, value));
     this.audio.onHidden(() => {
       const r = this.session;
       if (r && (r.state === 'racing' || r.state === 'countdown')) r.pause(true);
@@ -254,7 +254,7 @@ export class App {
           this.audioRendering = true;
           this.audio.startRendering();
         }
-        if (this.audio.modern) this.musicFrame();
+        this.musicFrame();
         if (this.bench) this.benchFrame(dt);
         this.afterFrame(this.loop.rawDt * 1000, t1 - t0, t2 - t1);
       },
@@ -335,9 +335,9 @@ export class App {
     const first = initialRoute(this.flags, this.save.value);
     if (this.flags.autopilot) setTimeout(() => this.session?.start(), 600);
     this.route.value = first;
-    // ?jukebox=1 (with `music`): SOUND TEST once a profile is active and the main menu shows. (Waiting for the menu
+    // ?jukebox=1: SOUND TEST once a profile is active and the main menu shows. (Waiting for the menu
     // matters for a new profile: creating one makes it active first and shows the menu after.)
-    if (this.flags.jukebox && this.audio.modern && this.menus) {
+    if (this.flags.jukebox && this.menus) {
       let opened = false;
       effect(() => {
         if (opened || !this.activeProfile.value || this.route.value.name !== 'menu') return;
@@ -561,7 +561,7 @@ export class App {
     this.route.value = { name: 'settings', back };
   }
 
-  /** SOUND TEST, from Settings → Sound (with `music`). */
+  /** SOUND TEST, from Settings → Sound. */
   openSoundTest(): void {
     const r = this.route.value;
     this.route.value = { name: 'soundtest', back: r.name === 'settings' ? r.back : 'menu' };
@@ -1012,7 +1012,7 @@ export class App {
   private afterFrame(frameMs: number, updateMs: number, renderMs: number): void {
     const s = this.session;
     const racing = this.route.value.name === 'race' && s !== null && (s.state === 'racing' || s.state === 'countdown');
-    if (racing) this.frameStats.push({ frameMs, simMs: this.simMs, updateMs, renderMs, audioMs: this.audio.modern ? this.audio.audioMs : undefined });
+    if (racing) this.frameStats.push({ frameMs, simMs: this.simMs, updateMs, renderMs, audioMs: this.audio.audioMs });
     this.simMs = 0;
     if (this.dynres) {
       if (racing && !this.bench) {
@@ -1029,6 +1029,7 @@ export class App {
         dynScale: this.dynres?.scale ?? 1,
         calls: r.calls,
         triangles: r.triangles,
+        loudness: this.audio.loudness,
       });
     }
   }
@@ -1063,12 +1064,16 @@ export class App {
   /** Per race: restart the run stats at GO; at the results, log the race's frame summary. */
   private bindPerf(s: RaceSession): void {
     s.bus.on('race:countdown', ({ value }) => {
-      if (value === 3) this.frameStats.resetRun();
+      if (value === 3) {
+        this.frameStats.resetRun();
+        this.audio.resetLoudness();
+      }
     });
     s.bus.on('race:results', () => {
       const sum = this.frameStats.summary();
       this.perf?.setRaceSummary(s.setup.worldId, sum);
-      if (this.perf) console.info(`[perf] ${s.setup.worldId} ${this.qualityLevel.value}: ${formatSummary(sum)}; p95 ${sum.p95.toFixed(1)} ms (missed = over ${MISSED_FRAME_MS} ms)`);
+      const loud = this.audio.loudness;
+      if (this.perf) console.info(`[perf] ${s.setup.worldId} ${this.qualityLevel.value}: ${formatSummary(sum)}; p95 ${sum.p95.toFixed(1)} ms (missed = over ${MISSED_FRAME_MS} ms)${loud ? `; loudness ${loud.integrated.toFixed(1)} LUFS integrated` : ''}`);
     });
   }
 
@@ -1412,7 +1417,10 @@ export class App {
   private applySettings(s: SettingsData): void {
     this.applyQuality(s);
     const perf = this.flags.perf || s.perfPanel;
-    if (perf && !this.perf) this.perf = new PerfOverlay(document.body, this.frameStats);
+    if (perf && !this.perf) {
+      this.perf = new PerfOverlay(document.body, this.frameStats);
+      this.audio.startMeter();
+    }
     else if (!perf && this.perf) {
       this.perf.dispose();
       this.perf = null;

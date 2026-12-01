@@ -1,5 +1,5 @@
 /**
- * SOUND TEST (IMPLEMENTATION §M6a step 10, §M6b step 9, §M6c step 5, with `music`): the SONGS (PLAY, STOP, LIFT,
+ * SOUND TEST (IMPLEMENTATION §M6a step 10, §M6b step 9, §M6c step 5): the SONGS (PLAY, STOP, LIFT,
  * JUMP TO LOOP, with each song's tempo, key, length, render time, size and loudness once rendered; all ten, the 2.1
  * worlds' songs whatever `expansion` says), the STINGERS (PLAY: a stinger not rendered yet renders first, then plays), and
  * every sound of §M6.2 with a PLAY button, grouped RACE, HAZARDS and MENUS. Playing a song

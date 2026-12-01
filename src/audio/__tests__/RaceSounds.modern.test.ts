@@ -1,4 +1,4 @@
-/** M6a step 5: the new race sounds with `music` on: the timeline telegraphs, the panning of decision G, priorities. */
+/** M6a step 5: the new race sounds: the timeline telegraphs, the panning of decision G, priorities. */
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FrameContext, RaceSnapshot, ShipState, TrackFeature } from '../../core/contracts';
@@ -6,6 +6,7 @@ import { EventBus, type GameEvents } from '../../core/events';
 import { makeCircleTrack, makeShip, placeShip } from '../../game/__tests__/helpers';
 import { buildStrikes } from '../../track/features/lightning';
 import { AudioSystem } from '../AudioSystem';
+import { ONE_SHOT_NODE_CAP } from '../SfxBank';
 import { PRESET_IDS } from '../sfx/presets';
 import { FakeAudioContext, makeFakeDom, type FakeAudioNode } from './fakeAudio';
 
@@ -13,16 +14,18 @@ afterEach(() => vi.unstubAllGlobals());
 beforeEach(() => FakeAudioContext.reset('running'));
 
 const PERIOD = 8;
+const audioOf = new WeakMap<FakeAudioContext, AudioSystem>();
 
 /** A race on a circle track with one lightning point `metres` ahead of the player (negative: behind). */
-function setup(opts: { modern?: boolean; strikeAt?: number | null; scale?: number } = {}) {
+function setup(opts: { strikeAt?: number | null; scale?: number } = {}) {
   const dom = makeFakeDom();
   vi.stubGlobal('window', dom.window);
   vi.stubGlobal('document', dom.document);
   vi.stubGlobal('navigator', dom.navigator);
-  const audio = new AudioSystem({ modern: opts.modern ?? true });
+  const audio = new AudioSystem();
   dom.fire('pointerdown');
   const ac = FakeAudioContext.instances.at(-1)!;
+  audioOf.set(ac, audio);
   for (const id of PRESET_IDS) audio.bank.addRendered(id, new Float32Array(441).fill(0.5), 44100);
   const track = makeCircleTrack();
   if (opts.strikeAt !== null) {
@@ -100,19 +103,12 @@ describe('the hazard telegraphs (§M6.2 timeline sounds)', () => {
     expect(rookie.audio.race.telegraphLevel('lightning.charge')).toBeCloseTo(warnAt(5.5, 2) * 0.2, 5);
   });
 
-  it('plays no telegraph with music off', () => {
-    const { audio, at } = setup({ modern: false });
-    at(7.05);
-    at(7.85);
-    expect(audio.race.telegraphLevel('lightning.charge')).toBeNull();
-    expect(audio.debug().played).not.toContain('lightning.bolt');
-  });
 });
 
 describe('the M6 event sounds', () => {
-  it('plays jump, land, respawn, wind and the hazard hits with music on, and nothing new with it off', () => {
-    for (const modern of [true, false]) {
-      const { audio, bus, at } = setup({ modern, strikeAt: null });
+  it('plays jump, land, respawn, wind and the hazard hits', () => {
+    {
+      const { audio, bus, at } = setup({ strikeAt: null });
       const p = new THREE.Vector3();
       bus.emit('ship:jump', { shipId: 0, intensity: 0.8 });
       bus.emit('ship:land', { shipId: 0, intensity: 0.6 });
@@ -126,8 +122,7 @@ describe('the M6 event sounds', () => {
       bus.emit('hazard:jet', { shipId: 0, jet: 0, point: p });
       at(1);
       const played = audio.debug().played;
-      if (modern) expect(played).toEqual(['jump.launch', 'jump.land', 'respawn', 'wind.gust', 'gate.hit', 'debris.hit', 'lightning.hit', 'geyser.hit', 'jet.hit']);
-      else expect(played).toEqual(['mine.blast', 'mine.blast']);
+      expect(played).toEqual(['jump.launch', 'jump.land', 'respawn', 'wind.gust', 'gate.hit', 'debris.hit', 'lightning.hit', 'geyser.hit', 'jet.hit']);
     }
   });
 
@@ -146,7 +141,11 @@ describe('the M6 event sounds', () => {
 });
 
 describe('decision G: panning, and MONO', () => {
-  const panners = (ac: FakeAudioContext): FakeAudioNode[] => ac.nodes.filter((n) => n.kind === 'StereoPanner');
+  /** The one-shots' panners (the two rival engine voices, M6d, have their own for the whole race). */
+  const panners = (ac: FakeAudioContext): FakeAudioNode[] => {
+    const rivals = new Set<unknown>(audioOf.get(ac)?.race.rivals?.debugNodes().map((v) => v.panner) ?? []);
+    return ac.nodes.filter((n) => n.kind === 'StereoPanner' && !rivals.has(n));
+  };
 
   it('pans a rival 15 m to the right to 0.5; the player is centred', () => {
     const { ac, bus, at } = setup({ strikeAt: null });
@@ -213,6 +212,36 @@ describe('decision H: priorities', () => {
     at(1.1);
     // Only the (empty) panner is made; no layer starts.
     expect(ac.nodes.slice(before).filter((n) => n.kind !== 'StereoPanner')).toEqual([]);
+  });
+});
+
+describe('ship hits', () => {
+  it('one pair’s hits drained in one frame play one sound; another pair’s still plays', () => {
+    const { audio, bus, ctx, track, at } = setup({ strikeAt: null });
+    const third = makeShip(2, false);
+    placeShip(third, track, 0.1, -10);
+    ctx.ships.push(third);
+    const p = new THREE.Vector3();
+    for (let i = 0; i < 5; i++) bus.emit('ship:shipHit', { a: 0, b: 1, point: p, intensity: 0.5 });
+    bus.emit('ship:shipHit', { a: 2, b: 0, point: p, intensity: 0.5 });
+    at(1);
+    expect(audio.debug().played.filter((id) => id === 'hit.ship').length).toBe(2);
+  });
+});
+
+describe('the node budget (§M6.5: ≤ 150 alive)', () => {
+  it('past the one-shot cap, another ship’s sound only plays by taking a lower voice; a warning always plays', () => {
+    const { audio, ac, bus, at } = setup({ strikeAt: null });
+    at(1);
+    audio.engine.nodeCount = ONE_SHOT_NODE_CAP; // as if the field filled the graph
+    const before = ac.nodes.length;
+    bus.emit('ship:boost', { shipId: 1 });
+    at(1.1);
+    expect(ac.nodes.slice(before).filter((n) => n.kind !== 'StereoPanner'), 'no layer of a rival’s boost').toEqual([]);
+    const mid = ac.log.length;
+    bus.emit('item:warn', { from: 1, target: 0 });
+    at(1.2);
+    expect(ac.log.slice(mid).filter((l) => l.includes('setValueAtTime(1320')).length, 'the EMP alarm plays').toBe(3);
   });
 });
 

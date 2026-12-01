@@ -1,11 +1,11 @@
 /**
- * Race sounds (IMPLEMENTATION §M6a, §M6.2): one race's bus at a time, the continuous voices (v1's engine, boost, wind,
- * scrape and pit hum; with `modern`, the ice crackle and the three hazard telegraphs), and the sounds read from the
- * hazard timelines.
+ * Race sounds (IMPLEMENTATION §M6a, §M6.2, §M6d): one race's bus at a time, the continuous voices (the player's engine
+ * per class, v1's boost, wind, scrape and pit hum, the ice crackle, the three hazard telegraphs, the two rival engines,
+ * the ambience and the crowd, the echo), and the sounds read from the hazard timelines.
  *
  * Decision F: the race bus emits from inside the physics step, so the handlers here only queue the event; `update`
  * drains the queue once per rendered frame, after physics, and only then builds nodes. A sound can start up to one
- * frame later than in v1; with `modern` off, nothing else differs from v1 (the v1 golden test).
+ * frame later than in v1.
  */
 import { Vector3 } from 'three';
 import { CONFIG } from '../core/config';
@@ -17,7 +17,12 @@ import { buildGeysers, GEYSER_TIME, GEYSER_WARNING, geyserActive, geyserWarning 
 import { buildJets, JET_TIME, JET_WARNING, jetActive, jetWarning } from '../track/features/jet';
 import { buildStrikes, STRIKE_TIME, STRIKE_WARNING, strikeActive, strikeWarning } from '../track/features/lightning';
 import type { TimedPoint } from '../track/features/timedField';
+import type { AmbienceFrame, AmbiencePlayer } from './AmbiencePlayer';
 import type { AudioEngine } from './AudioEngine';
+import { EngineVoice, engineClassOf, type EngineClass } from './EngineVoice';
+import { ENGINE_TRIM } from './mixLevels';
+import { ParamSender } from './ParamSender';
+import { RivalVoices, type RivalFrame } from './RivalVoices';
 import type { PlayOptions, SfxBank } from './SfxBank';
 import { PRESET_LEVELS } from './sfx/presetMeta';
 import type { SoundId } from './soundTable';
@@ -49,8 +54,6 @@ export interface RaceMusicHooks {
   warning(seconds?: number): void;
 }
 
-type Osc = OscillatorType;
-
 type Queued = { [K in keyof GameEvents]: { type: K; e: GameEvents[K]; prio: Priority } }[keyof GameEvents];
 
 interface Telegraph {
@@ -73,6 +76,12 @@ export function panFor(point: Vector3, player: Pick<ShipState, 'position' | 'qua
   return clamp((dx * right.x + dy * right.y + dz * right.z) / PAN_METRES, -PAN_MAX, PAN_MAX);
 }
 
+/** Whether `u` is inside a closed pipe or Spine stretch (`uClosedStart..uClosedEnd`, which may wrap past 0). */
+export function inClosed(track: Pick<FrameContext['track'], 'pipes' | 'spines'>, u: number): boolean {
+  const inside = (s: { uClosedStart: number; uClosedEnd: number }) => (s.uClosedStart <= s.uClosedEnd ? u >= s.uClosedStart && u <= s.uClosedEnd : u >= s.uClosedStart || u <= s.uClosedEnd);
+  return track.pipes.some(inside) || track.spines.some(inside);
+}
+
 /** Built hazard timelines for one track (cached by track object). */
 interface Timelines {
   track: unknown;
@@ -89,18 +98,26 @@ interface Timelines {
 
 export class RaceSounds {
   // persistent voices
-  private engineOscs: OscillatorNode[] = [];
-  private engineFilter: BiquadFilterNode | null = null;
-  private engineGain: GainNode | null = null;
-  private boostOsc: OscillatorNode | null = null;
-  private boostGain: GainNode | null = null;
+  /** The player's engine (its class's voice; v1's is Balanced). */
+  private voice: EngineVoice | null = null;
+  /** The world's ambience and the crowd (owned by AudioSystem). */
+  ambience: AmbiencePlayer | null = null;
+  /** The two rival engines. */
+  rivals: RivalVoices | null = null;
+  /** Every other audio update: the slow voices' turn. */
+  private slow = false;
+  /** Every continuous voice's param targets go through here (unchanged targets are not sent again). */
+  private readonly send = new ParamSender();
+  private readonly ambienceFrame: AmbienceFrame = { worldId: '', on: false, speed: 0, toLine: 0 };
+  private readonly rivalFrame: RivalFrame = { player: null as unknown as ShipState, ships: [], live: false, pan: (pt) => panFor(pt, this.rivalFrame.player, this.panTmp) };
+  private readonly panTmp = new Vector3();
   private windFilter: BiquadFilterNode | null = null;
   private windGain: GainNode | null = null;
   private scrapeFilter: BiquadFilterNode | null = null;
   private scrapeGain: GainNode | null = null;
   private humOscs: OscillatorNode[] = [];
   private humGain: GainNode | null = null;
-  // modern continuous voices
+  // the M6 continuous voices
   private ice: Telegraph | null = null;
   private iceOn = false;
   private readonly telegraphs = new Map<TelegraphId, Telegraph>();
@@ -113,11 +130,12 @@ export class RaceSounds {
   private readonly ahead = new Vector3();
   private readonly tmp = new Vector3();
   private readonly lastImpact = new Map<ShipId, number>();
+  private readonly lastPairHit = new Map<number, number>();
   private readonly offs: Array<() => void> = [];
   private readonly queue: Queued[] = [];
   private timelines: Timelines | null = null;
   private paused = false;
-  /** The music's hooks (modern only). */
+  /** The music's hooks. */
   music: RaceMusicHooks | null = null;
   /** Laps the player has completed, and whether the player has finished (the music director reads them). */
   playerLap = 0;
@@ -126,14 +144,14 @@ export class RaceSounds {
   constructor(
     private readonly engine: AudioEngine,
     private readonly bank: SfxBank,
-    readonly modern: boolean,
   ) {
     engine.onContext((ac) => {
       const out = engine.sfx!;
-      this.buildEngine(ac, out);
+      this.voice = new EngineVoice(engine, ac, out, 'balanced');
       this.buildWind(ac, out);
       this.buildScrape(ac, out);
       this.buildHum(ac, out);
+      this.rivals = new RivalVoices(engine, ac, out);
     });
   }
 
@@ -167,19 +185,17 @@ export class RaceSounds {
       q('race:lap', () => 1),
       q('race:finish', () => 1),
     );
-    if (this.modern) {
-      this.offs.push(
-        q('ship:respawn', () => 1),
-        q('ship:jump', (e) => near(e.shipId)),
-        q('ship:land', (e) => (e.intensity >= 0.15 ? near(e.shipId) : null)),
-        q('ship:ice', () => 1),
-        q('ship:wind', (e) => (e.active ? 1 : null)),
-        q('hazard:gate', (e) => near(e.shipId)),
-        q('hazard:debris', (e) => near(e.shipId)),
-        q('hazard:lightning', (e) => near(e.shipId)),
-        q('race:state', () => 1),
-      );
-    }
+    this.offs.push(
+      q('ship:respawn', () => 1),
+      q('ship:jump', (e) => near(e.shipId)),
+      q('ship:land', (e) => (e.intensity >= 0.15 ? near(e.shipId) : null)),
+      q('ship:ice', () => 1),
+      q('ship:wind', (e) => (e.active ? 1 : null)),
+      q('hazard:gate', (e) => near(e.shipId)),
+      q('hazard:debris', (e) => near(e.shipId)),
+      q('hazard:lightning', (e) => near(e.shipId)),
+      q('race:state', () => 1),
+    );
   }
 
   /** Stop listening to the current race and fade its continuous voices out. */
@@ -190,6 +206,7 @@ export class RaceSounds {
     this.frame = null;
     this.scrape = 0;
     this.lastImpact.clear();
+    this.lastPairHit.clear();
     this.timelines = null;
     this.paused = false;
     this.iceOn = false;
@@ -198,9 +215,11 @@ export class RaceSounds {
     const ac = this.engine.ac;
     if (!ac) return;
     const t = ac.currentTime;
-    for (const g of [this.engineGain, this.boostGain, this.windGain, this.scrapeGain, this.humGain]) g?.gain.setTargetAtTime(0, t, 0.08);
-    if (this.modern) this.silenceModern(t, 0.08);
+    this.voice?.silence(t, 0.08);
+    for (const g of [this.windGain, this.scrapeGain, this.humGain]) if (g) this.send.target(g.gain, 0, t, 0.08);
+    this.silenceM6(t, 0.08);
   }
+
 
   /** Events waiting for the next frame (tests). */
   get queued(): number {
@@ -243,36 +262,52 @@ export class RaceSounds {
     const ratio = clamp(p.speed / CONFIG.TOP_SPEED, 0, 1.4);
     const throttle = driving ? p.lastControls.throttle : state === 'countdown' ? 0.25 : p.status === 'finished' ? 0.15 : 0;
     const boosting = live && p.boosting;
-    // Decision D: a paused race fades in 80 ms (modern); v1 lets the engine fall with its own time constant.
-    const fade = this.modern && state === 'paused' ? PAUSE_TAU : null;
+    // Decision D: a paused race fades in 80 ms.
+    const fade = state === 'paused' ? PAUSE_TAU : null;
 
-    // Engine
+    // Engine: the player's class's voice, rebuilt when the class changes between races
     const base = 46 + 150 * Math.min(ratio, 1) + 42 * Math.max(0, ratio - 1) + throttle * 14;
-    const tc = 0.05;
-    for (const osc of this.engineOscs) osc.frequency.setTargetAtTime(base, t, tc);
-    this.boostOsc?.frequency.setTargetAtTime(base * 2.01, t, tc);
     const cutoff = 260 + 2300 * Math.min(ratio, 1.2) + throttle * 700 + (boosting ? 1400 : 0);
-    this.engineFilter?.frequency.setTargetAtTime(cutoff, t, 0.08);
     const engineLevel = live ? 0.035 + 0.075 * throttle + 0.05 * Math.min(ratio, 1) : 0;
-    this.engineGain?.gain.setTargetAtTime(engineLevel, t, fade ?? (live ? 0.08 : 0.25));
-    this.boostGain?.gain.setTargetAtTime(boosting ? 0.32 : 0, t, fade ?? (boosting ? 0.05 : 0.2));
+    if (this.voice && engineClassOf(p.def) !== this.voice.cls) this.swapVoice(ac, engineClassOf(p.def));
+    this.voice?.update(t, {
+      base,
+      cutoff,
+      level: engineLevel * (this.voice ? ENGINE_TRIM[this.voice.cls] : 1),
+      levelTau: fade ?? (live ? 0.08 : 0.25),
+      boost: boosting ? 0.32 : 0,
+      boostTau: fade ?? (boosting ? 0.05 : 0.2),
+    });
 
     // Wind
     const windLevel = live ? 0.28 * ratio * ratio : 0;
-    this.windGain?.gain.setTargetAtTime(windLevel, t, fade ?? 0.12);
-    this.windFilter?.frequency.setTargetAtTime(350 + 2600 * Math.min(ratio, 1.3), t, 0.12);
+    if (this.windGain) this.send.target(this.windGain.gain, windLevel, t, fade ?? 0.12);
+    if (this.windFilter) this.send.target(this.windFilter.frequency, 350 + 2600 * Math.min(ratio, 1.3), t, 0.12);
 
     // Pit hum
     const humOn = live && p.inPit;
-    this.humGain?.gain.setTargetAtTime(humOn ? 0.05 : 0, t, fade ?? (humOn ? 0.15 : 0.3));
+    if (this.humGain) this.send.target(this.humGain.gain, humOn ? 0.05 : 0, t, fade ?? (humOn ? 0.15 : 0.3));
     if (humOn) {
       const rise = 1 + (p.energy / p.def.stats.energyMax) * 0.5;
-      this.humOscs.forEach((o, i) => o.frequency.setTargetAtTime([196, 294.3, 392.6][i] * rise, t, 0.2));
+      this.humOscs.forEach((o, i) => this.send.target(o.frequency, [196, 294.3, 392.6][i] * rise, t, 0.2));
     }
 
     // Rail scrape
-    this.scrapeGain?.gain.setTargetAtTime(this.scrape * 0.32, t, fade ?? 0.03);
-    this.scrapeFilter?.frequency.setTargetAtTime(900 + this.scrape * 3200, t, 0.04);
+    if (this.scrapeGain) this.send.target(this.scrapeGain.gain, this.scrape * 0.32, t, fade ?? 0.03);
+    if (this.scrapeFilter) this.send.target(this.scrapeFilter.frequency, 900 + this.scrape * 3200, t, 0.04);
+
+    // The slow voices (the rivals, the ambience and the crowd) update at half the rate: 20 Hz is smooth under their
+    // time constants, and it halves their main-thread cost (§M6.5's audio line).
+    this.slow = !this.slow;
+    if (this.ambience && this.slow) {
+      const u = p.trackU;
+      const af = this.ambienceFrame;
+      af.worldId = ctx.track.worldId;
+      af.on = (live || state === 'results') && !this.paused;
+      af.speed = p.speed;
+      af.toLine = Math.min(u, 1 - u) * ctx.track.length;
+      this.ambience.update(t, af);
+    }
 
     this.mineBeep(ctx, dt);
 
@@ -287,7 +322,7 @@ export class RaceSounds {
       this.alarmClock = 1;
     }
 
-    if (this.modern) this.modernUpdate(ctx, t, live);
+    this.m6Update(ctx, t, live);
   }
 
   private drain(): void {
@@ -304,6 +339,7 @@ export class RaceSounds {
           this.playerFinished = false;
         }
         this.music?.countdown(item.e.value);
+        if (item.e.value === 0 && this.engine.ac) this.ambience?.cheer(this.engine.ac.currentTime);
         this.play(item.e.value > 0 ? 'countdown.beep' : 'countdown.go', { priority: 0 });
         break;
       case 'ship:boost':
@@ -329,10 +365,10 @@ export class RaceSounds {
         this.near('mine.blast', item.e.shipId);
         break;
       case 'hazard:geyser':
-        this.near(this.modern ? 'geyser.hit' : 'mine.blast', item.e.shipId);
+        this.near('geyser.hit', item.e.shipId);
         break;
       case 'hazard:jet':
-        this.near(this.modern ? 'jet.hit' : 'mine.blast', item.e.shipId);
+        this.near('jet.hit', item.e.shipId);
         break;
       case 'item:use':
         this.near(item.e.kind === 'shield' ? 'shield.up' : 'mine.drop', item.e.shipId);
@@ -368,9 +404,10 @@ export class RaceSounds {
       case 'race:finish':
         if (!this.isPlayer(item.e.shipId)) break;
         this.playerFinished = true;
+        if (this.engine.ac) this.ambience?.cheer(this.engine.ac.currentTime);
         this.play('finish.fanfare', { priority: 1, x: item.e.position === 1 ? 1 : 0 });
         break;
-      // --- modern only (not subscribed with `modern` off) ---
+      // --- M6 ---
       case 'ship:respawn':
         if (this.isPlayer(item.e.shipId)) this.play('respawn', { priority: 1 });
         break;
@@ -407,12 +444,12 @@ export class RaceSounds {
     this.bank.play(id, opts);
   }
 
-  /** A sound at a ship: v1's nearness as its level; with `modern`, panned and at priority 2 when not the player. */
+  /** A sound at a ship: v1's nearness as its level; panned and at priority 2 when not the player. */
   private near(id: SoundId, shipId: ShipId, scale = 1): void {
     const g = this.nearness(shipId);
     if (g <= 0.02) return;
     const player = this.isPlayer(shipId);
-    this.play(id, { gain: g * scale, priority: player ? 1 : 2, pan: this.modern && !player ? this.panOf(shipId) : 0 });
+    this.play(id, { gain: g * scale, priority: player ? 1 : 2, pan: !player ? this.panOf(shipId) : 0 });
   }
 
   private panOf(id: ShipId): number {
@@ -450,7 +487,7 @@ export class RaceSounds {
     if (intensity > 0.35 && ac.currentTime - last > 0.15) {
       this.lastImpact.set(id, ac.currentTime);
       const player = this.isPlayer(id);
-      this.play('hit.rail', { gain: i, priority: player ? 1 : 2, pan: this.modern && !player ? this.panOf(id) : 0 });
+      this.play('hit.rail', { gain: i, priority: player ? 1 : 2, pan: !player ? this.panOf(id) : 0 });
     }
   }
 
@@ -459,7 +496,15 @@ export class RaceSounds {
     if (g <= 0.02) return;
     const i = clamp(0.35 + intensity, 0, 1) * g;
     const player = this.isPlayer(a) || this.isPlayer(b);
-    this.play('hit.ship', { gain: i, priority: player ? 1 : 2, pan: this.modern && !player ? this.panOf(a) : 0 });
+    // One hit sound per pair per 0.15 s on the audio clock, as for the rails: the hits a frame drains start at the
+    // same instant, and one pair's hits stacked there are one sound (that churned the voice pool, M6d).
+    const ac = this.engine.ac;
+    const key = Math.min(a, b) * 4096 + Math.max(a, b);
+    if (ac) {
+      if (ac.currentTime - (this.lastPairHit.get(key) ?? -1) <= 0.15) return;
+      this.lastPairHit.set(key, ac.currentTime);
+    }
+    this.play('hit.ship', { gain: i, priority: player ? 1 : 2, pan: !player ? this.panOf(a) : 0 });
   }
 
   /** Proximity beep: the nearest armed mine ahead of the player beeps faster as it closes in. */
@@ -486,8 +531,20 @@ export class RaceSounds {
   }
 
   // ---------------------------------------------------------------------
-  // Modern: pause, ice, the hazard timelines
+  // Pause, ice, the hazard timelines
   // ---------------------------------------------------------------------
+
+  private swapVoice(ac: AudioContext, cls: EngineClass): void {
+    const out = this.engine.sfx;
+    if (!out || !this.voice) return;
+    this.voice.dispose(ac.currentTime);
+    this.voice = new EngineVoice(this.engine, ac, out, cls);
+  }
+
+  /** The player's engine voice now (tests). */
+  get engineVoice(): EngineVoice | null {
+    return this.voice;
+  }
 
   private setPaused(paused: boolean): void {
     if (this.paused === paused) return;
@@ -495,14 +552,18 @@ export class RaceSounds {
     const ac = this.engine.ac;
     if (!ac || !paused) return;
     const t = ac.currentTime;
-    for (const g of [this.engineGain, this.boostGain, this.windGain, this.scrapeGain, this.humGain]) g?.gain.setTargetAtTime(0, t, PAUSE_TAU);
-    this.silenceModern(t, PAUSE_TAU);
+    this.voice?.silence(t, PAUSE_TAU);
+    for (const g of [this.windGain, this.scrapeGain, this.humGain]) if (g) this.send.target(g.gain, 0, t, PAUSE_TAU);
+    this.silenceM6(t, PAUSE_TAU);
   }
 
-  private silenceModern(t: number, tau: number): void {
+  private silenceM6(t: number, tau: number): void {
+    this.rivals?.silence(t, tau);
+    this.ambience?.silence();
+    this.engine.setEcho(false);
     for (const v of [this.ice, ...this.telegraphs.values()]) {
       if (!v) continue;
-      v.gain.gain.setTargetAtTime(0, t, tau);
+      this.send.target(v.gain.gain, 0, t, tau);
       v.on = false;
     }
   }
@@ -516,7 +577,7 @@ export class RaceSounds {
     if (on && !v.on) this.bank.note('ice.crackle');
     v.on = on;
     // 80 ms in, 200 ms out.
-    v.gain.gain.setTargetAtTime(on && !this.paused ? v.level : 0, ac.currentTime, on ? 0.08 / 3 : 0.2 / 3);
+    this.send.target(v.gain.gain, on && !this.paused ? v.level : 0, ac.currentTime, on ? 0.08 / 3 : 0.2 / 3);
   }
 
   /** A looping preset voice on the sfx bus, silent until its level is set. */
@@ -570,15 +631,23 @@ export class RaceSounds {
     return this.timelines;
   }
 
-  private modernUpdate(ctx: FrameContext, t: number, live: boolean): void {
+  private m6Update(ctx: FrameContext, t: number, live: boolean): void {
     const tl = this.timelinesFor(ctx);
     const p = ctx.player;
+    if (this.rivals && this.slow) {
+      const rf = this.rivalFrame;
+      rf.player = p;
+      rf.ships = ctx.ships;
+      rf.live = live && !this.paused;
+      this.rivals.update(t, rf);
+    }
+    this.engine.setEcho(live && !this.paused && inClosed(ctx.track, p.trackU));
     const now = ctx.hazardTime;
     const scale = ctx.telegraphScale ?? 1;
     const racing = live && ctx.race.state === 'racing';
 
     // Ice (the voice follows the pause and the race state).
-    if (this.ice) this.ice.gain.gain.setTargetAtTime(this.iceOn && live ? this.ice.level : 0, t, this.iceOn && live ? 0.08 / 3 : 0.2 / 3);
+    if (this.ice) this.send.target(this.ice.gain.gain, this.iceOn && live ? this.ice.level : 0, t, this.iceOn && live ? 0.08 / 3 : 0.2 / 3);
 
     // Gates: a one-shot rumble when a gate ahead starts its closing warning.
     tl.gates.forEach((g, i) => {
@@ -644,8 +713,8 @@ export class RaceSounds {
     v.on = level > 0;
     // A telegraph is a warning: the music ducks while it sounds (decision C).
     if (v.on) this.music?.warning(TELEGRAPH_DUCK);
-    v.gain.gain.setTargetAtTime(level, t, 0.05);
-    v.src.playbackRate.setTargetAtTime(0.8 + 0.6 * best, t, 0.05);
+    this.send.target(v.gain.gain, level, t, 0.05);
+    this.send.target(v.src.playbackRate, 0.8 + 0.6 * best, t, 0.05);
   }
 
   /** The telegraph voice's level now (tests). */
@@ -657,50 +726,6 @@ export class RaceSounds {
   // ---------------------------------------------------------------------
   // v1's persistent voices, verbatim
   // ---------------------------------------------------------------------
-
-  private buildEngine(ac: AudioContext, out: AudioNode): void {
-    const filter = ac.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 300;
-    filter.Q.value = 3.5;
-    const gain = ac.createGain();
-    gain.gain.value = 0;
-    filter.connect(gain);
-    gain.connect(out);
-    this.engineFilter = filter;
-    this.engineGain = gain;
-
-    const layers: Array<{ type: Osc; detune: number; level: number }> = [
-      { type: 'sawtooth', detune: 0, level: 0.5 },
-      { type: 'sawtooth', detune: 14, level: 0.4 },
-      { type: 'square', detune: -1200 + 6, level: 0.32 },
-    ];
-    for (const l of layers) {
-      const osc = ac.createOscillator();
-      osc.type = l.type;
-      osc.frequency.value = 60;
-      osc.detune.value = l.detune;
-      const g = ac.createGain();
-      g.gain.value = l.level;
-      osc.connect(g);
-      g.connect(filter);
-      osc.start();
-      this.engineOscs.push(osc);
-    }
-
-    // Boost layer: bright octave-up saw.
-    const bo = ac.createOscillator();
-    bo.type = 'sawtooth';
-    bo.frequency.value = 120;
-    const bg = ac.createGain();
-    bg.gain.value = 0;
-    bo.connect(bg);
-    bg.connect(filter);
-    bo.start();
-    this.boostOsc = bo;
-    this.boostGain = bg;
-    this.engine.made(10);
-  }
 
   private noiseLoop(ac: AudioContext): AudioBufferSourceNode {
     const src = ac.createBufferSource();

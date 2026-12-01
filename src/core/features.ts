@@ -1,14 +1,13 @@
 /**
  * 2.0 feature flags. `main` is the live site (every merged PR deploys), so unfinished 2.0 surfaces stay
  * off until their milestone is complete. Previews enable them with `?features=all` or a comma list,
- * e.g. `?features=music,expansion`. Flip a default to `true` in the PR that completes its milestone.
+ * e.g. `?features=expansion`. Flip a default to `true` in the PR that completes its milestone.
  *
  * The iOS app has no URL to carry `?features=`, so a build can turn flags on instead: set `VITE_FEATURES` (the same
  * comma list) when building, e.g. `VITE_FEATURES=expansion npm run ios:sync`. Netlify builds do not set it, so the
  * live site and the previews keep the defaults.
  */
 export const FEATURE_NAMES = [
-  'music', // M6: music sequencer + expanded SFX
   'expansion', // 2.1 (IMPLEMENTATION §X): part variants and the Aero slot (X3), the new worlds (X4–X6)
 ] as const;
 
@@ -17,11 +16,10 @@ export type FeatureSet = Readonly<Record<FeatureName, boolean>>;
 
 /**
  * Defaults shipped on `main`. A flag turns on in the PR that completes its milestone. MachZero 2.0 (M8d) removed the
- * flags of the finished milestones (profiles, garage, worlds, tiers, touch, modes) with their dead branches; an old
- * link that names one still loads, since unknown names are ignored.
+ * flags of the finished milestones (profiles, garage, worlds, tiers, touch, modes) with their dead branches, and M6d
+ * removed `music`; an old link that names one still loads, since unknown names are ignored.
  */
 export const FEATURE_DEFAULTS: FeatureSet = {
-  music: false,
   expansion: false,
 };
 

@@ -86,12 +86,11 @@ describe('the event-to-sound table (§M6.2)', () => {
     for (const w of warnings) expect(WARNING_TWINS[w!]?.visual, `${w} has no twin`).toBeTruthy();
   });
 
-  it('plays the v1 rows with music off and lets an M6 row replace them with music on', () => {
-    expect(rulesFor('race', 'hazard:geyser', false).map((r) => r.sound)).toEqual(['mine.blast']);
-    expect(rulesFor('race', 'hazard:geyser', true).map((r) => r.sound)).toEqual(['geyser.hit']);
-    expect(rulesFor('race', 'ship:jump', false)).toEqual([]);
-    expect(rulesFor('race', 'ship:boost', true).map((r) => r.sound)).toEqual(['boost']);
-    expect(rulesFor('menu', 'shop:deny', false)).toEqual([]);
+  it('lets an M6 row replace the v1 row for its event', () => {
+    expect(rulesFor('race', 'hazard:geyser').map((r) => r.sound)).toEqual(['geyser.hit']);
+    expect(rulesFor('race', 'ship:jump').map((r) => r.sound)).toEqual(['jump.launch']);
+    expect(rulesFor('race', 'ship:boost').map((r) => r.sound)).toEqual(['boost']);
+    expect(rulesFor('menu', 'shop:deny').map((r) => r.sound)).toEqual(['ui.deny']);
   });
 
   it('lists every sound once in SOUND TEST', () => {

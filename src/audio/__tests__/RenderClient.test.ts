@@ -146,11 +146,9 @@ describe('RenderClient: the Worker and its fallback', () => {
     expect((await settle(p, timers)).by).toBe('main');
   });
 
-  it('is never created before startRendering, and only with music on', () => {
+  it('is never created before startRendering', () => {
     const make = vi.fn(() => new FakeWorker());
-    const off = new AudioSystem({ modern: false, render: { makeWorker: make } });
-    off.startRendering();
-    const on = new AudioSystem({ modern: true, render: { makeWorker: make } });
+    const on = new AudioSystem({ render: { makeWorker: make } });
     expect(make).not.toHaveBeenCalled();
     on.startRendering();
     expect(make).toHaveBeenCalledTimes(1);
@@ -165,7 +163,7 @@ describe('RenderClient: the Worker and its fallback', () => {
     vi.stubGlobal('document', dom.document);
     vi.stubGlobal('navigator', dom.navigator);
     const w = new FakeWorker();
-    const audio = new AudioSystem({ modern: true, render: { makeWorker: () => w } });
+    const audio = new AudioSystem({ render: { makeWorker: () => w } });
     audio.startRendering();
     w.reply();
     await flush();
@@ -284,5 +282,43 @@ describe('RenderClient: songs (§M6b step 7)', () => {
       ...timers,
     });
     expect(await settle(client.renderSong('results', 'play'), timers)).toBeNull();
+  });
+
+  it('ambience: a newer world replaces one still waiting, the crowd is never replaced, and a song waits its turn', async () => {
+    const w = new FakeWorker();
+    const client = new RenderClient({ makeWorker: () => w, ...fakeTimers() });
+    const song = client.renderSong('menu', 'prepare');
+    const crowd = client.renderAmbience('crowd');
+    const bay = client.renderAmbience('neon-bay');
+    const jade = client.renderAmbience('jade-ruins');
+    expect(await bay).toBeNull();
+    expect(client.waiting).toBe(2);
+    w.song(0);
+    await song;
+    await flush();
+    const answer = (n: number) => {
+      const req = w.sent[n];
+      w.onmessage?.({ data: { kind: 'ambience', req: req.req, ok: true, data: new Float32Array(8), ms: 3 } } as MessageEvent);
+    };
+    expect(w.sent[1]).toMatchObject({ kind: 'ambience', id: 'crowd' });
+    answer(1);
+    expect((await crowd)?.length).toBe(8);
+    await flush();
+    expect(w.sent[2]).toMatchObject({ kind: 'ambience', id: 'jade-ruins' });
+    answer(2);
+    expect((await jade)?.length).toBe(8);
+  });
+
+  it('ambience renders on the main thread without a Worker', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const timers = fakeTimers();
+    const client = new RenderClient({
+      makeWorker: () => {
+        throw new Error('no');
+      },
+      ...timers,
+    });
+    const data = await settle(client.renderAmbience('orbital-ring'), timers);
+    expect(data?.length).toBe(12 * 22050);
   });
 });

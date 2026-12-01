@@ -32,25 +32,15 @@ const flush = async () => {
 };
 
 describe('AudioSystem and the music (§M6b step 7)', () => {
-  it('with music off there is no player, no director and no song chain', () => {
-    const audio = new AudioSystem({ modern: false });
-    expect(audio.player).toBeNull();
-    dom.fire('pointerdown');
-    audio.setScene(scene());
-    const ac = FakeAudioContext.instances[0];
-    expect(ac.nodes.some((n) => n.kind === 'BiquadFilter' && n.prop('type') === 'peaking')).toBe(false);
-    expect(audio.debug().song).toBeNull();
-  });
-
   it('with music on, the song chain sits on the music bus once the context exists', () => {
-    const audio = new AudioSystem({ modern: true, render: { makeWorker: () => new Worker() } });
+    const audio = new AudioSystem({ render: { makeWorker: () => new Worker() } });
     dom.fire('pointerdown');
     expect(audio.player!.chain).not.toBeNull();
   });
 
   it('nothing is asked of the Worker before rendering starts (after the first frame); then the menu theme is', async () => {
     const w = new Worker();
-    const audio = new AudioSystem({ modern: true, render: { makeWorker: () => w }, songReady: () => true });
+    const audio = new AudioSystem({ render: { makeWorker: () => w }, songReady: () => true });
     audio.setScene(scene());
     expect(w.sent).toHaveLength(0);
     audio.startRendering();
@@ -65,7 +55,7 @@ describe('AudioSystem and the music (§M6b step 7)', () => {
 
   it('the race forwards the countdown and the player’s laps; a priority-0 sound ducks the music', async () => {
     const bus = new EventBus<GameEvents>();
-    const audio = new AudioSystem({ modern: true, render: { makeWorker: () => new Worker() } });
+    const audio = new AudioSystem({ render: { makeWorker: () => new Worker() } });
     dom.fire('pointerdown');
     audio.attach(bus);
     const track = makeCircleTrack();
@@ -84,7 +74,7 @@ describe('AudioSystem and the music (§M6b step 7)', () => {
   });
 
   it('SOUND TEST’s jukebox picks a song; stop gives the menu theme back', () => {
-    const audio = new AudioSystem({ modern: true, render: { makeWorker: () => new Worker() } });
+    const audio = new AudioSystem({ render: { makeWorker: () => new Worker() } });
     audio.jukebox({ play: 'orbital-ring' });
     expect(audio.jukeboxSong).toMatchObject({ id: 'orbital-ring', fromIntro: true, lift: false, seq: 1 });
     audio.jukebox({ lift: true });
@@ -115,7 +105,7 @@ class AnsweringWorker extends Worker {
 describe('AudioSystem: the results stingers (§M6c step 4)', () => {
   async function finishedRace() {
     const w = new AnsweringWorker();
-    const audio = new AudioSystem({ modern: true, render: { makeWorker: () => w }, songReady: () => true });
+    const audio = new AudioSystem({ render: { makeWorker: () => w }, songReady: () => true });
     dom.fire('pointerdown');
     const ac = FakeAudioContext.instances[0];
     const menus = new EventBus<MenuEvents>();

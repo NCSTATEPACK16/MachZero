@@ -63,7 +63,7 @@ const flush = async () => {
 const cue = (over: Partial<MusicCue>): MusicCue => ({ song: 'neon-bay', key: 'neon-bay#0', fromIntro: true, lift: false, muffle: false, fadeOut: 0, fadeIn: 0.3, restart: true, changed: true, prepare: [], ...over });
 
 async function setup(): Promise<{ engine: AudioEngine; player: MusicPlayer; src: Source; ac: FakeAudioContext }> {
-  const engine = new AudioEngine(true);
+  const engine = new AudioEngine();
   const src = new Source();
   const player = new MusicPlayer(engine, src);
   dom.fire('pointerdown');

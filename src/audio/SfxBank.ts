@@ -2,25 +2,31 @@
  * The SFX bank (IMPLEMENTATION §M6a): plays a sound id. v1's recipes (`sfx/v1Sounds.ts`) are built per sound from v1's
  * `tone()` and `noise()` primitives, which this file keeps verbatim; the M6 presets play rendered buffers.
  *
- * With `modern` off this is v1 exactly: one-shots go straight to the sfx bus, at most 28 at once, and a sound that
- * does not fit is dropped. With `modern` on, voices come from the priority pool (decision H: a warning is never
- * dropped), a sound may be panned (decision G; MONO zeroes it), and sounds may go to the ui bus.
+ * Voices come from the priority pool of 28 (decision H: a warning is never dropped), a sound may be panned
+ * (decision G; MONO zeroes it), and sounds may go to the ui bus.
  */
 import type { AudioEngine } from './AudioEngine';
 import { PRESET_LEVELS, type PresetId } from './sfx/presetMeta';
+import { renderV1Sounds, v1Key, V1_RATE } from './sfx/v1Render';
 import { V1_SOUNDS, type NoiseOptions, type SfxOut, type ToneOptions, type V1SoundId } from './sfx/v1Sounds';
 import type { SoundId } from './soundTable';
 import { VoicePool, type Priority } from './VoicePool';
 
-const MAX_ONE_SHOTS = 28;
 const NOISE_SECONDS = 2;
+/**
+ * The node budget (§M6.5: ≤ 150 alive) for the one-shots: past this many nodes alive, another ship's sound or a
+ * decoration is dropped, the player's own sound only plays by taking a lower priority's voice (decision H), and a
+ * warning (priority 0) always plays. Below 150 by a few sounds' worth of nodes, since a stolen voice lets its nodes
+ * go a moment after the new one is built.
+ */
+export const ONE_SHOT_NODE_CAP = 140;
 /** How many recently played sound ids `played` keeps (the e2e reads them). */
 const PLAYED_KEEP = 64;
 
 export interface PlayOptions {
   /** Level: v1's nearness or intensity (recipes scale their layers by it); presets multiply their level by it. */
   gain?: number;
-  /** −1..1; ignored under MONO and with `modern` off. */
+  /** −1..1; ignored under MONO. */
   pan?: number;
   priority?: Priority;
   bus?: 'sfx' | 'ui';
@@ -36,8 +42,6 @@ interface VoiceHandle {
 }
 
 export class SfxBank {
-  /** v1's count of one-shot layers alive. */
-  private voices = 0;
   private readonly pool = new VoicePool();
   private readonly owners: Array<VoiceHandle | null> = new Array(28).fill(null);
   private readonly buffers = new Map<string, AudioBuffer>();
@@ -45,13 +49,31 @@ export class SfxBank {
   readonly played: string[] = [];
   /** Bytes of rendered preset samples held. */
   bufferBytes = 0;
-  /** Modern: a warning (priority 0) is about to play; the music ducks under it (decision C). */
+  /** A warning (priority 0) is about to play; the music ducks under it (decision C). */
   onWarning: (() => void) | null = null;
 
   constructor(
     private readonly engine: AudioEngine,
-    readonly modern: boolean,
   ) {}
+
+  /** v1's sounds rendered once (M6d), by `v1Key`; until one lands its live recipe plays. */
+  private readonly v1 = new Map<string, AudioBuffer>();
+  private v1Started = false;
+
+  /** Render v1's sounds once in an OfflineAudioContext (after the first frame, when the context exists). */
+  renderV1(): void {
+    if (this.v1Started) return;
+    this.v1Started = true;
+    void renderV1Sounds(V1_RATE, (key, buf) => {
+      this.v1.set(key, buf);
+      this.bufferBytes += buf.length * 4;
+    });
+  }
+
+  /** How many v1 sounds play from their rendered buffer (debug). */
+  get v1Rendered(): number {
+    return this.v1.size;
+  }
 
   /** Rendered preset samples arrive (from the Worker or the fallback); buffers are made once the context exists. */
   private readonly pending = new Map<string, Float32Array>();
@@ -86,9 +108,9 @@ export class SfxBank {
     return this.buffers.get(id) ?? null;
   }
 
-  /** Pool voices alive (modern) or v1's count. */
+  /** Pool voices alive. */
   get activeVoices(): number {
-    return this.modern ? this.pool.active : this.voices;
+    return this.pool.active;
   }
 
   /** Play a sound by id. Returns false when nothing could play (no context, not rendered yet, no voice). */
@@ -96,8 +118,10 @@ export class SfxBank {
     const ac = this.engine.ac;
     if (!ac) return false;
     this.note(id);
-    if (this.modern && opts.priority === 0) this.onWarning?.();
+    if (opts.priority === 0) this.onWarning?.();
     if (id in V1_SOUNDS) {
+      const rendered = this.v1.get(v1Key(id, opts.x ?? 0));
+      if (rendered) return this.playBuffer(rendered, opts.gain ?? 1, opts);
       const out = this.output(opts);
       if (!out) return false;
       V1_SOUNDS[id as V1SoundId](out.sfx, opts.gain ?? 1, opts.x ?? 0);
@@ -113,14 +137,14 @@ export class SfxBank {
     if (this.played.length > PLAYED_KEEP) this.played.splice(0, this.played.length - PLAYED_KEEP);
   }
 
-  /** The node a sound's layers connect to: the bus, or a panner on it (modern). Refcounted so the panner goes when the last layer ends. */
+  /** The node a sound's layers connect to: the bus, or a panner on it. Refcounted so the panner goes when the last layer ends. */
   private output(opts: PlayOptions): { sfx: SfxOut; done(): void } | null {
     const ac = this.engine.ac;
-    const bus = opts.bus === 'ui' && this.modern ? this.engine.ui : this.engine.sfx;
+    const bus = opts.bus === 'ui' ? this.engine.ui : this.engine.sfx;
     if (!ac || !bus) return null;
     const priority = opts.priority ?? 1;
-    const pan = this.modern && !this.engine.mono ? opts.pan ?? 0 : 0;
-    if (!this.modern || pan === 0) return { sfx: this.primitives(bus, priority), done: () => undefined };
+    const pan = !this.engine.mono ? opts.pan ?? 0 : 0;
+    if (pan === 0) return { sfx: this.primitives(bus, priority), done: () => undefined };
     const panner = ac.createStereoPanner();
     panner.pan.value = pan;
     panner.connect(bus);
@@ -155,13 +179,18 @@ export class SfxBank {
   // ---------------------------------------------------------------------
 
   private playPreset(id: PresetId, opts: PlayOptions): boolean {
-    const ac = this.engine.ac;
     const buf = this.buffers.get(id);
     const base = PRESET_LEVELS[id];
-    if (!ac || !buf || base === undefined) return false;
-    const level = base * (opts.gain ?? 1);
-    if (level <= 0) return false;
-    const claim = this.claim(opts.priority ?? 1);
+    if (!buf || base === undefined) return false;
+    return this.playBuffer(buf, base * (opts.gain ?? 1), opts);
+  }
+
+  /** One voice from a buffer (a preset, or a v1 sound rendered once): a source, a gain, a panner when panned. */
+  private playBuffer(buf: AudioBuffer, level: number, opts: PlayOptions): boolean {
+    const ac = this.engine.ac;
+    if (!ac || level <= 0) return false;
+    const pan0 = this.engine.mono ? 0 : opts.pan ?? 0;
+    const claim = this.claim(opts.priority ?? 1, pan0 !== 0 ? 3 : 2);
     if (!claim) return false;
     const bus = opts.bus === 'ui' ? this.engine.ui : this.engine.sfx;
     if (!bus) return false;
@@ -208,13 +237,17 @@ export class SfxBank {
   }
 
   // ---------------------------------------------------------------------
-  // The modern pool
+  // The pool
   // ---------------------------------------------------------------------
 
-  private claim(priority: Priority): ReturnType<VoicePool['claim']> {
+  private claim(priority: Priority, nodes: number): ReturnType<VoicePool['claim']> {
     const ac = this.engine.ac;
     if (!ac) return null;
-    const c = this.pool.claim(priority, ac.currentTime);
+    // Past the cap: other ships' sounds and decoration are dropped, the player's own only take a lower voice (whose
+    // nodes go a moment later, so a burst of steals in one frame cannot run far past the budget), warnings always play.
+    const over = priority > 0 && this.engine.nodeCount + nodes > ONE_SHOT_NODE_CAP;
+    if (over && priority > 1) return null;
+    const c = this.pool.claim(priority, ac.currentTime, over);
     if (c && 'steal' in c) {
       this.owners[c.steal]?.stop(ac.currentTime);
       this.owners[c.steal] = null;
@@ -246,17 +279,16 @@ export class SfxBank {
     };
   }
 
-  /** v1: room for one more layer? Modern: a pool voice (or null). */
-  private layerSlot(priority: Priority): { ok: boolean; claim: ReturnType<VoicePool['claim']> } {
-    if (!this.modern) return { ok: this.voices < MAX_ONE_SHOTS, claim: null };
-    const claim = this.claim(priority);
+  /** A pool voice for one more layer (or null). */
+  private layerSlot(priority: Priority, nodes: number): { ok: boolean; claim: ReturnType<VoicePool['claim']> } {
+    const claim = this.claim(priority, nodes);
     return { ok: claim !== null, claim };
   }
 
   private tone(out: AudioNode, priority: Priority, track: { start(): void; end(): void } | undefined, freq: number, dur: number, type: OscillatorType, vol: number, opts: ToneOptions = {}): void {
     const ac = this.engine.ac;
     if (!ac || !out || vol <= 0) return;
-    const { ok, claim } = this.layerSlot(priority);
+    const { ok, claim } = this.layerSlot(priority, 2);
     if (!ok) return;
     const t0 = ac.currentTime + (opts.delay ?? 0);
     const attack = Math.min(opts.attack ?? 0.006, dur * 0.5);
@@ -272,7 +304,6 @@ export class SfxBank {
     g.connect(out);
     osc.start(t0);
     osc.stop(t0 + dur + 0.05);
-    this.voices++;
     this.engine.made(2);
     track?.start();
     const handle: VoiceHandle = { stop: (at) => osc.stop(at + 0.01) };
@@ -280,7 +311,6 @@ export class SfxBank {
     osc.onended = () => {
       osc.disconnect();
       g.disconnect();
-      this.voices--;
       this.engine.freed(2);
       if (slot >= 0) this.disown(slot, handle);
       track?.end();
@@ -291,7 +321,7 @@ export class SfxBank {
     const ac = this.engine.ac;
     const buf = this.engine.noiseBuffer;
     if (!ac || !out || !buf || vol <= 0) return;
-    const { ok, claim } = this.layerSlot(priority);
+    const { ok, claim } = this.layerSlot(priority, 3);
     if (!ok) return;
     const t0 = ac.currentTime + (o.delay ?? 0);
     const attack = Math.min(o.attack ?? 0.004, dur * 0.5);
@@ -311,7 +341,6 @@ export class SfxBank {
     g.connect(out);
     const offset = Math.random() * Math.max(0, NOISE_SECONDS - dur - 0.1);
     src.start(t0, offset, dur + 0.05);
-    this.voices++;
     this.engine.made(3);
     track?.start();
     const handle: VoiceHandle = { stop: (at) => src.stop(at + 0.01) };
@@ -320,7 +349,6 @@ export class SfxBank {
       src.disconnect();
       filter.disconnect();
       g.disconnect();
-      this.voices--;
       this.engine.freed(3);
       if (slot >= 0) this.disown(slot, handle);
       track?.end();

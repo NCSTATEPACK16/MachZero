@@ -1,7 +1,7 @@
 /**
  * The music player (IMPLEMENTATION §M6b): plays the director's cues with rendered songs.
  *
- * The song chain on the music bus (§M6.1, built only with `music` on):
+ * The song chain on the music bus (§M6.1):
  *   each song's gain → duck gain → pause low-pass → EQ dip (−4 dB at 1.5 kHz, Q 1) → music bus (MUSIC × the trim)
  * A song is three sources: the intro at t0; the loop (`loop = true`) and the lift (gain 0) together where the intro's
  * buffer ends (the intro runs on into the loop's first pass, see dsp/render.ts), started at that offset into their

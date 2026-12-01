@@ -11,7 +11,8 @@ MachZero is a single-player anti-gravity racer in the spirit of F-Zero X/GX, bui
 - **Seven CPU rivals** with names, portraits and driving styles, at four difficulties (Rookie, Pilot, Ace, Legend), with drafting and items (Shield, Drop Mine, EMP).
 - **Assists** for new players (auto-accelerate, steering help, no knock-outs, early boost) and comfort settings (HUD size up to EXTRA LARGE, reduced motion, a colour-blind mode).
 - Hover physics against the track normals, magnetic track gravity, and F-Zero energy: hits drain it, boost spends it, the pit strip refills it, and at zero you explode.
-- Procedural Web Audio, selective bloom, motion blur and speed lines, scaled across Low, Medium and High presets.
+- **A soundtrack made in code:** an original synthwave song per world, a menu theme, a results theme and stingers, rendered by a small synthesiser in a Web Worker; an engine voice per weight class, the rivals you hear passing, each world's ambience and the crowd, an echo in the pipe; a mix kept quiet for young ears (about −18 LUFS, a −3 dBFS ceiling), MONO, and SOUND TEST in Settings → Sound.
+- Selective bloom, motion blur and speed lines, scaled across Low, Medium and High presets.
 
 ## Modes
 
@@ -64,6 +65,8 @@ Open http://localhost:5173.
 | `npm run codebase` | Regenerate `CODEBASE.md` (every source file in one document) |
 | `npm run ios:sync` / `npm run ios:open` | Build and open the iOS app (Capacitor; see [`docs/IOS_TESTFLIGHT.md`](docs/IOS_TESTFLIGHT.md)) |
 | `npm run ghosts:bake` | Re-record the developers' Time Trial ghosts after a track or physics change |
+| `npm run songs:export` | Write listening files (WAV, and M4A with ffmpeg) of every song, stinger, ambience and the crowd to `.song-exports/` (`SONG=<id>` for some, `SONG=ambience` for the ambience) |
+| `npm run songs:measure` | Measure each song: loudness per section, bands, true peak, voices, render time |
 
 ## URL flags
 
@@ -71,7 +74,9 @@ Open http://localhost:5173.
 - `?debug=1`: FPS, draw-call and physics overlay
 - `?seed=N`: race the v1 procedural circuit generated from seed N
 - `?quality=low|med|high`: pin a graphics preset
-- `?features=all` (or `?features=expansion`): turn on the surfaces still in progress: `expansion` (the three new worlds, the Storm Cup, part variants and the Aero tab) and `music`. An iOS build takes the same list as `VITE_FEATURES=expansion npm run ios:sync`.
+- `?features=all` (or `?features=expansion`): turn on the surface still in progress: `expansion` (the three new worlds, the Storm Cup, part variants and the Aero tab). An iOS build takes the same list as `VITE_FEATURES=expansion npm run ios:sync`.
+- `?perf=1`: the frame-time panel, with the audio line and the loudness meter
+- `?jukebox=1`: open SOUND TEST once a profile is active
 
 ## Architecture
 
