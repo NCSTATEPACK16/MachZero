@@ -15,14 +15,16 @@ export interface View {
 
 /**
  * A pose per slot: the view that shows that part. The camera looks at the ship's rear at yaw 0 (ships face −Z), so the
- * engine sits near 0 and the nose (Aero) near π. Tuned by screenshot on all six chassis (G1 step 12).
+ * engine sits near 0 and the nose (Aero) near π. Tuned by screenshot on all six chassis in G1 step 12, from the spec's
+ * starting table: Engine and Aero zoom 0.1 → 0.15; Booster yaw 1.05 → 0.95, pitch 0.05 → 0.08, zoom 0 → 0.05. The heavy
+ * ships already fill the stage at these zooms, so the bumps stay small.
  */
 export const POSES: Readonly<Record<PartSlot, Readonly<View>>> = {
-  engine: { yaw: 0.45, pitch: 0.12, zoom: 0.1 },
-  booster: { yaw: 1.05, pitch: 0.05, zoom: 0 },
+  engine: { yaw: 0.45, pitch: 0.12, zoom: 0.15 },
+  booster: { yaw: 0.95, pitch: 0.08, zoom: 0.05 },
   stabilizer: { yaw: 0.6, pitch: 0.4, zoom: 0 },
   hull: { yaw: 1.57, pitch: 0.2, zoom: 0 },
-  aero: { yaw: 2.55, pitch: 0.25, zoom: 0.1 },
+  aero: { yaw: 2.55, pitch: 0.25, zoom: 0.15 },
 };
 
 /**

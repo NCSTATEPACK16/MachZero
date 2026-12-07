@@ -34,7 +34,15 @@ const chassis = arg('--chassis', 'comet');
 const fit = arg('--parts', '3b');
 const focus = arg('--focus', '');
 
-const server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { stdio: 'pipe' });
+// Its own process group, so stopping it stops vite as well as the npx wrapper (else the port stays taken).
+const server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { stdio: 'pipe', detached: true });
+const stopServer = () => {
+  try {
+    process.kill(-server.pid, 'SIGTERM');
+  } catch {
+    server.kill();
+  }
+};
 await new Promise((resolve, reject) => {
   const t = setTimeout(() => reject(new Error('vite preview did not start')), 30_000);
   server.stdout.on('data', (d) => {
@@ -84,7 +92,7 @@ if (garage) {
   } finally {
     await browser.close();
     const gone = new Promise((r) => server.once('exit', r));
-    server.kill();
+    stopServer();
     await gone;
   }
   console.log(`garage ${chassis} parts ${fit}${focus ? ` focus ${focus}` : ''} features ${features || '(defaults)'}`);
@@ -125,7 +133,7 @@ try {
   }
 } finally {
   await browser.close();
-  server.kill();
+  stopServer();
 }
 
 console.log(`world ${world}`);
