@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { POSES, wrapAngle } from '../src/graphics/previewMotion';
+import { PAD, installPad, padPress } from './helpers/pad';
 
 /**
  * The Hangar Bay garage (SPEC §13, IMPLEMENTATION §G), behind the `hangar` flag. The first test ports every check of
@@ -343,3 +344,138 @@ for (const size of [
     });
   });
 }
+
+/** Is focus on an element matching `selector`? */
+const focusedIs = (page: Page, selector: string) => page.evaluate((s) => document.activeElement?.matches(s) ?? false, selector);
+
+/** Press `button` until focus lands on `selector` (at most `max` presses). */
+async function padTo(page: Page, button: number, selector: string, max = 10): Promise<void> {
+  for (let i = 0; i < max; i++) {
+    if (await focusedIs(page, selector)) return;
+    await padPress(page, button);
+  }
+  if (!(await focusedIs(page, selector))) {
+    const at = await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120));
+    throw new Error(`pad did not reach ${selector} (focus on ${at})`);
+  }
+}
+
+test.describe('pad and keyboard (1280 × 800)', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('the d-pad walks chips, tabs, cards and buttons; Ⓐ previews, fits and buys; the Ⓑ chain; LT / RT switch ship', async ({ page }) => {
+    const errors = collectErrors(page);
+    await installPad(page);
+    await toHangar(page, 'hangar,expansion');
+    // Chips, then tabs, then cards, by the d-pad.
+    await padTo(page, PAD.DOWN, '[data-chip="hull"]');
+    await padTo(page, PAD.LEFT, '[data-chip="booster"]');
+    await padTo(page, PAD.UP, '[data-chip="engine"]');
+    await padPress(page, PAD.A);
+    await expect(page.locator('[data-chip="engine"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => dbg(page, (d) => d.app.graphics.preview?.focus ?? null)).toBe('engine');
+    await padTo(page, PAD.DOWN, '[role=tab]');
+    await expect(page.getByRole('tab', { name: 'UPGRADES' })).toBeFocused();
+    await padTo(page, PAD.DOWN, '[data-part]');
+    await padTo(page, PAD.RIGHT, '[data-part="1a"]');
+    await padTo(page, PAD.DOWN, '[data-part="1b"]');
+    await padTo(page, PAD.RIGHT, '[data-part="2b"]');
+
+    // Ⓐ on a card previews it and focuses the action; Ⓐ opens the dialog with BUY focused.
+    await padPress(page, PAD.A);
+    await expect(card(page, '2b')).toHaveAttribute('aria-pressed', 'true');
+    await expect(action(page)).toBeFocused();
+    await expect(action(page)).toHaveText('BUY & FIT · 1,500');
+    await padPress(page, PAD.A);
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog.getByRole('button', { name: /BUY/ })).toBeFocused();
+    // Ⓑ: the dialog closes, the preview stays; Ⓑ again: the preview goes.
+    await padPress(page, PAD.B);
+    await expect(dialog).toHaveCount(0);
+    await expect(card(page, '2b')).toHaveAttribute('aria-pressed', 'true');
+    await padPress(page, PAD.B);
+    await expect(card(page, '2b')).toHaveAttribute('aria-pressed', 'false');
+    await expect(screen(page)).toHaveAttribute('data-screen', 'garage');
+
+    // Ⓐ Ⓐ Ⓐ buys through the dialog.
+    await card(page, '2b').focus();
+    await padPress(page, PAD.A);
+    await padPress(page, PAD.A);
+    await padPress(page, PAD.A);
+    await expect(page.locator('.mzu-credits')).toHaveText('500');
+    await expect(card(page, '2b')).toHaveAttribute('data-state', 'fitted');
+    await expect(card(page, '2b')).toBeFocused();
+    // Ⓐ Ⓐ fits an owned part (Stock): no dialog.
+    await padTo(page, PAD.LEFT, '[data-part="0"]');
+    await padPress(page, PAD.A);
+    await expect(action(page)).toHaveText('FIT STOCK');
+    await padPress(page, PAD.A);
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    await expect(card(page, '0')).toHaveAttribute('data-state', 'fitted');
+
+    // LT / RT switch the ship, wrapping both ways.
+    const ship = page.locator('[data-ship-name]');
+    await padPress(page, PAD.RT);
+    await expect(ship).toHaveText('ARROW');
+    await padPress(page, PAD.LT);
+    await padPress(page, PAD.LT);
+    await padPress(page, PAD.LT);
+    await expect(ship).toHaveText('DART');
+    await padPress(page, PAD.LT);
+    await expect(ship).toHaveText('BASTION');
+    await padPress(page, PAD.RT);
+    await expect(ship).toHaveText('DART');
+
+    // Ⓑ with nothing previewed leaves the garage.
+    await padPress(page, PAD.B);
+    await expect(screen(page)).toHaveAttribute('data-screen', 'menu');
+    expect(await dbg(page, (d) => d.app.graphics.previewEl)).toBeNull();
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+
+  test('the keyboard does the same with Enter and Escape', async ({ page }) => {
+    const errors = collectErrors(page);
+    await toHangar(page, 'hangar');
+    await page.locator('[data-chip="hull"]').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-chip="hull"]')).toHaveAttribute('aria-pressed', 'true');
+    await card(page, '1a').focus();
+    await page.keyboard.press('Enter');
+    await expect(action(page)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('alertdialog').getByRole('button', { name: /BUY/ })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.mzu-credits')).toHaveText('1,400');
+    await expect(card(page, '1a')).toHaveAttribute('data-state', 'fitted');
+    // Escape: preview → garage.
+    await card(page, '0').focus();
+    await page.keyboard.press('Enter');
+    await expect(action(page)).toHaveText('FIT STOCK');
+    await page.keyboard.press('Escape');
+    await expect(action(page)).toHaveText('PICK A PART TO PREVIEW');
+    await page.keyboard.press('Escape');
+    await expect(screen(page)).toHaveAttribute('data-screen', 'menu');
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+
+  test('ITEMS by pad (items.spec under the flag)', async ({ page }) => {
+    const errors = collectErrors(page);
+    await installPad(page);
+    await toHangar(page, 'hangar', 1000);
+    await page.getByRole('tab', { name: 'ITEMS' }).focus();
+    await padPress(page, PAD.A);
+    await expect(page.locator('[data-item]')).toHaveCount(3);
+    for (const kind of ['shield', 'mine']) {
+      for (let i = 0; i < 10; i++) {
+        const on = await page.evaluate((k) => document.activeElement?.closest(`[data-item="${k}"]`) !== null && document.activeElement?.tagName === 'BUTTON', kind);
+        if (on) break;
+        await padPress(page, PAD.DOWN);
+      }
+      await padPress(page, PAD.A);
+    }
+    await expect.poll(() => profile(page).then((p) => (p as unknown as { items: Record<string, number> }).items)).toEqual({ emp: 0, shield: 1, mine: 1 });
+    expect((await profile(page)).credits).toBe(1000 - 300 - 350);
+    await expect(page.locator('[data-item="emp"] button')).toHaveText('SLOTS FULL');
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+});
