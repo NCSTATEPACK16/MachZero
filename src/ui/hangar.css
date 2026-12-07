@@ -581,6 +581,7 @@
 .mzh-compact .mzh-stage {
   display: grid;
   grid-template-columns: 9.5em minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 .mzh-compact .mzh-view {
   position: relative;
@@ -595,15 +596,19 @@
   grid-row: 1;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: safe center;
   gap: 1px;
   min-height: 0;
+  /* With PAINT or ITEMS open the row is shorter than five 44-point chips: the column scrolls. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
 }
 .mzh-compact .mzh-chip {
   position: static;
   width: 100%;
   min-height: 44px;
-  flex: 0 1 44px;
+  flex: 0 0 44px;
   justify-content: center;
   padding: 0.2em 0.6em;
 }

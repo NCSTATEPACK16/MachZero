@@ -23,12 +23,13 @@ function edgePoint(chip: DOMRect, view: DOMRect, out: Float32Array, i: number): 
   }
 }
 
-export function Callouts(props: { app: App; chips: Chip[]; focus: PartSlot | null; selected: PartSlot; viewRef: { current: HTMLDivElement | null }; onPick: (slot: PartSlot) => void }) {
-  const { app, chips, focus, selected, viewRef, onPick } = props;
+export function Callouts(props: { app: App; wide: boolean; chips: Chip[]; focus: PartSlot | null; selected: PartSlot; viewRef: { current: HTMLDivElement | null }; onPick: (slot: PartSlot) => void }) {
+  const { app, wide, chips, focus, selected, viewRef, onPick } = props;
   const chipEls = useRef<(HTMLButtonElement | null)[]>([]);
   const lineEls = useRef<(SVGLineElement | null)[]>([]);
   const dotEls = useRef<(SVGCircleElement | null)[]>([]);
   const groupEls = useRef<(SVGGElement | null)[]>([]);
+  const chipBox = useRef<HTMLDivElement>(null);
 
   // The chips' slots in PART_SLOTS order, so chip i reads anchor PART_SLOTS.indexOf(slot).
   const key = chips.map((c) => `${c.slot}:${c.part}`).join('|');
@@ -37,15 +38,22 @@ export function Callouts(props: { app: App; chips: Chip[]; focus: PartSlot | nul
     const n = chips.length;
     const anchorIndex = chips.map((c) => PART_SLOTS.indexOf(c.slot));
     const edges = new Float32Array(n * 2);
+    /** 1 while the chip is on show (the compact column scrolls; a chip scrolled out of it has no line). */
+    const onShow = new Uint8Array(n);
     const shown = new Uint8Array(n).fill(2); // 2 = unknown, so the first frame sets every line
     let measured = false;
     const measure = () => {
       const view = viewRef.current;
       if (!view) return;
       const v = view.getBoundingClientRect();
+      const box = chipBox.current?.getBoundingClientRect();
       for (let i = 0; i < n; i++) {
         const el = chipEls.current[i];
-        if (el) edgePoint(el.getBoundingClientRect(), v, edges, i);
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        edgePoint(r, v, edges, i);
+        const cy = r.top + r.height / 2;
+        onShow[i] = !box || box.height === 0 || (cy >= box.top && cy <= box.bottom) ? 1 : 0;
       }
       measured = true;
     };
@@ -54,6 +62,7 @@ export function Callouts(props: { app: App; chips: Chip[]; focus: PartSlot | nul
     if (viewRef.current) ro?.observe(viewRef.current);
     for (const el of chipEls.current) if (el) ro?.observe(el);
     window.addEventListener('resize', measure);
+    chipBox.current?.addEventListener('scroll', measure, { passive: true });
 
     app.onShipPreviewFrame((a) => {
       for (let i = 0; i < n; i++) {
@@ -62,7 +71,7 @@ export function Callouts(props: { app: App; chips: Chip[]; focus: PartSlot | nul
         const dot = dotEls.current[i];
         if (!g || !line || !dot) continue;
         const k = anchorIndex[i] * 3;
-        const vis = measured && a[k + 2] === 1 ? 1 : 0;
+        const vis = measured && onShow[i] === 1 && a[k + 2] === 1 ? 1 : 0;
         if (vis !== shown[i]) {
           g.setAttribute('visibility', vis ? 'visible' : 'hidden');
           shown[i] = vis;
@@ -80,6 +89,7 @@ export function Callouts(props: { app: App; chips: Chip[]; focus: PartSlot | nul
       app.onShipPreviewFrame(null);
       ro?.disconnect();
       window.removeEventListener('resize', measure);
+      chipBox.current?.removeEventListener('scroll', measure);
     };
   }, [key]);
 
@@ -110,7 +120,7 @@ export function Callouts(props: { app: App; chips: Chip[]; focus: PartSlot | nul
           </g>
         ))}
       </svg>
-      <div class="mzh-chips">
+      <div ref={chipBox} class="mzh-chips">
         {chips.map((c, i) => (
           <button
             type="button"
@@ -119,6 +129,8 @@ export function Callouts(props: { app: App; chips: Chip[]; focus: PartSlot | nul
               chipEls.current[i] = el;
             }}
             data-chip={c.slot}
+            // Wide: the cards sit right below the hull chip, so the d-pad would skip the tabs.
+            data-nav-down={wide && c.slot === 'hull' ? '[data-hangar] [role=tab][aria-selected=true]' : undefined}
             aria-pressed={c.slot === selected}
             class={`mzh-chip at-${c.slot}${c.slot === selected ? ' on' : ''}`}
             aria-label={`${c.label}: ${c.part}, ${c.tier + 1} of 4`}

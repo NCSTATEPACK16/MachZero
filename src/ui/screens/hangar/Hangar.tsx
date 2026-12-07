@@ -99,11 +99,15 @@ export function Hangar({ app }: { app: App }) {
   useEffect(() => {
     if (!hangarSlots(expansion).includes(slot)) setSlot('engine');
   }, [expansion]);
-  useEffect(() => {
+  // A layout effect, after the DOM commit: Preact flushes a render's pending plain effects at the start of the next
+  // render, so a plain effect could take the request before the button it focuses is enabled. The request stays until
+  // its target can take focus.
+  useLayoutEffect(() => {
     const to = pendingFocus.current;
+    const el = to === 'action' ? actionBtn.current : to === 'fitted' ? cards.current?.querySelector<HTMLElement>('[data-state="fitted"]') : null;
+    if (!el || (el as HTMLButtonElement).disabled || el.closest('[inert]')) return;
     pendingFocus.current = null;
-    if (to === 'action') actionBtn.current?.focus();
-    else if (to === 'fitted') cards.current?.querySelector<HTMLElement>('[data-state="fitted"]')?.focus();
+    el.focus();
   });
 
   // Drag turns and tilts the ship, the wheel zooms, two fingers pinch (as today's garage). A drag that starts on a chip
@@ -230,7 +234,7 @@ export function Hangar({ app }: { app: App }) {
       <div class="mzh-main" inert={buying}>
         <div class="mzh-stage" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onWheel={onWheel}>
           <div ref={view} class="mzh-view" data-preview />
-          <Callouts app={app} chips={chips} focus={shownFocus} selected={slot} viewRef={view} onPick={pickChip} />
+          <Callouts app={app} wide={layout === 'wide'} chips={chips} focus={shownFocus} selected={slot} viewRef={view} onPick={pickChip} />
         </div>
         <Performance stats={stats} label={previewName ? `Preview: ${previewName}` : 'As fitted'} />
       </div>

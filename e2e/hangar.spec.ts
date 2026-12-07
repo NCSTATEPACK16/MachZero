@@ -218,3 +218,128 @@ test.describe('wide (1280 × 800)', () => {
     expect(errors, errors.join('\n')).toEqual([]);
   });
 });
+
+/** Every button, tab, radio and input that is smaller than 44 × 44 points (touch.spec's check). */
+const tooSmall = async (page: Page) => {
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity));
+  return page.evaluate(() => {
+    const out: string[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>('button, [role=tab], [role=radio], input')) {
+      if (el instanceof HTMLInputElement && (el.type === 'file' || el.type === 'hidden')) continue;
+      const r = el.getBoundingClientRect();
+      const st = getComputedStyle(el);
+      if (r.width === 0 || r.height === 0 || st.visibility === 'hidden' || el.closest('[hidden]')) continue;
+      if (r.width < 43.5 || r.height < 43.5) out.push(`${(el.getAttribute('aria-label') ?? el.textContent ?? el.className).trim().slice(0, 30)} (${r.width.toFixed(0)}×${r.height.toFixed(0)})`);
+    }
+    return out;
+  });
+};
+
+/** Nothing scrolls the page sideways. */
+const sideways = (page: Page) => page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - innerWidth);
+
+/** Raw CDP touches (Chromium turns them into touch pointer events): one finger, or two for a pinch. */
+async function fingers(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  type Pt = { x: number; y: number };
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', pts: Pt[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i + 1 })) });
+  return {
+    async drag(from: Pt, to: Pt, steps = 8) {
+      await send('touchStart', [from]);
+      for (let i = 1; i <= steps; i++) await send('touchMove', [{ x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps }]);
+      await send('touchEnd', []);
+    },
+    async pinch(c: Pt, from: number, to: number, steps = 8) {
+      const at = (d: number): Pt[] => [
+        { x: c.x - d / 2, y: c.y },
+        { x: c.x + d / 2, y: c.y },
+      ];
+      await send('touchStart', at(from));
+      for (let i = 1; i <= steps; i++) await send('touchMove', at(from + ((to - from) * i) / steps));
+      await send('touchEnd', []);
+    },
+  };
+}
+
+const yaw = (page: Page) => dbg(page, (d) => d.app.graphics.preview!.view.yaw);
+const zoom = (page: Page) => dbg(page, (d) => d.app.graphics.preview!.view.zoom);
+
+for (const size of [
+  { width: 956, height: 440, layout: 'compact' },
+  { width: 1180, height: 820, layout: 'wide' },
+] as const) {
+  test.describe(`touch at ${size.width} × ${size.height}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height }, hasTouch: true, isMobile: true });
+
+    test('targets ≥ 44 points on every tab, no sideways scroll; buy and paint by taps; drag, pinch and chip taps', async ({ page }) => {
+      const errors = collectErrors(page);
+      await toHangar(page, 'hangar,expansion');
+      const hangar = page.locator('[data-hangar]');
+      await expect(hangar).toHaveAttribute('data-layout', size.layout);
+      for (const tab of ['UPGRADES', 'PAINT', 'ITEMS']) {
+        await page.getByRole('tab', { name: tab }).tap();
+        await expect(hangar).toHaveAttribute('data-tab', tab.toLowerCase());
+        expect(await tooSmall(page), `${tab} at ${size.width}`).toEqual([]);
+        expect(await sideways(page), `${tab} sideways`).toBeLessThanOrEqual(0);
+      }
+      await page.getByRole('tab', { name: 'UPGRADES' }).tap();
+      // A preview too: CANCEL and the action button sit in the same row.
+      await page.locator('[data-chip="booster"]').tap();
+      await card(page, '1b').tap();
+      expect(await tooSmall(page), 'with a preview').toEqual([]);
+      expect(await sideways(page)).toBeLessThanOrEqual(0);
+      await page.getByRole('button', { name: 'CANCEL' }).tap();
+
+      // Compact: the path scrolls sideways to PROTOTYPE by a drag.
+      if (size.layout === 'compact') {
+        const path = page.locator('.mzh-path');
+        const box = (await path.boundingBox())!;
+        const proto = card(page, '3a');
+        const inView = async () => {
+          const b = (await proto.boundingBox())!;
+          return b.x >= box.x - 1 && b.x + b.width <= box.x + box.width + 1;
+        };
+        expect(await inView()).toBe(false);
+        const f = await fingers(page);
+        for (let i = 0; i < 3 && !(await inView()); i++) await f.drag({ x: box.x + box.width - 20, y: box.y + box.height / 2 }, { x: box.x + 20, y: box.y + box.height / 2 }, 12);
+        await expect.poll(inView).toBe(true);
+        expect(await sideways(page)).toBeLessThanOrEqual(0);
+      }
+
+      // A purchase by taps alone: Engine Mk II Sprint for 600.
+      await page.locator('[data-chip="engine"]').tap();
+      await card(page, '1b').tap();
+      await expect(action(page)).toHaveText('BUY & FIT · 600');
+      await action(page).tap();
+      await page.getByRole('alertdialog').getByRole('button', { name: /BUY/ }).tap();
+      await expect(page.locator('.mzu-credits')).toHaveText('1,400');
+      await expect(card(page, '1b')).toHaveAttribute('data-state', 'fitted');
+      // A livery change by taps.
+      await page.getByRole('tab', { name: 'PAINT' }).tap();
+      await page.getByRole('radiogroup', { name: 'BODY colour' }).getByRole('radio', { name: '#ff2bd6' }).tap();
+      expect((await profile(page)).loadout.livery.primary).toBe(0xff2bd6);
+      await page.getByRole('tab', { name: 'UPGRADES' }).tap();
+
+      // Drag turns the ship and pinch zooms it, starting on the ship (off the chips).
+      const view = (await page.locator('[data-hangar] [data-preview]').boundingBox())!;
+      const c = { x: view.x + view.width * 0.6, y: view.y + view.height * 0.5 };
+      const f = await fingers(page);
+      const y0 = await yaw(page);
+      await f.drag(c, { x: c.x + 120, y: c.y }, 10);
+      expect(Math.abs((await yaw(page)) - y0)).toBeGreaterThan(0.5);
+      const z0 = await zoom(page);
+      await f.pinch(c, 60, 200, 10);
+      expect(await zoom(page)).toBeGreaterThan(z0 + 0.05);
+
+      // A drag that starts on a chip is a tap on the chip, not an orbit: posed on Hull, the yaw stays at the pose.
+      await page.locator('[data-chip="hull"]').tap();
+      await expect.poll(async () => Math.abs(wrapAngle((await yaw(page)) - POSES.hull.yaw)), { timeout: 20_000 }).toBeLessThan(0.05);
+      const chip = (await page.locator('[data-chip="stabilizer"]').boundingBox())!;
+      await f.drag({ x: chip.x + chip.width / 2, y: chip.y + chip.height / 2 }, { x: chip.x + chip.width / 2 + 150, y: chip.y + chip.height / 2 }, 10);
+      await frames(page);
+      expect(Math.abs(wrapAngle((await yaw(page)) - POSES.hull.yaw))).toBeLessThan(0.05);
+
+      expect(errors, errors.join('\n')).toEqual([]);
+    });
+  });
+}
