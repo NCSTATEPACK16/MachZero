@@ -581,6 +581,11 @@ export class GraphicsSystem implements IGraphicsSystem {
     if (this.preview) this.preview.onFrame = cb;
   }
 
+  /** Hangar Bay (§G decision 14): play the fit moment on `slot` (armed before the fitted loadout lands). */
+  animatePreviewFit(slot: PartSlot): void {
+    this.preview?.animateFit(slot);
+  }
+
   nudgePreview(radians: number): void {
     this.preview?.nudge(radians);
   }

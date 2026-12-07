@@ -161,3 +161,77 @@ describe('runUp', () => {
     expect(runUp('hull', 2.5, true, out)).toEqual({ throttle: 0, boosting: false });
   });
 });
+
+// ---- G2 step 2: the fit moment (IMPLEMENTATION §G decision 14) ----
+
+import { FIT_FLASH_TIME, FIT_TIME, fitAnim, type FitFrame } from '../previewMotion';
+
+describe('fitAnim', () => {
+  const out: FitFrame = { offset: -1, flash: -1, push: -1 };
+
+  it('slides the part in over 0.55 s: offset 1 → 0, monotonic, easing out (fast first)', () => {
+    expect(FIT_TIME).toBe(0.55);
+    fitAnim(0, false, out);
+    expect(out.offset).toBe(1);
+    let prev = 1;
+    for (let t = 0.01; t <= 0.55 + 1e-9; t += 0.01) {
+      fitAnim(t, false, out);
+      expect(out.offset).toBeLessThanOrEqual(prev);
+      prev = out.offset;
+    }
+    expect(fitAnim(0.55, false, out)).toBe(false);
+    expect(out.offset).toBe(0);
+    // Cubic ease-out: more than half the way in by a third of the time.
+    fitAnim(0.55 / 3, false, out);
+    expect(out.offset).toBeLessThan(0.5);
+    expect(fitAnim(0.3, false, out)).toBe(true);
+  });
+
+  it('flashes the glow 2.5× → 1×', () => {
+    fitAnim(0, false, out);
+    expect(out.flash).toBeCloseTo(2.5);
+    let prev = out.flash;
+    for (let t = 0.05; t <= 0.55; t += 0.05) {
+      fitAnim(t, false, out);
+      expect(out.flash).toBeLessThanOrEqual(prev);
+      prev = out.flash;
+    }
+    fitAnim(0.55, false, out);
+    expect(out.flash).toBe(1);
+  });
+
+  it('pushes the camera in by 0.06 and back to 0', () => {
+    fitAnim(0, false, out);
+    expect(out.push).toBe(0);
+    fitAnim(0.275, false, out);
+    expect(out.push).toBeCloseTo(0.06, 5);
+    fitAnim(0.55, false, out);
+    expect(out.push).toBeCloseTo(0, 10);
+    for (let t = 0; t <= 0.55; t += 0.01) {
+      fitAnim(t, false, out);
+      expect(out.push).toBeGreaterThanOrEqual(0);
+      expect(out.push).toBeLessThanOrEqual(0.06 + 1e-9);
+    }
+  });
+
+  it('after it ends it rests at offset 0, flash 1, push 0', () => {
+    expect(fitAnim(2, false, out)).toBe(false);
+    expect(out.offset).toBe(0);
+    expect(out.flash).toBe(1);
+    expect(out.push).toBeCloseTo(0, 10);
+  });
+
+  it('reduced motion: the flash only (0.3 s), with no slide and no push', () => {
+    expect(FIT_FLASH_TIME).toBe(0.3);
+    for (let t = 0; t <= 0.4; t += 0.02) {
+      fitAnim(t, true, out);
+      expect(out.offset).toBe(0);
+      expect(out.push).toBe(0);
+    }
+    fitAnim(0, true, out);
+    expect(out.flash).toBeCloseTo(2.5);
+    expect(fitAnim(0.29, true, out)).toBe(true);
+    expect(fitAnim(0.3, true, out)).toBe(false);
+    expect(out.flash).toBe(1);
+  });
+});

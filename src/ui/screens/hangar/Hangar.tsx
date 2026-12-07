@@ -187,7 +187,8 @@ export function Hangar({ app }: { app: App }) {
   const act = () => {
     if (!preview) return;
     if (action.kind === 'fit') {
-      app.equipPart(slot, preview.tier, preview.variant);
+      // The fit moment (decision 14) plays on the fitted part; a preview never animates.
+      if (app.equipPart(slot, preview.tier, preview.variant)) app.fitShipPreview(slot);
       setPreview(null);
       pendingFocus.current = 'fitted';
     } else if (action.kind === 'buy') setBuying(true);
@@ -196,6 +197,7 @@ export function Hangar({ app }: { app: App }) {
   const confirmBuy = () => {
     if (!preview) return;
     const res = app.buyPart(slot, preview.tier, preview.variant);
+    if (res === 'bought') app.fitShipPreview(slot);
     if (res === 'bought') app.toast(`${partName(slot, preview.tier, preview.variant)} ${SLOT_NAMES[slot].toLowerCase()} fitted!`, 'good');
     else if (res === 'short') app.toast('Not enough credits yet.', 'warn');
     setBuying(false);

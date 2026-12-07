@@ -753,6 +753,11 @@ export class App {
     this.graphics.setPreviewFocus(slot);
   }
 
+  /** Hangar Bay: the fit moment on `slot`, after FIT or a confirmed BUY, before the new loadout reaches the turntable. */
+  fitShipPreview(slot: PartSlot): void {
+    this.graphics.animatePreviewFit(slot);
+  }
+
   /** Hangar Bay: the callout overlay's per-frame hook (anchors on the stage), or null. */
   onShipPreviewFrame(cb: PreviewFrame | null): void {
     this.graphics.onPreviewFrame(cb);

@@ -41,7 +41,7 @@ describe('ShipPreview per-frame work (IMPLEMENTATION §G rules)', () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync(new URL('../ShipPreview.ts', import.meta.url), 'utf8');
     // render() and the helpers it calls every frame.
-    for (const sig of ['  render(renderer: THREE.WebGLRenderer', '  private runUp(', '  private pulseHighlight(', '  private projectAnchors(']) {
+    for (const sig of ['  render(renderer: THREE.WebGLRenderer', '  private runUp(', '  private fitStep(', '  private pulseHighlight(', '  private projectAnchors(']) {
       const body = methodBody(src, sig);
       expect(body).not.toMatch(/\bnew\s+[A-Z]/);
       expect(body).not.toMatch(/\.clone\(\)/);
@@ -445,6 +445,118 @@ describe('ShipPreview run-up (decision 13)', () => {
     run(p, r, t, 0.1);
     expect(shipOf(p).status).toBe('racing');
     expect(shipOf(p).lastControls.throttle).toBe(1);
+    p.dispose();
+  });
+});
+
+// ---- G2 step 2: the fit moment (IMPLEMENTATION §G decision 14) ----
+
+const positions = (parts: THREE.Object3D[]) => parts.map((o) => o.position.clone());
+const maxShift = (parts: THREE.Object3D[], base: THREE.Vector3[]) => Math.max(...parts.map((o, i) => o.position.distanceTo(base[i])));
+
+describe('ShipPreview fit moment (decision 14)', () => {
+  it('after a fit the part starts out from its socket on the next frame and is seated within 0.7 s; the glow flashes; the camera pushes and returns', async () => {
+    const p = new ShipPreview(new THREE.Texture());
+    const r = stubRenderer();
+    p.setLoadout(fit({ booster: 2 }), await shipAssets());
+    p.setFocus('booster');
+    let t = run(p, r, 1, 1.5); // posed
+    const parts = p.assembled!.parts.booster;
+    expect(parts).toHaveLength(2);
+    const base = positions(parts);
+    const zoomBefore = p.cameraZoom;
+    const glowCopy = () => materialsOf(parts).find((m): m is THREE.MeshBasicMaterial => (m as THREE.MeshBasicMaterial).isMeshBasicMaterial)!;
+    const glowBefore = glowCopy().color.getHSL({ h: 0, s: 0, l: 0 }).l;
+
+    p.animateFit('booster');
+    expect(p.fitOffset).toBe(1);
+    p.render(r, 0, 0, 800, 400, (t += 1 / 60));
+    expect(p.fitOffset).toBeGreaterThan(0.5);
+    expect(maxShift(parts, base)).toBeGreaterThan(0.3);
+    // Each pod goes out away from the hull's centre line (its own side), and up.
+    for (let i = 0; i < 2; i++) {
+      expect(Math.sign(parts[i].position.x - base[i].x)).toBe(Math.sign(base[i].x));
+      expect(parts[i].position.y).toBeGreaterThan(base[i].y);
+    }
+    expect(glowCopy().color.getHSL({ h: 0, s: 0, l: 0 }).l).toBeGreaterThan(glowBefore);
+    t = run(p, r, t, 0.25);
+    expect(p.cameraZoom).toBeGreaterThan(zoomBefore + 0.03);
+    t = run(p, r, t, 0.45); // 0.7 s in all
+    expect(p.fitOffset).toBe(0);
+    expect(maxShift(parts, base)).toBeLessThan(1e-6);
+    expect(p.cameraZoom).toBeCloseTo(zoomBefore, 3);
+    p.dispose();
+  });
+
+  it('a centre-line part (the engine) slides out backwards and up', async () => {
+    const p = new ShipPreview(new THREE.Texture());
+    const r = stubRenderer();
+    p.setLoadout(fit({ engine: 1 }), await shipAssets());
+    p.setFocus('engine');
+    const t = run(p, r, 1, 0.5);
+    const parts = p.assembled!.parts.engine;
+    const base = positions(parts);
+    p.animateFit('engine');
+    p.render(r, 0, 0, 800, 400, t + 1 / 60);
+    const d = parts[0].position.clone().sub(base[0]);
+    expect(d.length()).toBeGreaterThan(0.3);
+    expect(d.y).toBeGreaterThan(0);
+    expect(Math.abs(d.x)).toBeLessThan(1e-6);
+    p.dispose();
+  });
+
+  it('a preview never animates: a loadout change alone seats the part at once', async () => {
+    const p = new ShipPreview(new THREE.Texture());
+    const r = stubRenderer();
+    const assets = await shipAssets();
+    p.setLoadout(fit(), assets);
+    p.setFocus('engine');
+    let t = run(p, r, 1, 0.3);
+    p.setLoadout(fit({ engine: 3 }), assets);
+    const parts = p.assembled!.parts.engine;
+    const base = positions(parts);
+    for (let i = 0; i < 30; i++) {
+      p.render(r, 0, 0, 800, 400, (t += 1 / 60));
+      expect(p.fitOffset).toBe(0);
+      expect(maxShift(parts, base)).toBe(0);
+    }
+    p.dispose();
+  });
+
+  it('follows the new model when the fitted loadout rebuilds the ship mid-slide', async () => {
+    const p = new ShipPreview(new THREE.Texture());
+    const r = stubRenderer();
+    const assets = await shipAssets();
+    p.setLoadout(fit(), assets);
+    p.setFocus('hull');
+    let t = run(p, r, 1, 0.3);
+    p.animateFit('hull');
+    p.setLoadout(fit({ hull: 2 }), assets);
+    const parts = p.assembled!.parts.hull;
+    const base = positions(parts);
+    p.render(r, 0, 0, 800, 400, (t += 1 / 60));
+    expect(maxShift(parts, base)).toBeGreaterThan(0.3);
+    run(p, r, t, 0.7);
+    expect(maxShift(parts, base)).toBeLessThan(1e-6);
+    p.dispose();
+  });
+
+  it('reduced motion: the flash only, no slide and no push', async () => {
+    const p = new ShipPreview(new THREE.Texture());
+    p.reducedMotion = true;
+    const r = stubRenderer();
+    p.setLoadout(fit({ booster: 1 }), await shipAssets());
+    p.setFocus('booster');
+    let t = run(p, r, 1, 0.2);
+    const parts = p.assembled!.parts.booster;
+    const base = positions(parts);
+    const zoom = p.cameraZoom;
+    p.animateFit('booster');
+    for (let i = 0; i < 30; i++) {
+      p.render(r, 0, 0, 800, 400, (t += 1 / 60));
+      expect(maxShift(parts, base)).toBe(0);
+      expect(p.cameraZoom).toBe(zoom);
+    }
     p.dispose();
   });
 });

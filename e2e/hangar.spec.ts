@@ -607,15 +607,24 @@ for (const quality of ['low', 'med', 'high'] as const) {
   });
 }
 
-test('cycling ships in the hangar with a highlight on does not grow GPU memory', async ({ page }) => {
+test('cycling ships in the hangar with a highlight on and a fit moment on each does not grow GPU memory', async ({ page }) => {
   const errors = collectErrors(page);
   await toHangar(page, 'hangar,expansion');
+  await page.evaluate(() => (window as unknown as { __machzero: { app: { buyPart(s: string, t: number): string } } }).__machzero.app.buyPart('booster', 1));
   await page.locator('[data-chip="engine"]').click();
   await card(page, '2b').click(); // a preview, so the highlight follows the previewed part through the rebuilds
   const mem = () => dbg(page, (d) => d.memory());
+  // G2: each ship also gets a fit (the booster, Stock and Mk I in turn), the fit moment armed as the Hangar does it.
+  let tier = 0;
   const cycle = async () => {
     for (const id of ['dart', 'wisp', 'comet', 'arrow', 'titan', 'bastion']) {
       await page.evaluate((c) => (window as unknown as { __machzero: Debug }).__machzero.app.selectChassis(c), id);
+      await frames(page);
+      tier = 1 - tier;
+      await page.evaluate((t) => {
+        const a = (window as unknown as { __machzero: { app: { equipPart(s: string, t: number): boolean; fitShipPreview(s: string): void } } }).__machzero.app;
+        if (a.equipPart('booster', t)) a.fitShipPreview('booster');
+      }, tier);
       await frames(page);
       await expect(page.locator('[data-ship-name]')).toHaveText(id.toUpperCase());
     }
@@ -688,6 +697,71 @@ test.describe('G2 extras (1280 × 800)', () => {
     await page.waitForTimeout(800);
     const hull = await sampleRunUp(page, 600);
     expect(hull.every((s) => s.status === 'grid' && !s.boosting && s.uFlare === 0)).toBe(true);
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+
+  /** Sample the fit offset once per frame until it has been 0 for `rest` frames: [offset, the preview's dt]. */
+  const sampleFit = (page: Page, rest = 10, ms = 8000) =>
+    page.evaluate(
+      ([restFrames, span]) => {
+        const d = (window as unknown as { __machzero: { app: { graphics: { preview: { fitOffset: number } } } } }).__machzero;
+        const out: [number, number][] = [];
+        return new Promise<typeof out>((resolve) => {
+          const t0 = performance.now();
+          let last = t0;
+          let zeros = 0;
+          const tick = (now: number) => {
+            const off = d.app.graphics.preview.fitOffset;
+            out.push([off, Math.min(0.1, (now - last) / 1000)]); // the preview caps a frame at 0.1 s
+            last = now;
+            zeros = off === 0 ? zeros + 1 : 0;
+            if (zeros < restFrames && now - t0 < span) requestAnimationFrame(tick);
+            else resolve(out);
+          };
+          requestAnimationFrame(tick);
+        });
+      },
+      [rest, ms] as const,
+    );
+
+  test('the fit moment: FIT and BUY slide the part in (seated within 0.7 s of preview time); a preview never animates', async ({ page }) => {
+    const errors = collectErrors(page);
+    await toHangar(page, 'hangar,expansion', 5000);
+    await page.locator('[data-chip="engine"]').click();
+    // A preview alone never animates.
+    await card(page, '1a').click();
+    await expect(page.locator('[data-preview-label]')).toHaveText(/^Preview:/);
+    expect((await sampleFit(page, 20)).every(([o]) => o === 0)).toBe(true);
+    // BUY & FIT, confirmed: the part starts out on the next frame and is seated within 0.7 s.
+    await action(page).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: /BUY/ }).click();
+    let s = await sampleFit(page);
+    expect(s[0][0], 'out from its socket on the first frame after the buy').toBeGreaterThan(0);
+    let seatedAt = s.findIndex(([o]) => o === 0);
+    expect(seatedAt).toBeGreaterThan(0);
+    expect(s.slice(1, seatedAt + 1).reduce((t, [, dt]) => t + dt, 0)).toBeLessThanOrEqual(0.7);
+    // Refit Stock (owned): FIT plays it too.
+    await card(page, '0').click();
+    await expect(action(page)).toHaveAttribute('data-action', 'fit');
+    await action(page).click();
+    s = await sampleFit(page);
+    expect(s[0][0]).toBeGreaterThan(0);
+    seatedAt = s.findIndex(([o]) => o === 0);
+    expect(s.slice(1, seatedAt + 1).reduce((t, [, dt]) => t + dt, 0)).toBeLessThanOrEqual(0.7);
+    expect((await profile(page)).loadout.parts.engine).toBe(0);
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+
+  test('the fit moment under reduced motion: no slide', async ({ page }) => {
+    const errors = collectErrors(page);
+    await toHangar(page, 'hangar,expansion', 5000);
+    await dbg(page, (d) => ((d.app as unknown as { settings: { reducedMotion: { value: boolean } } }).settings.reducedMotion.value = true));
+    await page.locator('[data-chip="booster"]').click();
+    await card(page, '1a').click();
+    await action(page).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: /BUY/ }).click();
+    expect((await sampleFit(page, 20)).every(([o]) => o === 0)).toBe(true);
+    expect((await profile(page)).loadout.parts.booster).toBe(1);
     expect(errors, errors.join('\n')).toEqual([]);
   });
 });
