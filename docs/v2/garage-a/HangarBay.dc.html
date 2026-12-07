@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Garage A: Hangar Bay</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;1,600;1,700;1,800&amp;family=Barlow:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#05030f}
+a{color:#19f0ff}a:hover{color:#8ff8ff}
+.hd{font-family:'Barlow Condensed',sans-serif;font-style:italic;font-weight:800;letter-spacing:.02em}
+.chip{position:absolute;width:168px;box-sizing:border-box;padding:8px 12px;border-radius:6px;border:1px solid rgba(25,240,255,.35);background:rgba(10,8,32,.88);color:#f4f7ff;text-align:left;cursor:pointer;font:inherit}
+.chip:hover{border-color:#19f0ff}
+.chip.on{border-color:#19f0ff;box-shadow:0 0 0 1px #19f0ff,0 0 22px rgba(25,240,255,.35);background:rgba(16,40,70,.92)}
+.pip{width:22px;height:5px;border-radius:2px;background:rgba(244,247,255,.16)}
+.pip.a{background:#19f0ff}.pip.b{background:#ff2bd6}
+.card{display:block;width:100%;box-sizing:border-box;padding:9px 11px;border-radius:6px;border:1px solid rgba(244,247,255,.14);background:rgba(14,10,40,.8);color:#f4f7ff;text-align:left;cursor:pointer;font:inherit}
+.card:hover{border-color:rgba(25,240,255,.6)}
+.card.fit{border-color:rgba(125,255,58,.7)}
+.card.sel{border-color:#19f0ff;box-shadow:0 0 0 1px #19f0ff,0 0 18px rgba(25,240,255,.3);background:rgba(16,40,70,.92)}
+.card.b.sel{border-color:#ff2bd6;box-shadow:0 0 0 1px #ff2bd6,0 0 18px rgba(255,43,214,.3);background:rgba(50,14,60,.9)}
+.up{background:#7dff3a}.down{background:#ff3344}
+.btn{min-height:44px;padding:0 22px;border-radius:6px;border:1px solid #19f0ff;background:#19f0ff;color:#05030f;font-family:'Barlow Condensed',sans-serif;font-style:italic;font-weight:800;font-size:18px;letter-spacing:.04em;cursor:pointer}
+.btn.ghost{background:transparent;color:#f4f7ff;border-color:rgba(244,247,255,.35)}
+.btn[disabled]{background:rgba(244,247,255,.1);border-color:rgba(244,247,255,.2);color:rgba(244,247,255,.6);cursor:not-allowed}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; position: relative; overflow: hidden; font-family: 'Barlow', sans-serif; color: #f4f7ff; background: radial-gradient(ellipse 70% 60% at 36% 46%, #1b1450 0%, #0a0722 55%, #05030f 100%)">
+
+  <header style="position: absolute; left: 32px; right: 32px; top: 18px; height: 52px; display: flex; align-items: center; gap: 20px">
+    <a href="#" style="min-height: 44px; display: flex; align-items: center; padding: 0 14px; border: 1px solid rgba(244,247,255,.25); border-radius: 6px; color: #f4f7ff; text-decoration: none; font-family: 'Barlow Condensed', sans-serif; font-weight: 600; letter-spacing: .08em">‹ MENU</a>
+    <div style="display: flex; flex-direction: column">
+      <span style="font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 12px; letter-spacing: .3em; color: #ff2bd6">HANGAR BAY</span>
+      <span class="hd" style="font-size: 34px; line-height: 1">GARAGE</span>
+    </div>
+    <div style="flex: 1"></div>
+    <div style="display: flex; align-items: center; gap: 6px">
+      <button type="button" aria-label="Previous ship" class="btn ghost" style="padding: 0 14px">‹</button>
+      <div style="min-width: 190px; text-align: center">
+        <div class="hd" style="font-size: 26px; line-height: 1">COMET</div>
+        <div style="font-family: 'Barlow Condensed', sans-serif; font-weight: 600; font-size: 12px; letter-spacing: .24em; color: #19f0ff">BALANCED · 3 OF 6</div>
+      </div>
+      <button type="button" aria-label="Next ship" class="btn ghost" style="padding: 0 14px">›</button>
+    </div>
+    <div style="flex: 1"></div>
+    <div style="display: flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid rgba(255,179,25,.5); border-radius: 6px">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 L15 8 L8 15 L1 8 Z" fill="none" stroke="#ffb319" stroke-width="2"></path></svg>
+      <span class="hd" style="font-size: 22px; color: #ffb319">{{creditsText}}</span>
+    </div>
+  </header>
+
+  <section aria-label="The ship and its parts" style="position: absolute; left: 32px; top: 88px; width: 840px; height: 430px">
+    <div style="position: absolute; left: 150px; top: 250px; width: 560px; height: 150px; border-radius: 50%; background: radial-gradient(ellipse at center, rgba(25,240,255,.34) 0%, rgba(138,77,255,.18) 45%, rgba(5,3,15,0) 72%)"></div>
+    <div style="position: absolute; left: 190px; top: 300px; width: 480px; height: 70px; border-radius: 50%; border: 2px solid rgba(25,240,255,.55); box-shadow: 0 0 26px rgba(25,240,255,.4)"></div>
+
+    <svg viewBox="0 0 600 300" width="640" height="320" aria-hidden="true" style="position: absolute; left: 110px; top: 40px; overflow: visible">
+      <defs>
+        <linearGradient id="paint" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a95ff"></stop><stop offset="0.5" stop-color="#1f6bff"></stop><stop offset="1" stop-color="#0b2f8e"></stop></linearGradient>
+        <linearGradient id="trim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"></stop><stop offset="1" stop-color="#b9c6ea"></stop></linearGradient>
+        <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9fe9ff"></stop><stop offset="0.45" stop-color="#1c3b66"></stop><stop offset="1" stop-color="#070c1e"></stop></linearGradient>
+        <radialGradient id="eng"><stop offset="0" stop-color="#ffffff"></stop><stop offset="0.3" stop-color="{{v.engineColor}}"></stop><stop offset="1" stop-color="{{v.engineColor}}" stop-opacity="0"></stop></radialGradient>
+        <radialGradient id="bst"><stop offset="0" stop-color="#ffffff"></stop><stop offset="0.3" stop-color="{{v.boostColor}}"></stop><stop offset="1" stop-color="{{v.boostColor}}" stop-opacity="0"></stop></radialGradient>
+      </defs>
+      <ellipse cx="300" cy="150" rx="285" ry="140" fill="none" stroke="{{v.hullColor}}" stroke-width="2" stroke-dasharray="5 9" opacity="{{v.shield}}"></ellipse>
+      <ellipse cx="{{v.plumeCx}}" cy="150" rx="{{v.plumeRx}}" ry="{{v.plumeRy}}" fill="url(#eng)" opacity="{{v.plumeOp}}"></ellipse>
+      <ellipse cx="{{v.podCx}}" cy="53" rx="{{v.podRx}}" ry="13" fill="url(#eng)" opacity="{{v.plumeOp}}"></ellipse>
+      <ellipse cx="{{v.podCx}}" cy="247" rx="{{v.podRx}}" ry="13" fill="url(#eng)" opacity="{{v.plumeOp}}"></ellipse>
+      <ellipse cx="{{v.bstCx}}" cy="80" rx="{{v.bstRx}}" ry="7" fill="url(#bst)" opacity="{{v.bstOp}}"></ellipse>
+      <ellipse cx="{{v.bstCx}}" cy="220" rx="{{v.bstRx}}" ry="7" fill="url(#bst)" opacity="{{v.bstOp}}"></ellipse>
+      <polygon points="205,112 266,108 250,60 188,60" fill="url(#trim)" stroke="#2a3150" stroke-width="1.5"></polygon>
+      <polygon points="205,188 266,192 250,240 188,240" fill="url(#trim)" stroke="#2a3150" stroke-width="1.5"></polygon>
+      <rect x="140" y="74" width="74" height="12" rx="6" fill="#2b3352" opacity="{{v.bstBody}}"></rect>
+      <rect x="140" y="214" width="74" height="12" rx="6" fill="#2b3352" opacity="{{v.bstBody}}"></rect>
+      <rect x="112" y="36" width="212" height="34" rx="17" fill="url(#paint)" stroke="#0a1a4a" stroke-width="1.5"></rect>
+      <rect x="112" y="230" width="212" height="34" rx="17" fill="url(#paint)" stroke="#0a1a4a" stroke-width="1.5"></rect>
+      <rect x="282" y="36" width="42" height="34" rx="17" fill="url(#trim)"></rect>
+      <rect x="282" y="230" width="42" height="34" rx="17" fill="url(#trim)"></rect>
+      <rect x="100" y="40" width="18" height="26" rx="5" fill="#232a45"></rect>
+      <rect x="100" y="234" width="18" height="26" rx="5" fill="#232a45"></rect>
+      <rect x="150" y="51" width="60" height="3" rx="1.5" fill="{{v.engineColor}}"></rect>
+      <rect x="150" y="246" width="60" height="3" rx="1.5" fill="{{v.engineColor}}"></rect>
+      <polygon points="300,38 334,18 342,22 316,40" fill="url(#trim)" stroke="{{v.aeroColor}}" stroke-width="1.5" opacity="{{v.winglet}}"></polygon>
+      <polygon points="300,262 334,282 342,278 316,260" fill="url(#trim)" stroke="{{v.aeroColor}}" stroke-width="1.5" opacity="{{v.winglet}}"></polygon>
+      <polygon points="74,128 50,82 74,82 114,126" fill="url(#trim)" stroke="{{v.finEdge}}" stroke-width="2"></polygon>
+      <polygon points="74,172 50,218 74,218 114,174" fill="url(#trim)" stroke="{{v.finEdge}}" stroke-width="2"></polygon>
+      <polygon points="104,126 90,96 104,96 128,126" fill="#1f6bff" stroke="#0a1a4a" stroke-width="1" opacity="{{v.fin2}}"></polygon>
+      <polygon points="104,174 90,204 104,204 128,174" fill="#1f6bff" stroke="#0a1a4a" stroke-width="1" opacity="{{v.fin2}}"></polygon>
+      <rect x="44" y="84" width="10" height="34" rx="2" fill="{{v.stabColor}}" opacity="{{v.flap}}"></rect>
+      <rect x="44" y="182" width="10" height="34" rx="2" fill="{{v.stabColor}}" opacity="{{v.flap}}"></rect>
+      <path d="M 72 124 C 72 110 150 104 262 103 C 384 102 470 118 528 150 C 470 182 384 198 262 197 C 150 196 72 190 72 176 Z" fill="url(#paint)" stroke="#0a1a4a" stroke-width="2"></path>
+      <path d="M 120 138 C 220 132 380 134 470 146 L 470 154 C 380 166 220 168 120 162 Z" fill="url(#trim)" opacity="0.92"></path>
+      <rect x="124" y="118" width="6" height="64" rx="2" fill="#0d1530" opacity="{{v.cool}}"></rect>
+      <rect x="136" y="116" width="6" height="68" rx="2" fill="#0d1530" opacity="{{v.cool}}"></rect>
+      <rect x="148" y="115" width="6" height="70" rx="2" fill="#0d1530" opacity="{{v.cool}}"></rect>
+      <rect x="196" y="{{v.armorTopY}}" width="160" height="{{v.armorH}}" rx="3" fill="#c9d3ee" stroke="{{v.hullColor}}" stroke-width="1.2" opacity="{{v.armor}}"></rect>
+      <rect x="196" y="186" width="160" height="{{v.armorH}}" rx="3" fill="#c9d3ee" stroke="{{v.hullColor}}" stroke-width="1.2" opacity="{{v.armor}}"></rect>
+      <rect x="246" y="127" width="64" height="3" rx="1.5" fill="#19f0ff"></rect>
+      <rect x="246" y="170" width="64" height="3" rx="1.5" fill="#19f0ff"></rect>
+      <ellipse cx="344" cy="150" rx="54" ry="18" fill="url(#glass)" stroke="#0a1a4a" stroke-width="2"></ellipse>
+      <ellipse cx="358" cy="143" rx="22" ry="5" fill="#ffffff" opacity="0.35"></ellipse>
+      <polygon points="440,122 472,98 482,102 458,126" fill="url(#trim)" stroke="{{v.aeroColor}}" stroke-width="1.5" opacity="{{v.canard}}"></polygon>
+      <polygon points="440,178 472,202 482,198 458,174" fill="url(#trim)" stroke="{{v.aeroColor}}" stroke-width="1.5" opacity="{{v.canard}}"></polygon>
+      <ellipse cx="514" cy="150" rx="7" ry="16" fill="#11162a"></ellipse>
+      <rect x="56" y="132" width="18" height="36" rx="6" fill="#232a45" stroke="#0a1a4a" stroke-width="1.5"></rect>
+    </svg>
+
+    <svg width="840" height="430" aria-hidden="true" style="position: absolute; left: 0; top: 0; pointer-events: none">
+      <polyline points="168,72 190,72 201,146" fill="none" stroke="rgba(25,240,255,.55)" stroke-width="1.5"></polyline>
+      <circle cx="201" cy="146" r="4" fill="#19f0ff"></circle>
+      <polyline points="168,210 176,210 178,200" fill="none" stroke="rgba(25,240,255,.55)" stroke-width="1.5"></polyline>
+      <circle cx="178" cy="200" r="4" fill="#19f0ff"></circle>
+      <polyline points="208,362 260,362 300,324" fill="none" stroke="rgba(25,240,255,.55)" stroke-width="1.5"></polyline>
+      <circle cx="300" cy="324" r="4" fill="#19f0ff"></circle>
+      <polyline points="466,378 466,300 452,252" fill="none" stroke="rgba(25,240,255,.55)" stroke-width="1.5"></polyline>
+      <circle cx="452" cy="252" r="4" fill="#19f0ff"></circle>
+      <polyline points="672,92 640,92 612,170" fill="none" stroke="rgba(25,240,255,.55)" stroke-width="1.5"></polyline>
+      <circle cx="612" cy="170" r="4" fill="#19f0ff"></circle>
+    </svg>
+
+    <sc-for list="{{chips}}" as="c" hint-placeholder-count="5">
+      <button type="button" class="{{c.cls}}" style="{{c.pos}}" onClick="{{c.pick}}">
+        <div style="font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 12px; letter-spacing: .22em; color: #19f0ff">{{c.slot}}</div>
+        <div class="hd" style="font-size: 17px; margin-top: 2px">{{c.part}}</div>
+        <div style="display: flex; gap: 4px; margin-top: 6px">
+          <sc-for list="{{c.pips}}" as="p" hint-placeholder-count="4"><div class="{{p}}"></div></sc-for>
+        </div>
+      </button>
+    </sc-for>
+  </section>
+
+  <aside aria-label="Performance" style="position: absolute; left: 896px; top: 88px; width: 352px; height: 430px; box-sizing: border-box; padding: 20px 22px; border: 1px solid rgba(25,240,255,.35); border-radius: 8px; background: linear-gradient(180deg, rgba(14,10,40,.86), rgba(8,6,26,.7)); display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; justify-content: space-between; align-items: baseline">
+      <span class="hd" style="font-size: 22px">PERFORMANCE</span>
+      <span style="font-size: 12px; color: rgba(244,247,255,.72)">{{previewLabel}}</span>
+    </div>
+    <sc-for list="{{stats}}" as="s" hint-placeholder-count="6">
+      <div style="display: flex; flex-direction: column; gap: 5px">
+        <div style="display: flex; justify-content: space-between; font-family: 'Barlow Condensed', sans-serif; font-weight: 600; font-size: 14px; letter-spacing: .14em">
+          <span>{{s.name}}</span><span style="{{s.deltaStyle}}">{{s.delta}}</span>
+        </div>
+        <div style="position: relative; height: 10px; border-radius: 3px; background: rgba(244,247,255,.1); overflow: hidden">
+          <div style="{{s.baseStyle}}"></div>
+          <div class="{{s.deltaCls}}" style="{{s.diffStyle}}"></div>
+        </div>
+      </div>
+    </sc-for>
+    <div style="margin-top: auto; display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: rgba(244,247,255,.72)">
+      <span style="display: flex; align-items: center; gap: 6px"><span style="width: 12px; height: 4px; background: #19f0ff; border-radius: 2px"></span>Variant A glows cyan</span>
+      <span style="display: flex; align-items: center; gap: 6px"><span style="width: 12px; height: 4px; background: #ff2bd6; border-radius: 2px"></span>Variant B glows magenta</span>
+    </div>
+  </aside>
+
+  <section aria-label="Upgrade path" style="position: absolute; left: 32px; top: 534px; width: 1216px; height: 242px; box-sizing: border-box; padding: 14px 18px; border: 1px solid rgba(25,240,255,.35); border-radius: 8px; background: linear-gradient(180deg, rgba(14,10,40,.9), rgba(8,6,26,.8)); display: flex; flex-direction: column; gap: 12px">
+    <div style="display: flex; align-items: center; gap: 16px">
+      <span class="hd" style="font-size: 24px">{{slotName}} UPGRADE PATH</span>
+      <span style="font-size: 14px; color: rgba(244,247,255,.75)">{{slotBlurb}}</span>
+      <div style="flex: 1"></div>
+      <sc-if value="{{hasPreview}}" hint-placeholder-val="{{ true }}">
+        <button type="button" class="btn ghost" onClick="{{cancel}}">CANCEL</button>
+      </sc-if>
+      <button type="button" class="btn" disabled="{{actionDisabled}}" onClick="{{act}}">{{actionText}}</button>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 30px; flex: 1">
+      <sc-for list="{{columns}}" as="col" hint-placeholder-count="4">
+        <div style="display: flex; flex-direction: column; gap: 8px; position: relative">
+          <div style="display: flex; justify-content: space-between; font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 13px; letter-spacing: .2em; color: rgba(244,247,255,.75)">
+            <span>{{col.tier}}</span><span style="color: #ffb319">{{col.price}}</span>
+          </div>
+          <sc-for list="{{col.cards}}" as="k" hint-placeholder-count="2">
+            <button type="button" class="{{k.cls}}" onClick="{{k.pick}}">
+              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px">
+                <span class="hd" style="font-size: 17px; color: {{k.nameColor}}">{{k.name}}</span>
+                <span style="font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 12px; letter-spacing: .16em; color: {{k.stateColor}}">{{k.state}}</span>
+              </div>
+              <div style="font-size: 13px; color: rgba(244,247,255,.82); margin-top: 3px">{{k.delta}}</div>
+            </button>
+          </sc-for>
+          <sc-if value="{{col.arrow}}" hint-placeholder-val="{{ true }}">
+            <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" style="position: absolute; right: -27px; top: 72px"><path d="M4 11 H17 M12 5 L18 11 L12 17" fill="none" stroke="rgba(25,240,255,.6)" stroke-width="2"></path></svg>
+          </sc-if>
+        </div>
+      </sc-for>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"credits":{"editor":"int","default":4800,"min":0,"max":20000,"step":100},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      slot: 'engine',
+      preview: null,
+      fitted: { engine: [1, 'a'], booster: [0, 'a'], stabilizer: [1, 'b'], hull: [0, 'a'], aero: [0, 'a'] },
+      owned: { engine: ['0', '1a'], booster: ['0'], stabilizer: ['0', '1b'], hull: ['0'], aero: ['0'] },
+      spent: 0,
+    };
+  }
+  data() {
+    return {
+      TIERS: ['STOCK', 'MK II', 'MK III', 'PROTOTYPE'],
+      PRICE: [0, 600, 1500, 3200],
+      SLOTS: [
+        { id: 'engine', name: 'ENGINE', blurb: 'Top speed and acceleration. Adds weight.', va: 'VELOCITY', vb: 'SPRINT',
+          da: ['Factory fit', '+3 speed · +3 accel', '+6 speed · +6 accel', '+10 speed · +8 accel'],
+          db: ['', '+2 speed · +6 accel', '+4 speed · +11 accel', '+7 speed · +15 accel'] },
+        { id: 'booster', name: 'BOOSTER', blurb: 'Faster, longer and cheaper boosts.', va: 'LONGBURN', vb: 'BURST',
+          da: ['Factory fit', '+5 boost speed · 1.7 s', '+10 boost speed · 1.8 s', '+15 boost speed · 2.0 s'],
+          db: ['', '+8 boost speed · 1.3 s', '+15 boost speed · 1.35 s', '+22 boost speed · 1.4 s'] },
+        { id: 'stabilizer', name: 'STABILIZER', blurb: 'Sharper steering and more grip. Costs a little top speed.', va: 'GRIP', vb: 'AGILITY',
+          da: ['Factory fit', '+4% steer · +0.5 grip', '+8% steer · +1 grip', '+12% steer · +1.5 grip'],
+          db: ['', '+8% steer', '+15% steer · +0.2 grip', '+22% steer · +0.5 grip'] },
+        { id: 'hull', name: 'HULL', blurb: 'More energy and less damage. Adds weight.', va: 'CELL', vb: 'PLATE',
+          da: ['Factory fit', '+10 energy · −5% damage', '+20 energy · −10% damage', '+30 energy · −15% damage'],
+          db: ['', '+3 energy · −15% damage', '+7 energy · −25% damage', '+10 energy · −35% damage'] },
+        { id: 'aero', name: 'AERO', blurb: 'A stronger slipstream, steadier in wind. Costs a little top speed.', va: null, vb: null,
+          da: ['Factory fit', '+15% draft · −10% push', '+30% draft · −20% push', '+50% draft · −30% push'], db: [] },
+      ],
+    };
+  }
+  stats(lo) {
+    const T = (arr, t) => arr[t];
+    const e = lo.engine, b = lo.booster, s = lo.stabilizer, h = lo.hull, a = lo.aero;
+    const eS = e[1] === 'b' ? [0, 2, 4, 7] : [0, 3, 6, 10], eA = e[1] === 'b' ? [0, 6, 11, 15] : [0, 3, 6, 8];
+    const bB = b[1] === 'b' ? [0, 8, 15, 22] : [0, 5, 10, 15];
+    const sH = s[1] === 'b' ? [0, 8, 16, 24] : [0, 6, 12, 18];
+    const hE = h[1] === 'b' ? [0, 3, 7, 10] : [0, 10, 20, 30], hA = h[1] === 'b' ? [0, 15, 25, 35] : [0, 5, 10, 15];
+    const clamp = (v) => Math.max(4, Math.min(100, v));
+    return {
+      'TOP SPEED': clamp(52 + T(eS, e[0]) * 2.2 - [0, 0.5, 1, 1.5][s[0]] * 2.2 - [0, 0.3, 0.6, 1][a[0]] * 2.2),
+      ACCEL: clamp(48 + T(eA, e[0]) * 2.5 - (h[1] === 'b' ? h[0] : 0)),
+      BOOST: clamp(50 + T(bB, b[0]) * 1.8),
+      HANDLING: clamp(50 + T(sH, s[0]) + [0, 3, 6, 9][a[0]]),
+      ARMOR: clamp(46 + T(hA, h[0]) * 1.2),
+      ENERGY: clamp(50 + T(hE, h[0]) * 0.9),
+    };
+  }
+  look(lo) {
+    const col = (v) => (v === 'b' ? '#ff2bd6' : '#19f0ff');
+    const [e, ev] = lo.engine, [b, bv] = lo.booster, [s, sv] = lo.stabilizer, [h, hv] = lo.hull, [a] = lo.aero;
+    const plumeRx = 14 + 11 * e, podRx = 8 + 7 * e, bstRx = 6 + 7 * b;
+    return {
+      engineColor: col(ev), boostColor: col(bv), stabColor: col(sv), hullColor: col(hv), aeroColor: a === 3 ? '#19f0ff' : '#2a3150',
+      plumeRx, plumeRy: 12 + 3 * e, plumeCx: 60 - plumeRx * 0.7, plumeOp: 0.55 + 0.15 * e,
+      podRx, podCx: 102 - podRx * 0.6,
+      bstRx, bstCx: 138 - bstRx * 0.6, bstOp: b === 0 ? 0 : 0.6 + 0.13 * b, bstBody: b === 0 ? 0.35 : 1,
+      cool: e >= 2 ? 1 : 0,
+      fin2: s >= 1 ? 1 : 0, flap: s >= 2 ? 1 : 0, finEdge: s >= 3 ? col(sv) : '#2a3150',
+      armor: h === 0 ? 0 : 0.45 + 0.18 * h, armorH: hv === 'b' && h > 0 ? 15 : 9, armorTopY: hv === 'b' && h > 0 ? 99 : 105, shield: h === 3 ? 0.85 : 0,
+      canard: a >= 1 ? 1 : 0, winglet: a >= 2 ? 1 : 0,
+    };
+  }
+  renderVals() {
+    const D = this.data();
+    const st = this.state;
+    const credits = (this.props.credits ?? 4800) - st.spent;
+    const slot = D.SLOTS.find((x) => x.id === st.slot);
+    const fitted = st.fitted;
+    const lo = { ...fitted };
+    if (st.preview) lo[st.slot] = st.preview;
+    const nameOf = (sl, t, v) => (t === 0 ? 'STOCK' : D.TIERS[t] + (sl.va ? ' ' + (v === 'b' ? sl.vb : sl.va) : ''));
+    const keyOf = (t, v) => (t === 0 ? '0' : t + v);
+    const pos = { stabilizer: 'left: 0; top: 40px', engine: 'left: 0; top: 178px', booster: 'left: 40px; top: 330px', hull: 'left: 382px; top: 378px', aero: 'left: 672px; top: 60px' };
+    const chips = D.SLOTS.map((sl) => {
+      const [t, v] = lo[sl.id];
+      return {
+        slot: sl.name, part: nameOf(sl, t, v), pos: pos[sl.id],
+        cls: 'chip' + (sl.id === st.slot ? ' on' : ''),
+        pips: [1, 2, 3, 4].map((i) => 'pip' + (i <= t + 1 ? (v === 'b' && t > 0 ? ' b' : ' a') : '')),
+        pick: () => this.setState({ slot: sl.id, preview: null }),
+      };
+    });
+    const cur = this.stats(fitted), nxt = this.stats(lo);
+    const stats = Object.keys(cur).map((k) => {
+      const c = cur[k], n = nxt[k], d = Math.round(n - c);
+      return {
+        name: k,
+        delta: d === 0 ? '' : (d > 0 ? '+' + d : String(d)),
+        deltaStyle: d > 0 ? 'color: #7dff3a' : 'color: #ff6b77',
+        baseStyle: 'position: absolute; left: 0; top: 0; bottom: 0; width: ' + Math.min(c, n) + '%; background: linear-gradient(90deg, #1f6bff, #19f0ff)',
+        diffStyle: 'position: absolute; top: 0; bottom: 0; left: ' + Math.min(c, n) + '%; width: ' + Math.abs(n - c) + '%',
+        deltaCls: n >= c ? 'up' : 'down',
+      };
+    });
+    const pick = (t, v) => () => {
+      const f = fitted[st.slot];
+      this.setState({ preview: f[0] === t && f[1] === v ? null : [t, v] });
+    };
+    const columns = [0, 1, 2, 3].map((t) => {
+      const vs = t === 0 || !slot.va ? ['a'] : ['a', 'b'];
+      return {
+        tier: D.TIERS[t], price: t === 0 ? 'FREE' : D.PRICE[t].toLocaleString('en-US') + ' CR', arrow: t < 3,
+        cards: vs.map((v) => {
+          const f = fitted[st.slot];
+          const isFit = f[0] === t && (t === 0 || f[1] === v);
+          const own = st.owned[st.slot].includes(keyOf(t, v));
+          const sel = st.preview && st.preview[0] === t && st.preview[1] === v;
+          return {
+            name: nameOf(slot, t, v), delta: v === 'b' ? slot.db[t] : slot.da[t],
+            state: isFit ? 'FITTED' : own ? 'OWNED' : D.PRICE[t].toLocaleString('en-US') + ' CR',
+            stateColor: isFit ? '#7dff3a' : own ? '#19f0ff' : '#ffb319',
+            nameColor: v === 'b' && t > 0 ? '#ff7be6' : '#f4f7ff',
+            cls: 'card' + (v === 'b' && t > 0 ? ' b' : '') + (isFit ? ' fit' : '') + (sel ? ' sel' : ''),
+            pick: pick(t, v),
+          };
+        }),
+      };
+    });
+    let actionText = 'PICK A PART TO PREVIEW', actionDisabled = true, act = () => {};
+    if (st.preview) {
+      const [t, v] = st.preview;
+      const name = nameOf(slot, t, v);
+      const own = st.owned[st.slot].includes(keyOf(t, v));
+      const fit = () => {
+        const fittedN = { ...fitted, [st.slot]: [t, v] };
+        const ownedN = { ...st.owned, [st.slot]: own ? st.owned[st.slot] : [...st.owned[st.slot], keyOf(t, v)] };
+        this.setState({ fitted: fittedN, owned: ownedN, preview: null, spent: st.spent + (own ? 0 : D.PRICE[t]) });
+      };
+      if (own) { actionText = 'FIT ' + name; actionDisabled = false; act = fit; }
+      else if (credits >= D.PRICE[t]) { actionText = 'BUY & FIT · ' + D.PRICE[t].toLocaleString('en-US') + ' CR'; actionDisabled = false; act = fit; }
+      else { actionText = 'NEED ' + D.PRICE[t].toLocaleString('en-US') + ' CR'; }
+    }
+    return {
+      v: this.look(lo), chips, stats, columns,
+      creditsText: credits.toLocaleString('en-US') + ' CR',
+      slotName: slot.name, slotBlurb: slot.blurb,
+      previewLabel: st.preview ? 'Preview: ' + nameOf(slot, st.preview[0], st.preview[1]) : 'As fitted',
+      hasPreview: !!st.preview, cancel: () => this.setState({ preview: null }),
+      actionText, actionDisabled, act,
+    };
+  }
+}
+</script>
+</body>
+</html>

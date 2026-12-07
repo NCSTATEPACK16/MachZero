@@ -1,8 +1,14 @@
-# Next-session brief: MachZero (2.0 live, iOS 1.1.0, X7 merged; M6 audio: M6a–M6c merged, M6d built (PR #57, waiting on the device gate and the listening approval of the sound set); next: the X4–X6 world looks when their images arrive)
+# Next-session brief: MachZero (2.0 live, iOS 1.1.0; M6 audio done: M6a–M6d merged, #57 on 2026-12-01; next: the Garage redesign spec, layout A "Hangar Bay" (docs/v2/GARAGE_A_HANDOFF.md); later the X4–X6 world looks when their images arrive)
 
-**MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is merged** (#56, 2026-11-29, its listening checklist blank: M6d's PR carries the listening approval of the whole sound set). **M6d is built** (PR #57): the engine voices, the rivals, the ambience, the crowd, the echo, the mix, the meter; `music` on, then removed as a flag with v1's graph. **M6 is done once it merges.** The 2.1 prompt at the bottom of this file continues the world looks.
+**MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is merged** (#56, 2026-11-29, its listening checklist blank: M6d's PR carries the listening approval of the whole sound set). **M6d is merged** (#57, 2026-12-01): the engine voices, the rivals, the ambience, the crowd, the echo, the mix, the meter; `music` removed as a flag with v1's graph. **M6 is done.** **Next: the Garage redesign spec** (layout A, see "Next: the Garage redesign" below). The 2.1 prompt at the bottom of this file continues the world looks.
 
-## M6d built (2026-11-29, PR #57)
+## Next: the Garage redesign, layout A "Hangar Bay" (2026-12-07)
+
+- **The owner asked** to make the race vehicles more impressive and the upgrades more complex in look and feel. Three clickable prototypes were made on a design canvas (https://claude.ai/artifact/EeDTetmWN4i4chH8ECpH7h); **the owner picked A, "Hangar Bay"**: the ship as the hero with callouts to its five parts, a performance panel with gain/loss bars, and a forked upgrade path (Stock → Mk II → Mk III → Prototype, A and B variants) whose cards preview on the ship before BUY & FIT.
+- **`docs/v2/GARAGE_A_HANDOFF.md` is the handoff:** the state of the project, what A is, what already exists (the 3D parts already change by tier and variant), the gap from the 2D prototype to the 3D garage, the open questions for the owner, and **the prompt to paste** for the spec session. The prototype's source is `docs/v2/garage-a/HangarBay.dc.html`.
+- **Not posted on #57 (M6d), still welcome:** the device gate, the listening approval of the sound set, and the pre-M6 baseline p95.
+
+## M6d built (2026-11-29, PR #57; merged 2026-12-01)
 
 - **Status.** [NCSTATEPACK16/MachZero#57](https://github.com/NCSTATEPACK16/MachZero/pull/57), branch `v2/m6d-mix-release`, base `main`. Not merged. Waiting on the owner's **device gate** (both devices, `VITE_FEATURES=expansion`):
   - **the baseline** (still not measured): p95 on pre-M6 `main`, 8 ships, Jade Ruins and Orbital Ring, both devices; then the same on this build (p95 ≤ baseline + 1 ms, 60 fps at the device's preset);

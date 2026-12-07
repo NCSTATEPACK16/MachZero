@@ -1589,7 +1589,7 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
 
 ---
 
-## M6 — Audio: music, sound effects, ambience, the mix — 🛠 BUILDING (designed 2026-11-24; M6a #54, M6b #55 and M6c #56 merged; M6d built, PR #57, waiting on the device gate; M6 is done once it merges)
+## M6 — Audio: music, sound effects, ambience, the mix — ✅ DONE (designed 2026-11-24; M6a #54, M6b #55, M6c #56 and M6d #57 merged, the last on 2026-12-01; the device gate, the listening approval and the pre-M6 baseline were never posted)
 
 SPEC §8 says what and why. This section is the how. **Design decisions (design interview with the owner, 2026-11-24, 35 questions in two rounds and a summary; settled, don't re-open)** are listed below, first for the whole milestone, then per PR. M6 gives MachZero its soundtrack (8 world songs, a menu theme, a results theme, 8 stingers), the sounds v1 never had (menus, the shop, the results, the road, the 2.1 hazards), an engine voice per class, ambience, and a mix that is safe for children.
 
@@ -2232,7 +2232,7 @@ export interface SongDef {
 
 ---
 
-### M6d — Engine voices, rival engines, ambience, the crowd, the echo, the mix pass; `music` on — ✅ BUILT (PR #57, `v2/m6d-mix-release`, base `main`; waiting on the owner's device gate and the listening approval of the sound set)
+### M6d — Engine voices, rival engines, ambience, the crowd, the echo, the mix pass; `music` on — ✅ MERGED (#57, `v2/m6d-mix-release`, 2026-12-01; its device gate and listening checklist were not posted)
 
 **Design decisions:**
 - **Engine voices per class** (the player's engine; v1's voice is Balanced, exactly):
