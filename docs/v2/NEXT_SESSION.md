@@ -2,6 +2,8 @@
 
 **MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is merged** (#56, 2026-11-29, its listening checklist blank: M6d's PR carries the listening approval of the whole sound set). **M6d is built** (PR #57): the engine voices, the rivals, the ambience, the crowd, the echo, the mix, the meter; `music` on, then removed as a flag with v1's graph. **M6 is done once it merges.** The 2.1 prompt at the bottom of this file continues the world looks.
 
+**`expansion` is on by default from the PR on `v2/expansion-on`** (the owner's call, 2026-12-06, reversing the earlier "off until each look is approved"). Once it merges, the live site and every build show Tempest Spire, Cinder Forge and Abyss Line on the placeholder theme, the Storm Cup, the part variants and the Aero slot. Builds no longer need `VITE_FEATURES=expansion` (it is harmless if a command still names it). Each world's look still lands when its `chosen.jpg` arrives; it replaces the placeholder in place.
+
 ## M6d built (2026-11-29, PR #57)
 
 - **Status.** [NCSTATEPACK16/MachZero#57](https://github.com/NCSTATEPACK16/MachZero/pull/57), branch `v2/m6d-mix-release`, base `main`. Not merged. Waiting on the owner's **device gate** (both devices, `VITE_FEATURES=expansion`):
@@ -346,7 +348,7 @@ M6a step 1 (the fake context and the golden log on today's code).
   - **The merge of #50** (M8d to `main`). #48 and #49 are merged.
   - Still open from earlier PRs: the M7–M8c device gates and look checks (the 2.0 QA checklist covers them), the default air-brake style, and tilt's direction on iOS.
 - **Device builds now need only `expansion`:** `VITE_FEATURES=expansion npm run ios:sync`. `modes` is ignored, so the old commands still work.
-- **Next:** the M6 audio design session (`docs/v2/FABLE_PROMPT_M6.md`), and the 2.1 world looks (X4–X6) when their `chosen.jpg` images arrive. Use the 2.1 prompt at the bottom of this file. `expansion` stays off until each look is approved.
+- **Next:** the M6 audio design session (`docs/v2/FABLE_PROMPT_M6.md`), and the 2.1 world looks (X4–X6) when their `chosen.jpg` images arrive. Use the 2.1 prompt at the bottom of this file. (`expansion` stayed off then; it is on from 2026-12-06, see the top.)
 
 ## M8c built (2026-11-22)
 
@@ -404,7 +406,7 @@ M6a step 1 (the fake context and the golden log on today's code).
   | 6 | M8c ✅ #48: the championship season and the tutorial | `v2/m8c-season-tutorial` | — | behind `modes` |
   | 7 | M8d ✅ #49, to main via #50: balance, flags on and removed, the "MachZero 2.0" PR | `v2/m8d-release` | — | `modes` on, six flags removed |
 
-- **The world looks (X4–X6) and X7 fit in whenever their images or approvals arrive.** They block nothing, and M7 and M8 do not wait for them. `expansion` stays off until each world's look is approved (the owner's answer to the open question on #39).
+- **The world looks (X4–X6) and X7 fit in whenever their images or approvals arrive.** They block nothing, and M7 and M8 do not wait for them. `expansion` stayed off until 2026-12-06, when the owner turned it on before the looks (see the top).
 - **Found while designing (IMPLEMENTATION §M7 has the details):** the four assists do nothing in the live game today, although the Rookie preset promises them. M7a repairs that first, with no flag.
 - **Waiting on the owner in M7 and M8:** the device gate of each PR; the default air-brake style at the M7b gate; the look of the world map and the results screen (M8a); the merge of every PR.
 - **M6 (audio)** was designed on 2026-11-24 (see the top of this file). M7 and M8 add no sounds: they emit named bus events (IMPLEMENTATION §M8a step 8) for M6 to use.

@@ -507,7 +507,7 @@ Every target is at least 44 points. The Garage ship turns with a drag and zooms 
 
 ### 12.7 Flags and the release
 
-- `expansion` stays off until each new world's look is approved. 2.0 ships with the worlds visible on that day.
+- `expansion` stayed off until each new world's look is approved, and 2.0 shipped with the five 2.0 worlds. *Changed 2026-12-06 (owner):* `expansion` is on by default before the looks; the three 2.1 worlds run on the placeholder theme until each look lands.
 - The last M8 PR turns `modes` on and removes the flags `profiles`, `garage`, `worlds`, `tiers`, `touch` and `modes`. `music` and `expansion` stay.
 - **Release order:** M7a, M7b, M7c, M8a, M8b, M8c, M8d. The world looks and X7 are built when their images or approvals arrive and block nothing.
 

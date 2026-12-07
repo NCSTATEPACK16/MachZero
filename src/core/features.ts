@@ -20,7 +20,9 @@ export type FeatureSet = Readonly<Record<FeatureName, boolean>>;
  * removed `music`; an old link that names one still loads, since unknown names are ignored.
  */
 export const FEATURE_DEFAULTS: FeatureSet = {
-  expansion: false,
+  // On from 2026-12-06 (the owner's call): the three 2.1 worlds run on the placeholder theme until each world's
+  // look lands (IMPLEMENTATION §X4–§X6 step 8).
+  expansion: true,
 };
 
 const isFeature = (s: string): s is FeatureName => (FEATURE_NAMES as readonly string[]).includes(s);

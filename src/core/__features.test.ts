@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { FEATURE_DEFAULTS, FEATURE_NAMES, buildDefaults, resolveFeatures } from './features';
 
 describe('feature flags', () => {
-  it('one flag is left, `expansion`, off (M8d removed the finished ones, M6d removed `music`)', () => {
+  it('one flag is left, `expansion`, on (M8d removed the finished ones, M6d removed `music`)', () => {
     expect([...FEATURE_NAMES]).toEqual(['expansion']);
     expect(resolveFeatures('')).toEqual(FEATURE_DEFAULTS);
-    expect(FEATURE_DEFAULTS).toEqual({ expansion: false });
+    expect(FEATURE_DEFAULTS).toEqual({ expansion: true });
   });
   it('enables all, a list, or none from the query string', () => {
     const all = resolveFeatures('?features=all');

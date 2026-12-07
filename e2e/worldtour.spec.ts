@@ -51,7 +51,7 @@ test('a new profile: world 1 open, world 2 locked, the Neon Cup locked; a race f
 
   // The menu: WORLD TOUR in place of RACE and WORLDS.
   await expect(page.getByRole('button', { name: /^WORLD TOUR/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^WORLD TOUR/ })).toContainText('0 OF 5 WORLDS CLEARED');
+  await expect(page.getByRole('button', { name: /^WORLD TOUR/ })).toContainText('0 OF 8 WORLDS CLEARED');
   await expect(page.getByRole('button', { name: /^RACE/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^WORLDS/ })).toHaveCount(0);
 
