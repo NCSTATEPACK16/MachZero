@@ -1068,7 +1068,7 @@ SPEC §10 says what and why. This section is the how. **Design decisions (grilli
 
 **Rules for every X milestone** (in addition to §0):
 - **Scope:** audio (M6), touch (M7), World Tour, Time Trial and ghosts (M8) are not touched. Nothing here may block them.
-- **Flags:** `src/core/features.ts` gains `expansion` (off on `main`). It hides the new worlds' cards, the Storm Cup and the Aero tab and variant picker until their milestone is complete. Each milestone says below what it turns on.
+- **Flags:** `src/core/features.ts` gains `expansion` (off on `main` until 2026-12-06, when the owner turned it on with the three new worlds still on the placeholder theme). It hides the new worlds' cards, the Storm Cup and the Aero tab and variant picker until their milestone is complete. Each milestone says below what it turns on.
 - **Device gate, the same for every milestone:** on the iPhone 18 Pro Max and the iPad Air 11", at the device's own preset, Settings → Graphics → PERFORMANCE PANEL on, an 8-ship race on the milestone's world (Neon Bay for shared changes), then a screenshot of the end-of-race summary. Pass is 60 fps with p95 no more than 1 ms above the build before the PR.
 - **PR body:** a before/after table (fps, p50/p95/p99, draw calls, triangles) from `scripts/perf-desktop.mjs`, the "done when" list ticked or explained, and a list of any change nobody asked for.
 - **Sims:** every sim file stays under 60 s on CI. An assertion is never loosened to go green.
@@ -1519,7 +1519,7 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
 - **Other:** `airGravityScale` 1.0; no unlock gate; `expansion` flag.
 - **Track shape:** about 4.4 km, a 36–41 s lap; a 500 m Spine through a gentle bend (plan radius ≥ 300 m, transitions ≥ 80 m) with two jet fields; a glass-tunnel section through the city; a corkscrew-free, jump-free layout so the Spine is the whole show; the pit and two dash plates.
 - **Storm Cup:** with world 8 built, the `storm` cup becomes available (X1's rule). This PR adds its e2e and a 5-race cup sim.
-- **Flag:** this PR completes the expansion's player-facing surfaces. Whether `expansion` turns on by default here or stays off until X7 is the user's call at this PR's review; the default plan is **on here** (X7 only adds polish to worlds that are already live).
+- **Flag:** this PR completes the expansion's player-facing surfaces. Whether `expansion` turns on by default here or stays off until X7 is the user's call at this PR's review; the default plan is **on here** (X7 only adds polish to worlds that are already live). *As decided:* it stayed off through #39 and the 2.0 release, and the owner turned it on by default on 2026-12-06, before the world looks.
 
 **Build steps** (test first):
 1. `sim/spine.hold.sim.test.ts`, before the feature: 5 lines up to 154° round either side × 70 and 125 m/s, plus a full 360° spiral: height and axis error < 0.6 m, hull aligned, never airborne, no respawn; the pipe hold test still passes unchanged.

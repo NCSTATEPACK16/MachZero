@@ -230,8 +230,8 @@ test('the championship (IMPLEMENTATION §M8c): no card with one cup; locked for 
     await page.reload();
     await expect(screen).toHaveAttribute('data-screen', 'menu', { timeout: 60_000 });
   };
-  // One cup visible (no `expansion`): no CHAMPIONSHIP card, even with the Neon Cup won.
-  await page.goto('/?debug=1&quality=low');
+  // One cup visible (`expansion` turned off for this step): no CHAMPIONSHIP card, even with the Neon Cup won.
+  await page.goto('/?features=none&debug=1&quality=low');
   await expect(screen).toHaveAttribute('data-screen', 'create', { timeout: 60_000 });
   await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.app.createProfile('CHAMP', 3, 'classic'));
   await expect(screen).toHaveAttribute('data-screen', 'menu');

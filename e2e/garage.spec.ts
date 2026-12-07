@@ -51,9 +51,10 @@ test('buy and fit a part, paint the ship, persist, race with it', async ({ page 
   await expect(page.locator('.mzu-credits')).toHaveText('2,000');
   await expect.poll(() => dbg(page, (d) => Boolean(d.app.graphics.preview?.model && d.app.graphics.previewEl))).toBe(true);
 
-  // Engine tab: Mk III costs 1,500 → confirm dialog → bought and fitted; Prototype is now out of reach.
+  // Engine tab: Mk III Velocity (the A variant; `expansion` shows both) costs 1,500 → confirm dialog → bought and
+  // fitted; Prototype is now out of reach.
   await page.getByRole('tab', { name: 'ENGINE' }).click();
-  await page.getByRole('radio', { name: /^MK III/ }).click();
+  await page.getByRole('radio', { name: /^MK III VELOCITY/ }).click();
   const dialog = page.getByRole('alertdialog');
   await expect(dialog).toContainText('1,500 credits');
   await expect(dialog.getByRole('button', { name: /BUY/ })).toBeFocused();
@@ -61,17 +62,17 @@ test('buy and fit a part, paint the ship, persist, race with it', async ({ page 
   await expect(dialog).toHaveCount(0);
   await expect(screen(page)).toHaveAttribute('data-screen', 'garage');
   expect((await profile(page)).credits).toBe(2000);
-  await page.getByRole('radio', { name: /^MK III/ }).click();
+  await page.getByRole('radio', { name: /^MK III VELOCITY/ }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: /BUY/ }).click();
   await expect(page.locator('.mzu-credits')).toHaveText('500');
-  await expect(page.getByRole('radio', { name: /^MK III/ })).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByRole('radio', { name: /^PROTOTYPE/ })).toContainText('NEED 2,700 MORE');
+  await expect(page.getByRole('radio', { name: /^MK III VELOCITY/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('radio', { name: /^PROTOTYPE VELOCITY/ })).toContainText('NEED 2,700 MORE');
   // Stock is owned: refitting it is free and immediate (no dialog), and Mk III stays owned.
   await page.getByRole('radio', { name: /^STOCK/ }).click();
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   await expect(page.getByRole('radio', { name: /^STOCK/ })).toHaveAttribute('aria-checked', 'true');
-  await page.getByRole('radio', { name: /^MK III/ }).click();
-  await expect(page.getByRole('radio', { name: /^MK III/ })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('radio', { name: /^MK III VELOCITY/ }).click();
+  await expect(page.getByRole('radio', { name: /^MK III VELOCITY/ })).toHaveAttribute('aria-checked', 'true');
   expect((await profile(page)).credits).toBe(500);
 
   // Ship tab: chassis are free.
