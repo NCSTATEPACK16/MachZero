@@ -24,6 +24,7 @@ import { cupGridOrder, cupWorld, newCup, type CupAward, type CupState } from '..
 import { Rumble } from '../game/Rumble';
 import { GraphicsSystem } from '../graphics';
 import { PerfOverlay, formatGarage, formatSummary } from '../graphics/PerfOverlay';
+import type { PreviewFrame } from '../graphics/ShipPreview';
 import { GaragePerf } from '../core/GaragePerf';
 import { AssetLoader } from '../assets/AssetLoader';
 import { TRACK_DEFS } from '../content/tracks';
@@ -744,6 +745,16 @@ export class App {
   /** Garage turntable: draw `loadout` into `el`, or stop with null. */
   showShipPreview(el: HTMLElement | null, loadout: Loadout | null): void {
     this.graphics.showPreview(el, loadout);
+  }
+
+  /** Hangar Bay: pose the turntable on `slot` and highlight its part (null: the spin). */
+  setShipPreviewFocus(slot: PartSlot | null): void {
+    this.graphics.setPreviewFocus(slot);
+  }
+
+  /** Hangar Bay: the callout overlay's per-frame hook (anchors on the stage), or null. */
+  onShipPreviewFrame(cb: PreviewFrame | null): void {
+    this.graphics.onPreviewFrame(cb);
   }
 
   nudgeShipPreview(radians: number): void {

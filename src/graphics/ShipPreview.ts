@@ -4,14 +4,20 @@
  *
  * §V.2/§V.3: the showroom always uses LOD0, full materials and a shadow on the plinth, whatever the race preset.
  * The right stick, a mouse drag or the wheel orbit and zoom it; left alone it settles back into the auto-spin.
+ *
+ * The Hangar Bay (IMPLEMENTATION §G decisions 1, 2 and 10): a focus slot poses the ship on that part (an orbit input
+ * still turns it, then it glides back to the pose); the focused part pulses in its variant colour on preview-owned
+ * material copies (same programs, same meshes); and each frame hands the callout overlay the parts' anchors on the stage.
  */
 import * as THREE from 'three';
 import { CONFIG } from '../core/config';
-import type { Loadout, ShipDefinition, ShipState } from '../core/contracts';
+import type { Loadout, PartSlot, PartVariant, ShipDefinition, ShipState } from '../core/contracts';
+import { PART_SLOTS, hasVariants, variantOf } from '../content/parts';
 import { resolveStats } from '../physics/ShipStatsResolver';
 import type { ShipAssets } from '../assets/AssetLoader';
-import { assembleShip } from './ShipAssembly';
+import { assembleShip, type AssembledShip } from './ShipAssembly';
 import { ShipModel } from './ShipModel';
+import { POSES, glide, nearerSide, projectToRect, type View } from './previewMotion';
 
 const BACKGROUND = 0x0b1024;
 const SPIN = 0.55; // rad/s
@@ -21,6 +27,25 @@ const PITCH = { min: -0.18, max: 0.55 } as const;
 const ZOOM = { min: -0.45, max: 0.4 } as const; // log scale of the camera distance (+ = closer)
 const SETTLE = 2.5; // 1/s
 const X_AXIS = new THREE.Vector3(1, 0, 0);
+
+/** The variant highlight (decision 2): cyan for A, magenta for B, white for Stock and for one-line slots (Aero). */
+const HIGHLIGHT = { a: new THREE.Color(0x19f0ff), b: new THREE.Color(0xff2bd6), plain: new THREE.Color(0xffffff) } as const;
+const PULSE_HZ = 1.2;
+/** Emissive of a lit highlight copy at the top of the pulse (× the variant colour). */
+const PULSE_EMISSIVE = 0.25;
+/** How far the glow copy leans from the livery glow to the variant colour at the top of the pulse. */
+const PULSE_GLOW = 0.6;
+/** Reduced motion: a steady highlight at this pulse level instead of the 1.2 Hz pulse. */
+const PULSE_STEADY = 0.7;
+
+export function highlightColor(slot: PartSlot, tier: number, variant: PartVariant | undefined): THREE.Color {
+  const t = tier as 0 | 1 | 2 | 3;
+  if (!hasVariants(slot, t)) return HIGHLIGHT.plain;
+  return HIGHLIGHT[variantOf(slot, t, variant)];
+}
+
+/** The callout anchors' layout: x, y (CSS px from the stage's top left) and visible (1/0) per slot, in PART_SLOTS order. */
+export type PreviewFrame = (anchors: Float32Array, width: number, height: number) => void;
 
 /** The few fields ShipModel reads from a ship, for a ship that isn't racing. */
 function displayShip(loadout: Loadout): ShipState {
@@ -53,12 +78,26 @@ export class ShipPreview {
    * shared shader programs, so switching ships never releases and recompiles them (a hitch per hover).
    */
   private readonly retired: ShipModel[] = [];
+  /** The GLB assembly on show (null: the procedural fallback ship). */
+  assembled: AssembledShip | null = null;
   /** chassis + parts (+ livery for procedural ships): a change of key rebuilds the model. */
   private key = '';
-  private yaw = 0.6;
-  private pitch = 0;
-  private zoom = 0;
+  private loadout: Loadout | null = null;
+  private readonly v: View = { yaw: 0.6, pitch: 0, zoom: 0 };
   private held = 0;
+  private focusSlot: PartSlot | null = null;
+  /** Reduced motion (comfort): poses cut instead of gliding, and the highlight holds steady. */
+  reducedMotion = false;
+  /** Called after each drawn frame with the anchors (the same array every frame). */
+  onFrame: PreviewFrame | null = null;
+  readonly anchors = new Float32Array(PART_SLOTS.length * 3);
+  /** The highlight: the swapped meshes and their own materials, and the preview-owned copies. */
+  private readonly swapped: { mesh: THREE.Mesh; own: THREE.Material | THREE.Material[] }[] = [];
+  private readonly litCopies: THREE.MeshStandardMaterial[] = [];
+  private readonly glowCopies: { copy: THREE.MeshBasicMaterial; src: THREE.MeshBasicMaterial }[] = [];
+  /** Copies taken off a replaced model, disposed with it (after the new model has rendered). */
+  private readonly retiredCopies: THREE.Material[] = [];
+  private hiColor: THREE.Color = HIGHLIGHT.plain;
   private last = 0;
   private readonly baseCam = new THREE.Vector3(0, 3.6, 11.5);
   private readonly target = new THREE.Vector3(0, -0.35, 0);
@@ -66,6 +105,8 @@ export class ShipPreview {
   private readonly tmpOffset = new THREE.Vector3();
   private readonly tmpColor = new THREE.Color();
   private readonly tmpSize = new THREE.Vector2();
+  private readonly tmpA = new THREE.Vector3();
+  private readonly tmpB = new THREE.Vector3();
 
   constructor(environment: THREE.Texture) {
     this.scene.environment = environment;
@@ -107,18 +148,106 @@ export class ShipPreview {
   setLoadout(loadout: Loadout, assets: ShipAssets | null): void {
     const procedural = !assets?.ships.has(loadout.chassisId);
     const key = JSON.stringify([loadout.chassisId, loadout.parts, loadout.variants ?? null, procedural ? loadout.livery : null]);
+    this.loadout = loadout;
     if (this.model && key === this.key) {
       this.model.setLivery(loadout.livery);
       return;
     }
     if (this.model) {
+      this.clearHighlight(this.retiredCopies);
       this.turntable.remove(this.model.root);
       this.retired.push(this.model);
     }
     this.key = key;
     const assembled = assets ? assembleShip(assets, loadout, 0) : null;
+    this.assembled = assembled;
     this.model = new ShipModel(displayShip(loadout), assembled);
     this.turntable.add(this.model.root);
+    this.applyHighlight();
+  }
+
+  /** The slot the ship is posed on and whose part is highlighted (null: the auto-spin, no highlight). */
+  get focus(): PartSlot | null {
+    return this.focusSlot;
+  }
+
+  /** Pose on `slot` (and highlight its part), or go back to the spin with null. A new focus glides at once. */
+  setFocus(slot: PartSlot | null): void {
+    if (slot === this.focusSlot) return;
+    this.clearHighlight(null);
+    this.focusSlot = slot;
+    this.held = 0;
+    this.applyHighlight();
+  }
+
+  /** Swap the focused slot's part meshes to preview-owned copies of their materials (decision 2). */
+  private applyHighlight(): void {
+    const slot = this.focusSlot;
+    const asm = this.assembled;
+    if (!slot || !asm || !this.loadout || this.swapped.length > 0) return;
+    this.hiColor = highlightColor(slot, this.loadout.parts[slot] ?? 0, this.loadout.variants?.[slot]);
+    const copies = new Map<THREE.Material, THREE.Material>();
+    const copyOf = (m: THREE.Material): THREE.Material => {
+      let c = copies.get(m);
+      if (c) return c;
+      if ((m as THREE.MeshBasicMaterial).isMeshBasicMaterial) {
+        const glow = (m as THREE.MeshBasicMaterial).clone();
+        this.glowCopies.push({ copy: glow, src: m as THREE.MeshBasicMaterial });
+        c = glow;
+      } else if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+        const lit = (m as THREE.MeshStandardMaterial).clone();
+        // Material.copy drops onBeforeCompile: hook the copy again with the same hook and program key (the vertex
+        // AO's 'mz-ao'), so it reuses the original's compiled program.
+        lit.onBeforeCompile = m.onBeforeCompile;
+        lit.customProgramCacheKey = m.customProgramCacheKey;
+        lit.emissiveIntensity = 1;
+        this.litCopies.push(lit);
+        c = lit;
+      } else c = m;
+      copies.set(m, c);
+      return c;
+    };
+    for (const part of asm.parts[slot])
+      part.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        this.swapped.push({ mesh, own: mesh.material });
+        mesh.material = Array.isArray(mesh.material) ? mesh.material.map(copyOf) : copyOf(mesh.material);
+      });
+  }
+
+  /** Give the swapped meshes their own materials back; the copies are disposed now, or later into `defer`. */
+  private clearHighlight(defer: THREE.Material[] | null): void {
+    for (const s of this.swapped) s.mesh.material = s.own;
+    this.swapped.length = 0;
+    for (const m of this.litCopies) (defer ? defer.push(m) : m.dispose());
+    for (const g of this.glowCopies) (defer ? defer.push(g.copy) : g.copy.dispose());
+    this.litCopies.length = 0;
+    this.glowCopies.length = 0;
+  }
+
+  /** One frame of the highlight pulse (no allocation). */
+  private pulseHighlight(timeSec: number): void {
+    if (this.swapped.length === 0) return;
+    const k = this.reducedMotion ? PULSE_STEADY : 0.5 + 0.5 * Math.sin(timeSec * PULSE_HZ * Math.PI * 2);
+    for (const m of this.litCopies) m.emissive.copy(this.hiColor).multiplyScalar(PULSE_EMISSIVE * k);
+    for (const g of this.glowCopies) g.copy.color.copy(g.src.color).lerp(this.hiColor, PULSE_GLOW * k);
+  }
+
+  /** Project each slot's anchor onto the w × h stage (the booster's pod nearer the camera). */
+  private projectAnchors(w: number, h: number): void {
+    const out = this.anchors;
+    const asm = this.assembled;
+    for (let i = 0; i < PART_SLOTS.length; i++) {
+      const list = asm ? asm.anchors[PART_SLOTS[i]] : null;
+      if (!asm || !list || list.length === 0) {
+        out[i * 3 + 2] = 0;
+        continue;
+      }
+      const a = asm.root.localToWorld(this.tmpA.copy(list[0]));
+      if (list.length > 1 && nearerSide(a, asm.root.localToWorld(this.tmpB.copy(list[1])), this.camera) === 1) a.copy(this.tmpB);
+      projectToRect(a, this.camera, w, h, out, i);
+    }
   }
 
   /** Spin by a drag (radians). */
@@ -128,15 +257,16 @@ export class ShipPreview {
 
   /** Turn (rad), tilt (rad, clamped) and zoom (log steps, clamped); pauses the auto-spin for a moment. */
   orbit(yaw: number, pitch: number, zoom: number): void {
-    this.yaw += yaw;
-    this.pitch = Math.min(PITCH.max, Math.max(PITCH.min, this.pitch + pitch));
-    this.zoom = Math.min(ZOOM.max, Math.max(ZOOM.min, this.zoom + zoom));
+    const v = this.v;
+    v.yaw += yaw;
+    v.pitch = Math.min(PITCH.max, Math.max(PITCH.min, v.pitch + pitch));
+    v.zoom = Math.min(ZOOM.max, Math.max(ZOOM.min, v.zoom + zoom));
     this.held = HOLD;
   }
 
   /** Current orbit (tests and the e2e check). */
-  get view(): { yaw: number; pitch: number; zoom: number } {
-    return { yaw: this.yaw, pitch: this.pitch, zoom: this.zoom };
+  get view(): View {
+    return { yaw: this.v.yaw, pitch: this.v.pitch, zoom: this.v.zoom };
   }
 
   /** Draw into the CSS-pixel rectangle (x from the left, y from the bottom of the canvas). */
@@ -144,21 +274,24 @@ export class ShipPreview {
     if (!this.model || w < 2 || h < 2) return;
     const dt = this.last > 0 ? Math.min(0.1, timeSec - this.last) : 0;
     this.last = timeSec;
+    const v = this.v;
     if (this.held > 0) this.held -= dt;
+    else if (this.focusSlot) glide(v, POSES[this.focusSlot], dt, this.reducedMotion);
     else {
-      this.yaw += SPIN * dt;
+      v.yaw += SPIN * dt;
       const k = Math.exp(-SETTLE * dt);
-      this.pitch *= k;
-      this.zoom *= k;
+      v.pitch *= k;
+      v.zoom *= k;
     }
-    this.turntable.rotation.y = this.yaw;
+    this.turntable.rotation.y = v.yaw;
     // Tilt around the target, then move along the view line for zoom.
     const offset = this.tmpOffset.copy(this.baseCam).sub(this.target);
-    offset.applyAxisAngle(X_AXIS, -this.pitch);
-    offset.multiplyScalar(Math.exp(-this.zoom));
+    offset.applyAxisAngle(X_AXIS, -v.pitch);
+    offset.multiplyScalar(Math.exp(-v.zoom));
     this.camera.position.copy(this.target).add(offset);
     this.camera.lookAt(this.target);
     this.model.updateVisuals(dt, timeSec);
+    this.pulseHighlight(timeSec);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
 
@@ -170,6 +303,11 @@ export class ShipPreview {
     renderer.setClearColor(BACKGROUND, 1);
     renderer.render(this.scene, this.camera);
     this.disposeRetired();
+    // After the render: the scene's and the camera's world matrices are this frame's.
+    if (this.onFrame) {
+      this.projectAnchors(w, h);
+      this.onFrame(this.anchors, w, h);
+    }
     renderer.setScissorTest(false);
     renderer.setClearColor(clear, alpha);
     const size = renderer.getSize(this.tmpSize);
@@ -179,23 +317,30 @@ export class ShipPreview {
   private disposeRetired(): void {
     for (const m of this.retired) m.dispose();
     this.retired.length = 0;
+    for (const m of this.retiredCopies) m.dispose();
+    this.retiredCopies.length = 0;
   }
 
   private clearModel(): void {
+    this.clearHighlight(null);
     this.disposeRetired();
+    this.anchors.fill(0);
     if (!this.model) return;
     this.turntable.remove(this.model.root);
     this.model.dispose();
     this.model = null;
+    this.assembled = null;
+    this.loadout = null;
     this.key = '';
   }
 
   /** Drop the ship (leaving the garage); the scene stays for next time. */
   hide(): void {
     this.clearModel();
+    this.focusSlot = null;
     this.last = 0;
-    this.pitch = 0;
-    this.zoom = 0;
+    this.v.pitch = 0;
+    this.v.zoom = 0;
     this.held = 0;
   }
 

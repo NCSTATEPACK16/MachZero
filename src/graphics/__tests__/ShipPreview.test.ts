@@ -40,9 +40,13 @@ describe('ShipPreview per-frame work (IMPLEMENTATION §G rules)', () => {
   it('render() allocates nothing: no `new`, no clone, no array or object literal built per frame', async () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync(new URL('../ShipPreview.ts', import.meta.url), 'utf8');
-    const body = methodBody(src, '  render(renderer: THREE.WebGLRenderer');
-    expect(body).not.toMatch(/\bnew\s+[A-Z]/);
-    expect(body).not.toMatch(/\.clone\(\)/);
+    // render() and the helpers it calls every frame.
+    for (const sig of ['  render(renderer: THREE.WebGLRenderer', '  private pulseHighlight(', '  private projectAnchors(']) {
+      const body = methodBody(src, sig);
+      expect(body).not.toMatch(/\bnew\s+[A-Z]/);
+      expect(body).not.toMatch(/\.clone\(\)/);
+      expect(body).not.toMatch(/=>/); // no closures
+    }
   });
 
   it('renders into a stub renderer and restores its state', async () => {
@@ -63,6 +67,293 @@ describe('ShipPreview per-frame work (IMPLEMENTATION §G rules)', () => {
     expect(calls.filter((c) => c === 'render')).toHaveLength(3);
     expect(calls.at(-1)).toBe('vp 0,0,800,600');
     expect(calls).toContain('clear 123456 0');
+    p.dispose();
+  });
+});
+
+// ---- G1 step 6: focus, poses, anchors and the variant highlight (IMPLEMENTATION §G decisions 1, 2 and 10) ----
+
+import type { Loadout, PartSlot } from '../../core/contracts';
+import { PART_SLOTS } from '../../content/parts';
+import { POSES, wrapAngle } from '../previewMotion';
+
+/** A stub renderer that does what three's render does to matrices, and nothing else. */
+function stubRenderer(): THREE.WebGLRenderer {
+  return {
+    getClearColor: (c: THREE.Color) => c,
+    getClearAlpha: () => 1,
+    setViewport: () => undefined,
+    setScissor: () => undefined,
+    setScissorTest: () => undefined,
+    setClearColor: () => undefined,
+    render: (scene: THREE.Scene, camera: THREE.Camera) => {
+      scene.updateMatrixWorld();
+      camera.updateMatrixWorld();
+    },
+    getSize: (v: THREE.Vector2) => v.set(800, 600),
+  } as unknown as THREE.WebGLRenderer;
+}
+
+const LIVERY = { primary: 0x2255ff, secondary: 0xffffff, glow: 0x00ffcc, decal: 0 };
+const fit = (parts: Partial<Record<PartSlot, 0 | 1 | 2 | 3>> = {}, variants: Partial<Record<PartSlot, 'a' | 'b'>> = {}, chassisId = 'comet'): Loadout => ({
+  chassisId,
+  parts: { engine: 0, booster: 0, stabilizer: 0, hull: 0, aero: 0, ...parts },
+  variants: { engine: 'a', booster: 'a', stabilizer: 'a', hull: 'a', aero: 'a', ...variants },
+  livery: LIVERY,
+});
+
+/** Run `seconds` of frames at 60 fps from `t0`; returns the time reached. */
+function run(p: ShipPreview, r: THREE.WebGLRenderer, t0: number, seconds: number): number {
+  let t = t0;
+  for (let i = 0; i < Math.round(seconds * 60); i++) p.render(r, 0, 0, 800, 400, (t += 1 / 60));
+  return t;
+}
+
+describe('ShipPreview focus and poses (decision 1)', () => {
+  it('with a focus it glides to that slot\'s pose, within 0.05 rad in 0.8 s', async () => {
+    const p = new ShipPreview(new THREE.Texture());
+    const r = stubRenderer();
+    p.setLoadout(fit(), await shipAssets());
+    let t = run(p, r, 1, 0.5);
+    for (const slot of ['aero', 'engine', 'hull'] as PartSlot[]) {
+      p.setFocus(slot);
+      t = run(p, r, t, 0.8);
+      expect(Math.abs(wrapAngle(p.view.yaw - POSES[slot].yaw))).toBeLessThan(0.05);
+      expect(p.view.pitch).toBeCloseTo(POSES[slot].pitch, 1);
+      expect(p.view.zoom).toBeCloseTo(POSES[slot].zoom, 1);
+    }
+    p.dispose();
+  });
+
+  it('an orbit input turns it freely, holds 1.6 s, then glides back to the pose (not into the spin)', async () => {
+    const p = new ShipPreview(new THREE.Texture());
+    const r = stubRenderer();
+    p.setLoadout(fit(), await shipAssets());
+    p.setFocus('hull');
+    let t = run(p, r, 1, 1.5);
+    p.orbit(1.2, 0.2, 0);
+    const turned = p.view.yaw;
+    t = run(p, r, t, 1.4);
+    expect(p.view.yaw).toBeCloseTo(turned, 5); // held: no glide and no spin
+    t = run(p, r, t, 1.2);
+    expect(Math.abs(wrapAngle(p.view.yaw - POSES.hull.yaw))).toBeLessThan(0.05);
+    const at = p.view.yaw;
+    run(p, r, t, 1);
+    expect(Math.abs(wrapAngle(p.view.yaw - at))).toBeLessThan(0.01); // stays posed: no spin
+    p.dispose();
+  });
+
+  it('with no focus it spins as today, and clearing the focus goes back to the spin', async () => {
+    const p = new ShipPreview(new THREE.Texture());
+    const r = stubRenderer();
+    p.setLoadout(fit(), await shipAssets());
+    let t = run(p, r, 1, 0.1);
+    let y0 = p.view.yaw;
+    t = run(p, r, t, 1);
+    expect(p.view.yaw - y0).toBeCloseTo(0.55, 1);
+    p.setFocus('engine');
+    t = run(p, r, t, 2);
+    p.setFocus(null);
+    y0 = p.view.yaw;
+    run(p, r, t, 1);
+    expect(p.view.yaw - y0).toBeCloseTo(0.55, 1);
+    p.dispose();
+  });
+
+  it('reduced motion cuts straight to the pose in one frame', async () => {
+    const p = new ShipPreview(new THREE.Texture());
+    const r = stubRenderer();
+    p.setLoadout(fit(), await shipAssets());
+    p.reducedMotion = true;
+    const t = run(p, r, 1, 0.2);
+    p.setFocus('stabilizer');
+    run(p, r, t, 1 / 60);
+    expect(wrapAngle(p.view.yaw - POSES.stabilizer.yaw)).toBeCloseTo(0, 6);
+    expect(p.view.pitch).toBe(POSES.stabilizer.pitch);
+    p.dispose();
+  });
+
+  it('hide() clears the focus: the garage opens on the spinning showroom', async () => {
+    const p = new ShipPreview(new THREE.Texture());
+    p.setLoadout(fit(), await shipAssets());
+    p.setFocus('aero');
+    p.hide();
+    expect(p.focus).toBeNull();
+    p.dispose();
+  });
+});
+
+describe('ShipPreview anchors (decision 10)', () => {
+  it('hands over one Float32Array of x, y, visible per slot after each frame, the same array every time', async () => {
+    const p = new ShipPreview(new THREE.Texture());
+    const r = stubRenderer();
+    p.setLoadout(fit({ aero: 2 }), await shipAssets());
+    const seen: Float32Array[] = [];
+    const sizes: number[][] = [];
+    p.onFrame = (a, w, h) => {
+      seen.push(a);
+      sizes.push([w, h]);
+    };
+    p.setFocus('hull');
+    run(p, r, 1, 1);
+    expect(seen.length).toBe(60);
+    expect(new Set(seen).size).toBe(1);
+    expect(seen[0]).toHaveLength(PART_SLOTS.length * 3);
+    expect(sizes[0]).toEqual([800, 400]);
+    const a = seen[0];
+    // At the hull pose the hull is on the stage, in the rect.
+    const hull = PART_SLOTS.indexOf('hull') * 3;
+    expect(a[hull + 2]).toBe(1);
+    expect(a[hull]).toBeGreaterThan(0);
+    expect(a[hull]).toBeLessThan(800);
+    expect(a[hull + 1]).toBeGreaterThan(0);
+    expect(a[hull + 1]).toBeLessThan(400);
+    // The engine sits behind the nose: further along the ship than the aero part on screen at this side view.
+    const eng = PART_SLOTS.indexOf('engine') * 3;
+    const aero = PART_SLOTS.indexOf('aero') * 3;
+    expect(a[eng + 2]).toBe(1);
+    expect(a[aero + 2]).toBe(1);
+    expect(Math.abs(a[eng] - a[aero])).toBeGreaterThan(60);
+    p.dispose();
+  });
+
+  it('the booster line points at the pod nearer the camera', async () => {
+    const p = new ShipPreview(new THREE.Texture());
+    const r = stubRenderer();
+    p.setLoadout(fit({ booster: 2 }), await shipAssets());
+    const b = PART_SLOTS.indexOf('booster') * 3;
+    const xs: number[] = [];
+    p.onFrame = (a) => xs.push(a[b]);
+    p.setFocus('booster');
+    let t = run(p, r, 1, 1.5);
+    const right = xs.at(-1)!;
+    // Swing to the mirrored side: the other pod faces the camera, on the other half of the stage.
+    p.orbit(-2 * POSES.booster.yaw, 0, 0);
+    t = run(p, r, t, 0.05);
+    const left = xs.at(-1)!;
+    expect(Math.sign(right - 400)).not.toBe(Math.sign(left - 400));
+    p.dispose();
+  });
+
+  it('the procedural fallback ship (no GLB) hides every line', () => {
+    const p = new ShipPreview(new THREE.Texture());
+    const r = stubRenderer();
+    // No assets: the v1 procedural ship. It needs a canvas for its livery texture, so skip without a DOM.
+    if (typeof document === 'undefined') {
+      p.setFocus('engine');
+      expect(p.anchors.every((v, i) => i % 3 !== 2 || v === 0)).toBe(true);
+      p.dispose();
+      return;
+    }
+    p.setLoadout(fit(), null);
+    run(p, r, 1, 0.1);
+    for (let i = 0; i < PART_SLOTS.length; i++) expect(p.anchors[i * 3 + 2]).toBe(0);
+    p.dispose();
+  });
+});
+
+/** Every material on the meshes under `objs`. */
+function materialsOf(objs: THREE.Object3D[]): THREE.Material[] {
+  const out: THREE.Material[] = [];
+  for (const o of objs)
+    o.traverse((m) => {
+      const mesh = m as THREE.Mesh;
+      if (mesh.isMesh) out.push(...(Array.isArray(mesh.material) ? mesh.material : [mesh.material]));
+    });
+  return out;
+}
+
+function meshCount(root: THREE.Object3D): number {
+  let n = 0;
+  root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) n++;
+  });
+  return n;
+}
+
+describe('ShipPreview variant highlight (decision 2)', () => {
+  it('swaps the focused part to preview-owned copies with the same program key, tinted by variant; restores on focus change', async () => {
+    const p = new ShipPreview(new THREE.Texture());
+    const r = stubRenderer();
+    p.setLoadout(fit({ engine: 2, booster: 1 }, { engine: 'b' }), await shipAssets());
+    const asm = p.assembled!;
+    const engineBefore = materialsOf(asm.parts.engine);
+    const boosterBefore = materialsOf(asm.parts.booster);
+    const meshes = meshCount(asm.root);
+    expect(engineBefore.length).toBeGreaterThan(0);
+
+    p.setFocus('engine');
+    run(p, r, 1, 0.3);
+    const engineNow = materialsOf(asm.parts.engine);
+    expect(engineNow).toHaveLength(engineBefore.length);
+    expect(meshCount(asm.root)).toBe(meshes); // no new mesh: draw calls unchanged
+    for (let i = 0; i < engineNow.length; i++) {
+      const was = engineBefore[i];
+      const now = engineNow[i];
+      expect(now).not.toBe(was);
+      expect(now.type).toBe(was.type);
+      expect(now.customProgramCacheKey()).toBe(was.customProgramCacheKey());
+    }
+    // Lit roles carry the magenta of a B part in their emissive; the glow copy leans to it.
+    const lit = engineNow.filter((m): m is THREE.MeshStandardMaterial => (m as THREE.MeshStandardMaterial).isMeshStandardMaterial);
+    expect(lit.length).toBeGreaterThan(0);
+    for (const m of lit) {
+      expect(m.emissive.r).toBeGreaterThan(m.emissive.g);
+      expect(m.emissive.b).toBeGreaterThan(m.emissive.g);
+    }
+    // Other slots keep their own materials.
+    expect(materialsOf(asm.parts.booster)).toEqual(boosterBefore);
+
+    p.setFocus('booster');
+    run(p, r, 1.3, 0.1);
+    expect(materialsOf(asm.parts.engine)).toEqual(engineBefore);
+    const boosterNow = materialsOf(asm.parts.booster);
+    for (let i = 0; i < boosterNow.length; i++) expect(boosterNow[i]).not.toBe(boosterBefore[i]);
+    // Variant A: cyan (more green and blue than red).
+    for (const m of boosterNow.filter((m): m is THREE.MeshStandardMaterial => (m as THREE.MeshStandardMaterial).isMeshStandardMaterial)) {
+      expect(m.emissive.b).toBeGreaterThan(m.emissive.r);
+      expect(m.emissive.g).toBeGreaterThan(m.emissive.r);
+    }
+
+    p.setFocus(null);
+    expect(materialsOf(asm.parts.booster)).toEqual(boosterBefore);
+    p.dispose();
+  });
+
+  it('Stock and Aero pulse white', async () => {
+    const p = new ShipPreview(new THREE.Texture());
+    const r = stubRenderer();
+    p.setLoadout(fit({ aero: 3 }), await shipAssets());
+    for (const slot of ['aero', 'hull'] as PartSlot[]) {
+      p.setFocus(slot);
+      run(p, r, 1, 0.2);
+      const lit = materialsOf(p.assembled!.parts[slot]).filter((m): m is THREE.MeshStandardMaterial => (m as THREE.MeshStandardMaterial).isMeshStandardMaterial);
+      expect(lit.length).toBeGreaterThan(0);
+      for (const m of lit) {
+        expect(m.emissive.r).toBeCloseTo(m.emissive.g, 5);
+        expect(m.emissive.g).toBeCloseTo(m.emissive.b, 5);
+      }
+    }
+    p.dispose();
+  });
+
+  it('keeps the highlight on the new model when the loadout changes (a preview), and never on another slot', async () => {
+    const p = new ShipPreview(new THREE.Texture());
+    const r = stubRenderer();
+    const assets = await shipAssets();
+    p.setLoadout(fit(), assets);
+    p.setFocus('engine');
+    run(p, r, 1, 0.1);
+    p.setLoadout(fit({ engine: 3 }, { engine: 'b' }), assets);
+    run(p, r, 1.2, 0.1);
+    const asm = p.assembled!;
+    const glow = asm.glowMaterial;
+    const eng = materialsOf(asm.parts.engine);
+    expect(eng).not.toContain(glow);
+    const lit = (ms: THREE.Material[]) => ms.filter((m): m is THREE.MeshStandardMaterial => (m as THREE.MeshStandardMaterial).isMeshStandardMaterial && !(m as THREE.MeshPhysicalMaterial).transmission && (m as THREE.MeshPhysicalMaterial).clearcoatRoughness !== 0.03);
+    for (const m of lit(eng)) expect(m.emissive.getHex()).not.toBe(0);
+    // The hull's part keeps the assembly's own materials, untinted.
+    for (const m of lit(materialsOf(asm.parts.hull))) expect(m.emissive.getHex()).toBe(0);
     p.dispose();
   });
 });
