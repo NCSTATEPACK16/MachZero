@@ -186,11 +186,23 @@ export class ShipPreview {
    */
   async prewarm(renderer: THREE.WebGLRenderer, loadout: Loadout, assets: ShipAssets | null): Promise<void> {
     this.setLoadout(loadout, assets);
+    // compileAsync walks hidden objects too (the respawn and item shields, which the garage never shows): lift them
+    // out for its synchronous part, so it compiles only what the garage draws, then put them back where they were.
+    const lifted: { obj: THREE.Object3D; at: number }[] = [];
+    this.scene.traverse((o) => {
+      if (!o.visible && o.parent) lifted.push({ obj: o, at: o.parent.children.indexOf(o) });
+    });
+    for (const l of lifted) l.obj.parent!.children.splice(l.obj.parent!.children.indexOf(l.obj), 1);
     // Compile for the screen, where the preview draws (a program's key includes the output target's colour space).
     const prev = renderer.getRenderTarget();
     renderer.setRenderTarget(null);
-    const compiled = renderer.compileAsync(this.scene, this.camera);
-    renderer.setRenderTarget(prev);
+    let compiled: Promise<unknown>;
+    try {
+      compiled = renderer.compileAsync(this.scene, this.camera);
+    } finally {
+      renderer.setRenderTarget(prev);
+      for (let i = lifted.length - 1; i >= 0; i--) lifted[i].obj.parent!.children.splice(lifted[i].at, 0, lifted[i].obj);
+    }
     await compiled;
   }
 

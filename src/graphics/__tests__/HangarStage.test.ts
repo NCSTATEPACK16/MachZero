@@ -130,4 +130,36 @@ describe('ShipPreview with the hangar staging', () => {
     expect(p.model).toBe(model);
     p.dispose();
   });
+
+  it('prewarm() compiles only what the garage draws: hidden objects (the shields) are out of the scene for the call, then back in place', async () => {
+    const p = new ShipPreview(new THREE.Texture(), { staged: true });
+    const scene = sceneOf(p);
+    let seenHidden = -1;
+    let seenMeshes = 0;
+    const renderer = {
+      compileAsync: (s: THREE.Object3D) => {
+        seenHidden = 0;
+        s.traverse((o) => {
+          if (!o.visible) seenHidden++;
+          if ((o as THREE.Mesh).isMesh) seenMeshes++;
+        });
+        return Promise.resolve(s);
+      },
+      getRenderTarget: () => null,
+      setRenderTarget: () => undefined,
+    } as unknown as THREE.WebGLRenderer;
+    p.setLoadout(loadout, await shipAssets());
+    const tree = () => {
+      const out: string[] = [];
+      scene.traverse((o) => out.push(`${o.uuid}<${o.parent?.uuid ?? ''}@${o.parent ? o.parent.children.indexOf(o) : -1}:${o.visible}`));
+      return out;
+    };
+    const before = tree();
+    expect(before.some((t) => t.endsWith(':false'))).toBe(true); // the ship has hidden shields
+    await p.prewarm(renderer, loadout, await shipAssets());
+    expect(seenHidden).toBe(0);
+    expect(seenMeshes).toBeGreaterThan(4);
+    expect(tree()).toEqual(before);
+    p.dispose();
+  });
 });
