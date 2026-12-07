@@ -507,6 +507,23 @@ export class InputManager implements IInputManager {
     };
   }
 
+  /**
+   * The garage's ship switcher on the triggers (IMPLEMENTATION §G decision 12): -1 when LT, +1 when RT goes past half
+   * travel since the last call, else 0 (both at once cancel). Call once per frame while the garage is open. In races
+   * the triggers are throttle and brake; no menu reads them.
+   */
+  garageShipStep(): -1 | 0 | 1 {
+    const pad = this.firstPad();
+    const lt = (pad?.buttons[PAD.LT]?.value ?? 0) > 0.5;
+    const rt = (pad?.buttons[PAD.RT]?.value ?? 0) > 0.5;
+    const step = (rt && !this.rtHeld ? 1 : 0) - (lt && !this.ltHeld ? 1 : 0);
+    this.ltHeld = lt;
+    this.rtHeld = rt;
+    return step as -1 | 0 | 1;
+  }
+  private ltHeld = false;
+  private rtHeld = false;
+
   /** A dual-rumble effect on the pad, where supported (feature-detected; silently nothing otherwise). */
   rumble(strong: number, weak: number, ms: number): void {
     const play = this.firstPad()?.vibrationActuator?.playEffect;

@@ -24,6 +24,7 @@ import { cupGridOrder, cupWorld, newCup, type CupAward, type CupState } from '..
 import { Rumble } from '../game/Rumble';
 import { GraphicsSystem } from '../graphics';
 import { PerfOverlay, formatGarage, formatSummary } from '../graphics/PerfOverlay';
+import { shipSwitch } from '../ui/hangarModel';
 import type { PreviewFrame } from '../graphics/ShipPreview';
 import { GaragePerf } from '../core/GaragePerf';
 import { AssetLoader } from '../assets/AssetLoader';
@@ -917,6 +918,12 @@ export class App {
     if (r.name === 'garage') {
       const o = input.orbitInput();
       if (o.x !== 0 || o.y !== 0 || o.zoom !== 0) this.graphics.orbitPreview(o.x * 2.4 * dt, o.y * 1.2 * dt, o.zoom * 1.5 * dt);
+      // Hangar Bay: LT / RT switch the ship (§G decision 12; the screen drops its preview when the chassis changes).
+      if (this.features.hangar) {
+        const step = input.garageShipStep();
+        const p = this.activeProfile.value;
+        if (step !== 0 && p) this.selectChassis(shipSwitch(p.loadout.chassisId, step).id);
+      }
     }
     // Settings → Controls is capturing a pad button: the first new press is the answer; menus wait.
     const cap = this.padCapture;

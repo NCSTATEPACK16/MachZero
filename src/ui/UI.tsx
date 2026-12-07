@@ -18,6 +18,7 @@ import { TimeTrial } from './screens/TimeTrial';
 import { NAV_EVENT, Results } from './screens/Results';
 import './tokens.css';
 import './ui.css';
+import './hangar.css';
 
 function Loading() {
   return (

@@ -590,3 +590,34 @@ describe('InputManager pad remapping (IMPLEMENTATION §M7c)', () => {
     expect(input.padButtonsDown()).toEqual([0]);
   });
 });
+
+describe('InputManager garageShipStep (IMPLEMENTATION §G decision 12)', () => {
+  it('LT steps back and RT forward, once per press, above half travel', () => {
+    const { win } = fakeWindow();
+    const input = new InputManager(win);
+    expect(input.garageShipStep()).toBe(0); // no pad API stubbed yet
+    stubPad({ values: { 7: 0.8 } });
+    expect(input.garageShipStep()).toBe(1);
+    expect(input.garageShipStep()).toBe(0); // held: no repeat
+    stubPad({ values: { 7: 0.3 } });
+    expect(input.garageShipStep()).toBe(0); // released below half
+    stubPad({ values: { 7: 0.9 } });
+    expect(input.garageShipStep()).toBe(1);
+    stubPad({ values: { 6: 0.4 } });
+    expect(input.garageShipStep()).toBe(0); // half travel not reached
+    stubPad({ values: { 6: 0.7 } });
+    expect(input.garageShipStep()).toBe(-1);
+    expect(input.garageShipStep()).toBe(0);
+    input.dispose();
+  });
+
+  it('both triggers pressed together cancel; no pad gives 0', () => {
+    const { win } = fakeWindow();
+    const input = new InputManager(win);
+    stubPad({ values: { 6: 1, 7: 1 } });
+    expect(input.garageShipStep()).toBe(0);
+    vi.stubGlobal('navigator', { getGamepads: () => [] });
+    expect(input.garageShipStep()).toBe(0);
+    input.dispose();
+  });
+});
