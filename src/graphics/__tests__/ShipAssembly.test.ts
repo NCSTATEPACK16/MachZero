@@ -95,3 +95,42 @@ describe('ShipAssembly merge (§V.7 step 1: rivals bake their parts into the cha
     }
   });
 });
+
+describe('ShipAssembly parts and anchors (IMPLEMENTATION §G G1 step 5: the callouts point at the parts)', () => {
+  const SLOTS = ['engine', 'booster', 'stabilizer', 'hull', 'aero'] as const;
+  const withFit = (id: string, t: 0 | 1 | 2 | 3, v: 'a' | 'b'): Loadout => ({
+    ...loadout(id, t),
+    variants: { engine: v, booster: v, stabilizer: v, hull: v, aero: 'a' },
+  });
+
+  it.each(CHASSIS.map((c) => c.id))('%s: every tier and variant has an anchor per slot on the ship; two mirrored boosters', async (id) => {
+    const a = await assets();
+    for (const t of [0, 1, 2, 3] as const) {
+      for (const v of t === 0 ? (['a'] as const) : (['a', 'b'] as const)) {
+        const ship = assembleShip(a, withFit(id, t, v), 0)!;
+        const hull = stats(ship.root).box.expandByScalar(1);
+        for (const slot of SLOTS) {
+          const anchors = ship.anchors[slot];
+          expect(anchors.length, `${id} ${slot} t${t}${v}`).toBe(slot === 'booster' ? 2 : 1);
+          expect(ship.parts[slot].length).toBe(anchors.length);
+          for (const p of anchors) expect(hull.containsPoint(p), `${id} ${slot} t${t}${v} ${p.toArray()}`).toBe(true);
+        }
+        const [r, l] = ship.anchors.booster;
+        expect(l.x).toBeCloseTo(-r.x, 1);
+        expect(l.z).toBeCloseTo(r.z, 1);
+        // The engine sits behind the aero part (ships face −Z).
+        expect(ship.anchors.engine[0].z).toBeGreaterThan(ship.anchors.aero[0].z);
+        ship.dispose();
+      }
+    }
+  });
+
+  it('a merged rival has neither (it never needs them)', async () => {
+    const ship = assembleShip(await assets(), loadout('comet', 3), 1, { merge: true })!;
+    for (const slot of SLOTS) {
+      expect(ship.parts[slot]).toEqual([]);
+      expect(ship.anchors[slot]).toEqual([]);
+    }
+    ship.dispose();
+  });
+});

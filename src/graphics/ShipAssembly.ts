@@ -25,6 +25,10 @@ export interface AssembledShip {
   glowMaterial: THREE.MeshBasicMaterial;
   glowColor: THREE.Color;
   layout: ShipLayout;
+  /** Each slot's part objects (two for the booster; none on a merged rival). §G: the garage highlights them. */
+  parts: Record<PartSlot, THREE.Object3D[]>;
+  /** Each part's bounding-box centre, ship-local, in the order of `parts` (§G: the callout lines point at them). */
+  anchors: Record<PartSlot, THREE.Vector3[]>;
   /** Recolour in place (livery editor); the decal pattern included. */
   setLivery(livery: Loadout['livery']): void;
   dispose(): void;
@@ -175,6 +179,10 @@ const PART_SOCKET: Record<PartSlot, string[]> = {
 };
 
 /** Node name of a part in parts.glb: `<slot>_t<tier>` for variant A, `<slot>_t<tier>b` for variant B. */
+function emptyBySlot<T>(): Record<PartSlot, T[]> {
+  return { engine: [], booster: [], stabilizer: [], hull: [], aero: [] };
+}
+
 export function partNodeName(slot: PartSlot, tier: PartTier, variant: PartVariant | undefined): string {
   return `${slot}_t${tier}${variantOf(slot, tier, variant) === 'b' ? 'b' : ''}`;
 }
@@ -305,6 +313,7 @@ export function assembleShip(assets: ShipAssets, loadout: Loadout, lod: 0 | 1, o
   root.add(bodyClone);
 
   const parts: THREE.Object3D[] = [];
+  const bySlot = emptyBySlot<THREE.Object3D>();
   for (const slot of Object.keys(PART_SOCKET) as PartSlot[]) {
     const src = assets.parts.scene.getObjectByName(partNodeName(slot, loadout.parts[slot] ?? 0, loadout.variants?.[slot]));
     if (!src) continue;
@@ -317,6 +326,7 @@ export function assembleShip(assets: ShipAssets, loadout: Loadout, lod: 0 | 1, o
       if (socketName.endsWith('_L')) part.scale.x *= -1; // boosters are modelled for the right side
       root.add(part);
       parts.push(part);
+      bySlot[slot].push(part);
     }
   }
 
@@ -338,6 +348,14 @@ export function assembleShip(assets: ShipAssets, loadout: Loadout, lod: 0 | 1, o
     mesh.castShadow = !onlyGlow;
   });
 
+  // Anchors: each part's bounding-box centre in ship space (the root is at the origin here).
+  const anchors = emptyBySlot<THREE.Vector3>();
+  if (!opts.merge) {
+    root.updateWorldMatrix(true, true);
+    const box = new THREE.Box3();
+    for (const slot of Object.keys(bySlot) as PartSlot[]) for (const part of bySlot[slot]) anchors[slot].push(box.setFromObject(part).getCenter(new THREE.Vector3()));
+  }
+
   // Rivals: bake chassis + parts into one mesh per role (the part primary joins the decal primary: merged part
   // vertices carry body coordinates no decal covers).
   const merged: THREE.BufferGeometry[] = [];
@@ -352,6 +370,7 @@ export function assembleShip(assets: ShipAssets, loadout: Loadout, lod: 0 | 1, o
       sources.push({ mesh, matrix: mesh.matrixWorld.clone(), part: inPart.has(mesh) });
     });
     root.clear();
+    for (const slot of Object.keys(bySlot) as PartSlot[]) bySlot[slot].length = 0;
     for (const [mat, geo] of mergeByMaterial(sources)) {
       const mesh = new THREE.Mesh(geo, mat);
       mesh.name = `${loadout.chassisId}_merged_${(Object.keys(ROLE_NAMES) as (keyof typeof ROLE_NAMES)[]).find((k) => mats[k] === mat) ?? 'part'}`;
@@ -381,6 +400,8 @@ export function assembleShip(assets: ShipAssets, loadout: Loadout, lod: 0 | 1, o
     glowMaterial: mats.glow,
     glowColor: mats.glowColor,
     layout,
+    parts: bySlot,
+    anchors,
     setLivery: (l) => {
       mats.livery_primary.color.set(l.primary);
       partPrimary.color.set(l.primary);
