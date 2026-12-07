@@ -1,8 +1,10 @@
 # Handoff: the Garage redesign, layout A "Hangar Bay" (2026-12-07)
 
 The owner asked to make the race vehicles more impressive and the upgrades more complex in look and feel. Three
-clickable prototypes were made; **the owner picked A, "Hangar Bay"** (2026-12-07). No spec has been written yet:
-the next session writes it (SPEC section + IMPLEMENTATION milestone), after a short design interview with the owner.
+clickable prototypes were made; **the owner picked A, "Hangar Bay"** (2026-12-07). No spec had been written yet
+when this handoff was made.
+
+> **Update (2026-12-07): the spec is written.** SPEC §13 and IMPLEMENTATION §G, after one round of questions with the owner. Those two sections supersede the open questions below. The build prompt is in `NEXT_SESSION.md`.
 
 ## Where things stand (read first)
 

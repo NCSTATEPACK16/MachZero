@@ -147,6 +147,7 @@ Tiers are **Stock → Mk II → Mk III → Prototype**. Every part is a separate
 
 - Prices: Stock free, Mk II 600, Mk III 1500, Prototype 3200 credits.
 - The garage shows stat bars with a before/after preview when hovering a part.
+- §13 (Hangar Bay, agreed 2026-12-07) redesigns how the garage presents the ship and its parts. Nothing in this section changes.
 - Exact numbers are in IMPLEMENTATION §Appendix A.
 - AI rivals are fitted with tier-appropriate parts (Rookie: all Stock; Legend: Mk III and Prototype).
 
@@ -514,3 +515,71 @@ Every target is at least 44 points. The Garage ship turns with a drag and zooms 
 ### 12.8 Success criteria (2.0 done)
 
 §9 holds, with these changes: "five worlds" reads "every visible world"; the sims run on 8 tracks × 4 tiers; and new sims guard the economy targets, the medal times, the World Tour chain, a whole season and the touch scheme. Saves from every earlier version load as v9 with nothing lost.
+
+## 13. The Garage redesign: Hangar Bay (agreed 2026-12-07)
+
+> Status: **agreed** (the owner picked layout A, "Hangar Bay", from three clickable prototypes on 2026-12-07, then answered one design round the same day). This section replaces the garage of §5.2 and §11.5 once it is approved on the devices. It changes **no** part, price, stat, model or economy rule: §4.4, §5.2 and §10.5 hold as written. [`IMPLEMENTATION.md`](IMPLEMENTATION.md) §G has the build plan in three PRs. The prototype is `docs/v2/garage-a/HangarBay.dc.html`; the handoff is [`GARAGE_A_HANDOFF.md`](GARAGE_A_HANDOFF.md).
+
+### 13.1 What it adds, and why
+
+The owner asked for race vehicles that look more impressive and upgrades that feel richer. The 3D parts already change the ship at every tier and variant (§V2, §X3), but today's garage shows them on a small turntable beside a list of cards, so most players never notice.
+
+| Part | What | Why |
+|---|---|---|
+| **The ship is the hero** | A large ship on a hover pad, with five callouts (ENGINE, BOOSTER, STABILIZER, HULL, AERO) joined to their parts on the ship | You see what you are upgrading and where it sits |
+| **An upgrade path** | The selected slot's tiers left to right, STOCK → MK II → MK III → PROTOTYPE, each tier forking into its two variants | The choice between a better part and a different part becomes visible at a glance |
+| **Preview, then fit** | Picking a card puts that part on the ship and on the performance bars, then one button fits it or buys it | It works the same by touch, pad and mouse; touch has no hover |
+| **A hangar** | Hangar lights, a glossy floor, a pulsing hover pad and a spotlight | Makes the garage feel like a hangar instead of a list |
+| **The engine runs up** | With ENGINE or BOOSTER picked, the ship's engine runs up, and the booster fires a boost | Shows the part working before you race with it |
+| **Fitting is a moment** | The new part slides onto its socket with a flash and the shop sound | Each purchase feels like a reward |
+| **Upgrades show on the chassis** | The chassis gains glowing accent lines as its parts climb the tiers, in races too | A ship full of Prototype parts looks the part on the track |
+
+### 13.2 The screen
+
+- **Header:** ‹ MENU (or ‹ CUP when opened from a cup); the title GARAGE; a **ship switcher** in the middle (‹ COMET ›, "BALANCED · 3 OF 6"); the credits on the right. Chassis stay free; switching ships selects at once, as today.
+- **The hero (left two-thirds):** the 3D ship on its pad. Five **callout chips** stand around it, each joined by a line to its part on the ship. A chip shows the slot, the fitted part's name and **four tier pips**. Pips are filled up to the fitted tier: solid cyan for variant A, magenta with a stripe for variant B, so a variant is never told by colour alone. Picking a chip selects that slot.
+- **The ship's pose.** Idle, the ship spins slowly, as today. **Picking a slot glides the ship to a pose that shows that part** (the engine from the rear three-quarter, the aero from the front), and the lines follow it. A drag, a pinch, the wheel or the right stick still turn and zoom it. Left alone for 1.6 s, it settles back to the slot's pose.
+- **Performance (right third):** the five bars of today's garage (SPEED, ACCEL, BOOST, HANDLING, ARMOR), with a previewed part's gain in green, its loss in red and a "+3" / "−2" beside each bar. A label reads "Preview: Mk III Sprint" or "As fitted".
+- **The bottom panel** has three tabs: **UPGRADES · PAINT · ITEMS**.
+  - **UPGRADES** is the selected slot's **upgrade path**: its name and one-line blurb, then four columns (STOCK, MK II, MK III, PROTOTYPE) with the price over each and an arrow between them. From Mk II up, each column holds the A and B cards side by side. Aero has one card per tier. A card shows the part's name ("MK III SPRINT"), what it adds ("+4 speed · +11 accel") and its state: FITTED, OWNED, its price, or how many credits are still needed.
+  - **PAINT** and **ITEMS** are today's livery editor and item shop, unchanged, under the hero ship. The ship spins while they are open, so the paint can be seen all round.
+- **Preview, then fit.** A tap, click or Ⓐ on a card **previews** it: the part goes onto the ship and onto the bars, and the panel shows **CANCEL** and one action button: **FIT** (an owned part, free and at once), **BUY & FIT · 1,500** (opens the confirm dialog of today, with "left after"), or **NEED 700 MORE** (disabled; it says how to earn them). Picking another card moves the preview. Picking the fitted card, CANCEL, Ⓑ or Escape clears it.
+- **Variant highlight (garage only).** The selected or previewed part gives off a soft pulse: cyan for variant A, magenta for variant B, white for Stock and Aero. **In races the parts keep the livery's glow colour**, so a player's paint is never overridden.
+- **With `expansion` off** (as on the live site today): no AERO chip, and one card per tier, as in 2.0.
+
+### 13.3 The extras
+
+- **Hangar staging:** a dim hangar backdrop with strip lights, a glossy floor that reflects the hangar's light (not a mirror image of the ship), the hover pad's ring pulsing slowly, and a soft spotlight cone over the ship. Garage only. It costs the race nothing.
+- **Engine run-up:** while ENGINE is selected, the engine runs at full throttle (a long, bright flame). While BOOSTER is selected, the ship fires a boost every few seconds, with the nozzle flare. The other slots idle.
+- **The fit moment:** on FIT or BUY & FIT, the new part slides in onto its socket in about half a second, with a flash on its glow, a small camera push and today's buy or equip sound. A preview swaps the part at once, with no animation.
+- **Accent lines on the chassis:** glowing pinlines in the livery's glow colour, laid on the hull like the decals. There are three steps as the ship's total part tiers rise (§G gives the thresholds): a chine line, then a spine line, then nose chevrons and a tail band. **They show in races too, on every ship, rivals included**, so a Legend rival's ship looks as strong as it is. A ship on stock parts looks exactly as today.
+
+### 13.4 Controls
+
+- **Touch:** tap a chip, a card or a button. Drag the ship to turn it and pinch to zoom, as today. Every target is at least 44 points.
+- **Pad:** the d-pad moves between the chips, the tabs, the cards and the buttons, as on every menu. Ⓐ picks: on a card it previews and moves the focus to the action button, so **Ⓐ Ⓐ fits an owned part**, and **Ⓐ Ⓐ Ⓐ buys one** (through the confirm dialog). Ⓑ steps back one level at a time: the dialog, then the preview, then the garage. **LT / RT switch the ship.** The right stick turns, and LB / RB zoom, as today.
+- **Keyboard and mouse:** the same as the pad, with Enter and Escape; a mouse drag and the wheel turn and zoom.
+- The hint row shows the pad, keyboard or touch prompts for the device used last, as every menu does.
+
+### 13.5 Sizes and comfort
+
+- **iPhone landscape (about 956 × 440 points, inside the safe areas):** the chips become a column on the left of the ship showing the slot and the pips (the part's name is in the panel). The bars become a narrow column on the right. The upgrade path scrolls sideways with a drag. PAINT and ITEMS give the panel more height. Nothing scrolls the page sideways.
+- **iPad (1180 × 820) and desktop:** the prototype's layout.
+- **Reduced motion:** the ship cuts to a slot's pose instead of gliding. The fit moment is a short glow without the slide or the push. The pad does not pulse, and the boost preview holds a steady flame.
+- **Colour-blind mode:** gains and losses use the palette's good and bad colours, plus ▲ / ▼ and the signed numbers. Card states are words, and the B pips carry a stripe.
+- **HUD size** (normal, large, extra large) scales the garage as every menu. At extra large the compact layout is used on the iPad too.
+
+### 13.6 Flag and release
+
+- Everything is behind a new flag, **`hangar`**, off on `main` until the owner approves the look on both devices. With it off, the garage and the races are exactly today's. Previews use `?features=hangar` (with `expansion` for the Aero slot and the B variants). The iOS build uses `VITE_FEATURES=hangar,expansion`.
+- When it is approved, `hangar` turns on in its own commit. The next commit removes the flag and the old garage.
+- **Not in this milestone:** the other two prototypes' mechanics (mod sockets, tuning sliders, a power and weight budget, research trees, perks, mastery trims, a chassis signature). They stay possible later options if the owner asks.
+
+### 13.7 Success criteria (Hangar Bay done)
+
+- Every part can be previewed, bought, fitted and refitted by touch alone, by pad alone, and by keyboard and mouse, on the iPhone, the iPad and the desktop, with `expansion` on and off.
+- The callout lines stay on their parts as the ship turns, on all six chassis and at every tier and variant.
+- The garage holds 60 fps on both devices. Its frame-time p95, with the hangar staging and the run-up on, is no more than 1 ms above the old garage's. A race with the accent lines is no more than 1 ms above the build before them (8 ships on Neon Bay with every chassis in the field), and draws no more calls.
+- App JS stays under 600 KB gzip. The milestone adds no more than 8 KB once the old garage is removed, and `public/game` does not grow.
+- No part, price, stat, save field or sim result changes.
+- The owner approves the look of the garage on both devices and the look of the accent lines in races.

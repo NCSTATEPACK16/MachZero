@@ -1,12 +1,87 @@
-# Next-session brief: MachZero (2.0 live, iOS 1.1.0; M6 audio done: M6a–M6d merged, #57 on 2026-12-01; next: the Garage redesign spec, layout A "Hangar Bay" (docs/v2/GARAGE_A_HANDOFF.md); later the X4–X6 world looks when their images arrive)
+# Next-session brief: MachZero (2.0 live, iOS 1.1.0; M6 audio done: M6a–M6d merged, #57 on 2026-12-01; the Garage redesign "Hangar Bay" is specified (SPEC §13, IMPLEMENTATION §G, 2026-12-07); next: build G1 and G2; later the X4–X6 world looks when their images arrive)
 
-**MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is merged** (#56, 2026-11-29, its listening checklist blank: M6d's PR carries the listening approval of the whole sound set). **M6d is merged** (#57, 2026-12-01): the engine voices, the rivals, the ambience, the crowd, the echo, the mix, the meter; `music` removed as a flag with v1's graph. **M6 is done.** **Next: the Garage redesign spec** (layout A, see "Next: the Garage redesign" below). The 2.1 prompt at the bottom of this file continues the world looks.
+**MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is merged** (#56, 2026-11-29, its listening checklist blank: M6d's PR carries the listening approval of the whole sound set). **M6d is merged** (#57, 2026-12-01): the engine voices, the rivals, the ambience, the crowd, the echo, the mix, the meter; `music` removed as a flag with v1's graph. **M6 is done.** **The Garage redesign is specified** (layout A "Hangar Bay": SPEC §13, IMPLEMENTATION §G, 2026-12-07). **Next: build G1 and G2** (see "Next: build the Hangar Bay garage" below). The 2.1 prompt at the bottom of this file continues the world looks.
 
-## Next: the Garage redesign, layout A "Hangar Bay" (2026-12-07)
+## Next: build the Hangar Bay garage, G1 then G2 (specified 2026-12-07)
 
-- **The owner asked** to make the race vehicles more impressive and the upgrades more complex in look and feel. Three clickable prototypes were made on a design canvas (https://claude.ai/artifact/EeDTetmWN4i4chH8ECpH7h); **the owner picked A, "Hangar Bay"**: the ship as the hero with callouts to its five parts, a performance panel with gain/loss bars, and a forked upgrade path (Stock → Mk II → Mk III → Prototype, A and B variants) whose cards preview on the ship before BUY & FIT.
-- **`docs/v2/GARAGE_A_HANDOFF.md` is the handoff:** the state of the project, what A is, what already exists (the 3D parts already change by tier and variant), the gap from the 2D prototype to the 3D garage, the open questions for the owner, and **the prompt to paste** for the spec session. The prototype's source is `docs/v2/garage-a/HangarBay.dc.html`.
-- **Not posted on #57 (M6d), still welcome:** the device gate, the listening approval of the sound set, and the pre-M6 baseline p95.
+- **The spec is written** (docs only, branch `claude/zen-knuth-uw6y2i`). SPEC §13 has the what and why. IMPLEMENTATION §G has the how: the facts checked in the code, 18 settled decisions, the layout table, the file table, three PRs with their build steps (tests first), the budgets, done-when lists, the owner's gates and the risks. The handoff `docs/v2/GARAGE_A_HANDOFF.md` and the prototype `docs/v2/garage-a/HangarBay.dc.html` are the background.
+- **The owner's answers (2026-12-07, one round):**
+  1. **Pose on select:** idle, the ship spins; picking a slot glides it to that part's pose, and the callout lines track it.
+  2. **Variant colour in the garage only:** the selected part pulses cyan (A) or magenta (B). Races keep the livery glow.
+  3. **All four extras:** hangar staging, the engine and boost run-up, the fit moment, and accent lines on the chassis by part tier. The accent lines show in races too, on every ship.
+  4. **UPGRADES · PAINT · ITEMS tabs** on the bottom panel; the ships switch from the header (‹ COMET ›, and LT / RT on the pad).
+- **Decided without asking** (the handoff's defaults and the facts):
+  - A new flag `hangar` (off until the owner approves).
+  - Nothing from prototypes B and C.
+  - Preview on select (click, tap or Ⓐ), not on hover.
+  - BUY & FIT keeps today's confirm dialog.
+  - The five existing stat bars with signed deltas.
+  - Callouts as DOM chips with SVG lines updated once per frame without allocation.
+- **The PRs:**
+  - **G1:** the screen, behind `hangar`.
+  - **G2:** the extras in the garage, stacked on G1.
+  - **G3:** the accent lines; then `hangar` on and the old garage removed after the owner's approvals.
+  - The next session builds **G1 and G2**; G3 follows in the session after.
+- **Measured today:** app JS 440.9 KB gzip (G may add 12 KB while both garages ship, 8 KB after); the X3 garage frame was 46 draw calls and 14k triangles on desktop High.
+- **Not posted on #57 (M6d), still welcome:** the device gate, the listening approval of the sound set, and the pre-M6 baseline p95. Ask; don't block on them.
+
+### Paste this prompt: build G1 and G2 (the Hangar Bay garage)
+
+```
+You are the Principal Engineer building MachZero, a Three.js + Rapier + Vite anti-gravity racer. It is live at
+https://machzero.netlify.app (MachZero 2.0) and on TestFlight as an iOS app (Capacitor 8, version 1.1.0). The owner
+tests on an iPhone 18 Pro Max and an iPad Air 11" with an 8BitDo SN30 Pro pad in X-input mode, and by touch. Players
+are ages 7 to 70. Repo: NCSTATEPACK16/MachZero. On the owner's Mac it is /Users/johnbradner/Documents/ClaudeWork/MachZero;
+in a cloud container it is the checkout you are in.
+
+GATE: the spec branch claude/zen-knuth-uw6y2i must be merged into main (or, if it is not yet, branch from it and
+say so in the PR). Read any comments the owner left on it first.
+
+THIS SESSION: build G1 and G2 of IMPLEMENTATION §G, the Hangar Bay garage, as two stacked PRs into main:
+  - G1 on branch v2/g1-hangar-layout (from main): the screen behind the new `hangar` flag;
+  - G2 on branch v2/g2-hangar-extras (from G1): hangar staging, the run-up, the fit moment.
+Push G1 and open its PR before starting G2, so a stop loses little. G3 (the accent lines, then the flag on) is a
+later session. Never merge; never push to main.
+
+READ FIRST, in this order, before writing any code:
+  1. docs/v2/NEXT_SESSION.md: "Next: build the Hangar Bay garage" and the environment table.
+  2. docs/v2/SPEC.md §13 (what and why; every decision is settled), then §5.2, §10.5 and §11.5.
+  3. docs/v2/IMPLEMENTATION.md §0, then §G closely: the facts, decisions 1–18, the layout table, the files, the
+     rules, G1 and G2 step by step. Then §V (V.2, the V1/V2/V3 as-built notes) and §X3 for the parts and sockets.
+  4. docs/v2/garage-a/HangarBay.dc.html (the chosen prototype: markup and logic) and the shots in docs/v2/shots/x3/
+     and docs/v2/shots/p/ (today's garage).
+  5. The code: src/ui/screens/Garage.tsx, src/ui/garageModel.ts, src/ui/nav.ts, src/ui/ui.css (the garage block),
+     src/graphics/ShipPreview.ts, GraphicsSystem's preview methods and render(), src/graphics/ShipAssembly.ts,
+     src/graphics/ShipModel.ts (updateVisuals), src/app/App.ts (the garage branch, afterFrame), src/core/features.ts,
+     src/graphics/PerfOverlay.ts, src/core/FrameStats.ts, scripts/perf-desktop.mjs, scripts/check-size.mjs,
+     e2e/garage.spec.ts, e2e/touch.spec.ts, e2e/items.spec.ts, e2e/controller.spec.ts (the pad mock).
+
+RULES:
+- Tests first, one commit per build step; never loosen an assertion. With `hangar` off, nothing may change: the
+  old garage's e2e and every race spec pass untouched at every commit.
+- No change to a part, price, stat, save field or asset. Any sim, economy or save diff is a bug.
+- Budgets (§G rules): app JS within the new G line of check-size (+12 KB gzip while both garages ship); public/game
+  does not grow; garage draw calls +0 in G1 and ≤ +3 in G2; programs +0 in G1, ≤ +3 in G2 and compiled before the
+  garage opens; no per-frame allocation in the preview path; 956×440, 1180×820 and 1280×800 with no sideways page
+  scroll and every target ≥ 44 points.
+- Before every push: npm run typecheck && npm test && npm run build && npm run size && npm run smoke. smoke runs
+  against dist/: rebuild before e2e, and never rebuild while a smoke run is going.
+- Confirm library APIs with Context7 before relying on them (three.js r186 materials and compileAsync, SVG baseVal
+  writes on WebKit, Preact refs and layout effects, Playwright touch and gamepad emulation); if Context7 is not
+  available, use a web search or a run in the browser, and say which in the PR.
+- Nobody can look at the iPhone or iPad from a cloud session: take the shots at the three sizes in Playwright, put
+  them in docs/v2/shots/g1/ and g2/, and let the owner's eyes decide. Tune the slot poses by screenshot on all six
+  chassis and record the final table.
+- No session ids, model names or attribution lines in commits or PR bodies. Never commit
+  ios/App/App.xcodeproj/project.pbxproj. Leave docs/v2/FABLE_PROMPT*.md alone. npm run codebase at the end.
+
+HAND-OFF (each PR): the preview URL with ?features=hangar,expansion (and ?features=hangar alone); the iOS command
+VITE_FEATURES=hangar,expansion npm run ios:sync, then Xcode Any iOS Device → Archive → Distribute; and the owner's
+checklist from §G's done-when: the look on both devices, garage use by pad only and by touch only, and the garage
+fps readings (Settings → Graphics → PERFORMANCE PANEL; open the garage, 20 s, leave, screenshot "last garage";
+first with hangar off as the baseline, then on; p95 ≤ baseline + 1 ms, 60 fps). Then update IMPLEMENTATION §G's
+as-built notes and this file, and report the PR links, the sizes, the desktop perf table and what the owner checks.
+```
 
 ## M6d built (2026-11-29, PR #57; merged 2026-12-01)
 
