@@ -563,8 +563,24 @@ export class GraphicsSystem implements IGraphicsSystem {
     this.previewEl = el;
   }
 
+  /** Hangar Bay (§G decision 15): the turntable stands in the hangar set. Set once at start-up from the `hangar` flag. */
+  stagedPreview = false;
+  /** Prewarms finished (the e2e waits on it). */
+  previewWarmed = 0;
+
+  /**
+   * Hangar Bay (§G decision 15): build `loadout`'s ship on the turntable and compile its scene while the main menu
+   * idles, so opening the garage compiles nothing. Only with the staging (the old garage is unchanged).
+   */
+  async prewarmPreview(loadout: Loadout): Promise<void> {
+    if (!this.stagedPreview || this.previewEl || this.disposed) return;
+    this.preview ??= this.makePreview();
+    await this.preview.prewarm(this.renderer, loadout, this.shipAssets);
+    this.previewWarmed++;
+  }
+
   private makePreview(): ShipPreview {
-    const p = new ShipPreview(this.envTarget.texture);
+    const p = new ShipPreview(this.envTarget.texture, { staged: this.stagedPreview });
     p.reducedMotion = this.reducedMotion;
     p.onFrame = this.previewFrame;
     return p;

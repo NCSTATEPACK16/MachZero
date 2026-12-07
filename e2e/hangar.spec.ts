@@ -764,4 +764,75 @@ test.describe('G2 extras (1280 × 800)', () => {
     expect((await profile(page)).loadout.parts.booster).toBe(1);
     expect(errors, errors.join('\n')).toEqual([]);
   });
+
+  test('the staging costs at most 3 draw calls and 3k triangles, compiles nothing when the garage opens, and its ring breathes', async ({ page }) => {
+    test.setTimeout(120_000);
+    const errors = collectErrors(page);
+    await page.goto(URL('hangar,expansion', 'high'));
+    await expect(screen(page)).toHaveAttribute('data-screen', 'create', { timeout: 60_000 });
+    await page.evaluate(() => {
+      const d = (window as unknown as { __machzero: Debug }).__machzero;
+      d.app.createProfile('STAGE', 1, 'rookie');
+    });
+    await expect(screen(page)).toHaveAttribute('data-screen', 'menu');
+    // The main menu prewarms the turntable: its programs are compiled before the garage opens.
+    await expect.poll(() => dbg(page, (d) => (d.app.graphics as unknown as { previewWarmed: number }).previewWarmed), { timeout: 30_000 }).toBeGreaterThan(0);
+    await frames(page);
+    const warmed = await dbg(page, (d) => d.programs());
+    await page.getByRole('button', { name: /^GARAGE/ }).click();
+    await expect(page.locator('[data-hangar]')).toBeVisible();
+    await expect.poll(() => dbg(page, (d) => Boolean(d.app.graphics.preview?.model && d.app.graphics.previewEl))).toBe(true);
+    await frames(page);
+    await frames(page);
+    expect(await dbg(page, (d) => d.programs()), 'no program compiled by the first garage frames').toBe(warmed);
+
+    // The staging's cost: the same frame with and without its extras (the wall and the cone).
+    type Stats = { calls: number; triangles: number };
+    const stats = async (extras: boolean): Promise<Stats> => {
+      await page.evaluate((on) => {
+        const d = (window as unknown as { __machzero: { app: { graphics: { preview: { stage: { extras: { visible: boolean } } } } } } }).__machzero;
+        d.app.graphics.preview.stage.extras.visible = on;
+      }, extras);
+      await frames(page);
+      return dbg(page, (d) => {
+        const r = (d.app.graphics as unknown as { renderStats: { calls: number; triangles: number } }).renderStats;
+        return { calls: r.calls, triangles: r.triangles };
+      });
+    };
+    const without = await stats(false);
+    const staged = await stats(true);
+    expect(staged.calls - without.calls, `${JSON.stringify(without)} → ${JSON.stringify(staged)}`).toBeLessThanOrEqual(3);
+    expect(staged.calls - without.calls).toBeGreaterThan(0);
+    expect(staged.triangles - without.triangles).toBeLessThanOrEqual(3000);
+    expect(await dbg(page, (d) => d.programs()), 'the extras were compiled by the prewarm too').toBe(warmed);
+
+    // The ring breathes; under reduced motion it holds steady.
+    const ring = (n: number) =>
+      page.evaluate(
+        (count) =>
+          new Promise<number[]>((resolve) => {
+            const d = (window as unknown as { __machzero: { app: { graphics: { preview: { stage: { ring: { material: { opacity: number } } } } } } } }).__machzero;
+            const out: number[] = [];
+            const tick = () => {
+              out.push(d.app.graphics.preview.stage.ring.material.opacity);
+              if (out.length < count) requestAnimationFrame(tick);
+              else resolve(out);
+            };
+            requestAnimationFrame(tick);
+          }),
+        n,
+      );
+    await page.waitForTimeout(300);
+    const breathing = await ring(20);
+    expect(Math.max(...breathing) - Math.min(...breathing)).toBeGreaterThan(0.01);
+    for (const o of breathing) {
+      expect(o).toBeGreaterThanOrEqual(0.55 - 1e-6);
+      expect(o).toBeLessThanOrEqual(0.9 + 1e-6);
+    }
+    await dbg(page, (d) => ((d.app as unknown as { settings: { reducedMotion: { value: boolean } } }).settings.reducedMotion.value = true));
+    await frames(page);
+    const steady = await ring(20);
+    expect(new Set(steady).size).toBe(1);
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
 });
