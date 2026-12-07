@@ -8,6 +8,9 @@
  * The Hangar Bay (IMPLEMENTATION §G decisions 1, 2 and 10): a focus slot poses the ship on that part (an orbit input
  * still turns it, then it glides back to the pose); the focused part pulses in its variant colour on preview-owned
  * material copies (same programs, same meshes); and each frame hands the callout overlay the parts' anchors on the stage.
+ *
+ * G2 (decision 13): with ENGINE or BOOSTER focused the display ship runs up (live, full throttle, BOOSTER boosting on a
+ * cycle), so the flame and the nozzle flare show what the part does; any other focus idles as today.
  */
 import * as THREE from 'three';
 import { CONFIG } from '../core/config';
@@ -17,7 +20,7 @@ import { resolveStats } from '../physics/ShipStatsResolver';
 import type { ShipAssets } from '../assets/AssetLoader';
 import { assembleShip, type AssembledShip } from './ShipAssembly';
 import { ShipModel } from './ShipModel';
-import { POSES, glide, nearerSide, projectToRect, type View } from './previewMotion';
+import { POSES, glide, nearerSide, projectToRect, runUp, type RunUp, type View } from './previewMotion';
 
 const BACKGROUND = 0x0b1024;
 const SPIN = 0.55; // rad/s
@@ -72,7 +75,8 @@ export class ShipPreview {
   private readonly camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
   private readonly turntable = new THREE.Group();
   private readonly owned: { dispose(): void }[] = [];
-  private model: ShipModel | null = null;
+  /** The ship on show (the e2e debug hook reads its flame). */
+  model: ShipModel | null = null;
   /**
    * Replaced models, disposed only after the new one has rendered: its materials then already hold the
    * shared shader programs, so switching ships never releases and recompiles them (a hitch per hover).
@@ -86,6 +90,9 @@ export class ShipPreview {
   private readonly v: View = { yaw: 0.6, pitch: 0, zoom: 0 };
   private held = 0;
   private focusSlot: PartSlot | null = null;
+  /** Seconds since the focus was set: the run-up's clock. */
+  private focusT = 0;
+  private readonly runState: RunUp = { throttle: 0, boosting: false };
   /** Reduced motion (comfort): poses cut instead of gliding, and the highlight holds steady. */
   reducedMotion = false;
   /** Called after each drawn frame with the anchors (the same array every frame). */
@@ -176,6 +183,7 @@ export class ShipPreview {
     if (slot === this.focusSlot) return;
     this.clearHighlight(null);
     this.focusSlot = slot;
+    this.focusT = 0;
     this.held = 0;
     this.applyHighlight();
   }
@@ -224,6 +232,22 @@ export class ShipPreview {
     for (const g of this.glowCopies) (defer ? defer.push(g.copy) : g.copy.dispose());
     this.litCopies.length = 0;
     this.glowCopies.length = 0;
+  }
+
+  /**
+   * One frame of the run-up (decision 13): write the timeline into the display ship. A running ship is live
+   * ('racing', at rest) so the flame and the flare follow it; otherwise it sits on the grid as today.
+   */
+  private runUp(dt: number): void {
+    const ship = this.model!.ship;
+    this.focusT += dt;
+    const r = runUp(this.focusSlot, this.focusT, this.reducedMotion, this.runState);
+    const running = r.throttle > 0;
+    ship.status = running ? 'racing' : 'grid';
+    if (running) ship.speed = 0;
+    ship.lastControls.throttle = r.throttle;
+    ship.lastControls.boost = r.boosting;
+    ship.boosting = r.boosting;
   }
 
   /** One frame of the highlight pulse (no allocation). */
@@ -290,6 +314,7 @@ export class ShipPreview {
     offset.multiplyScalar(Math.exp(-v.zoom));
     this.camera.position.copy(this.target).add(offset);
     this.camera.lookAt(this.target);
+    this.runUp(dt);
     this.model.updateVisuals(dt, timeSec);
     this.pulseHighlight(timeSec);
     this.camera.aspect = w / h;

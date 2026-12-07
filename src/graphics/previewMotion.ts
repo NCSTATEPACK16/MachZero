@@ -1,6 +1,6 @@
 /**
  * The garage turntable's motion (IMPLEMENTATION §G decisions 1 and 10): the slot poses, the glide to a pose, and the
- * projection of a part's anchor onto the stage for the callout lines. Pure and allocation-free (module scratch
+ * projection of a part's anchor onto the stage for the callout lines; and G2's run-up (decision 13). Pure and allocation-free (module scratch
  * objects only), so it is tested in Node and runs every frame.
  */
 import * as THREE from 'three';
@@ -82,4 +82,33 @@ export function nearerSide(a: THREE.Vector3, b: THREE.Vector3, camera: THREE.Cam
   const zb = scratch.copy(b).applyMatrix4(camera.matrixWorldInverse).z;
   // View space looks down −Z: the nearer point has the larger (less negative) z.
   return za >= zb ? 0 : 1;
+}
+
+/** The run-up's state for one frame: what the display ship's controls say. */
+export interface RunUp {
+  throttle: number;
+  boosting: boolean;
+}
+
+/** BOOSTER's cycle (decision 13): full throttle, with a boost of BOOST_ON seconds at the end of every BOOST_CYCLE. */
+export const BOOST_CYCLE = 3.0;
+export const BOOST_ON = 1.2;
+
+/**
+ * The engine and boost run-up (§G decision 13) at `t` seconds into the focus: ENGINE runs at full throttle; BOOSTER
+ * too, boosting for the last 1.2 s of every 3.0 s (a run-up, then the boost), or holding a steady boost under reduced
+ * motion; any other slot (or none) idles. Writes into `out` (no allocation) and returns it.
+ */
+export function runUp(slot: PartSlot | null, t: number, reduced: boolean, out: RunUp): RunUp {
+  if (slot === 'engine') {
+    out.throttle = 1;
+    out.boosting = false;
+  } else if (slot === 'booster') {
+    out.throttle = 1;
+    out.boosting = reduced || ((t % BOOST_CYCLE) + BOOST_CYCLE) % BOOST_CYCLE >= BOOST_CYCLE - BOOST_ON;
+  } else {
+    out.throttle = 0;
+    out.boosting = false;
+  }
+  return out;
 }

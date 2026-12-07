@@ -629,3 +629,65 @@ test('cycling ships in the hangar with a highlight on does not grow GPU memory',
   expect(after.textures).toBeLessThanOrEqual(base.textures + 2);
   expect(errors, errors.join('\n')).toEqual([]);
 });
+
+// ---- G2: the extras (IMPLEMENTATION §G decisions 13–15) ----
+
+/**
+ * Sample the display ship and its flame once per animation frame, for `ms` or until `starts` boost starts have been
+ * seen (the preview's clock caps a frame at 0.1 s, so in a slow software renderer it runs behind the wall clock).
+ */
+const sampleRunUp = (page: Page, ms: number, starts = Infinity) =>
+  page.evaluate(([span, want]) => {
+    type Flame = { flameMat: { uniforms: { uLen: { value: number }; uFlare: { value: number } } }; ship: { status: string; boosting: boolean } };
+    const d = (window as unknown as { __machzero: { app: { graphics: { preview: { model: Flame } } } } }).__machzero;
+    const out: { status: string; boosting: boolean; uLen: number; uFlare: number }[] = [];
+    let seen = 0;
+    return new Promise<typeof out>((resolve) => {
+      const t0 = performance.now();
+      const tick = () => {
+        const m = d.app.graphics.preview.model;
+        const u = m.flameMat.uniforms;
+        const prev = out.at(-1);
+        out.push({ status: m.ship.status, boosting: m.ship.boosting, uLen: u.uLen.value, uFlare: u.uFlare.value });
+        if (prev && !prev.boosting && m.ship.boosting) seen++;
+        if (performance.now() - t0 < span && seen < want) requestAnimationFrame(tick);
+        else resolve(out);
+      };
+      requestAnimationFrame(tick);
+    });
+  }, [ms, starts] as const);
+
+test.describe('G2 extras (1280 × 800)', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('the run-up: ENGINE stretches the flame, BOOSTER boosts on a cycle with a flare at each start, HULL idles', async ({ page }) => {
+    test.setTimeout(120_000);
+    const errors = collectErrors(page);
+    await toHangar(page, 'hangar,expansion');
+    await expect.poll(() => dbg(page, (d) => Boolean(d.app.graphics.preview?.model))).toBe(true);
+    // No focus on entry: the ship idles on the grid as today.
+    const idle = await sampleRunUp(page, 600);
+    expect(idle.every((s) => s.status === 'grid' && !s.boosting)).toBe(true);
+    const idleLen = Math.max(...idle.map((s) => s.uLen));
+
+    await page.locator('[data-chip="engine"]').click();
+    await page.waitForTimeout(800); // the engine level eases up
+    const engine = await sampleRunUp(page, 600);
+    expect(engine.every((s) => s.status === 'racing' && !s.boosting)).toBe(true);
+    expect(Math.min(...engine.map((s) => s.uLen))).toBeGreaterThan(idleLen);
+
+    await page.locator('[data-chip="booster"]').click();
+    const booster = await sampleRunUp(page, 30_000, 2); // two boost starts (a cycle is 3 s of preview time)
+    expect(booster.some((s) => s.boosting)).toBe(true);
+    expect(booster.some((s) => !s.boosting)).toBe(true);
+    const starts = booster.map((s, i) => (s.boosting && i > 0 && !booster[i - 1].boosting ? i : -1)).filter((i) => i >= 0);
+    expect(starts.length).toBeGreaterThanOrEqual(2);
+    for (const i of starts) expect(booster[i].uFlare, `the flare at the boost start (frame ${i})`).toBeGreaterThan(0);
+
+    await page.locator('[data-chip="hull"]').click();
+    await page.waitForTimeout(800);
+    const hull = await sampleRunUp(page, 600);
+    expect(hull.every((s) => s.status === 'grid' && !s.boosting && s.uFlare === 0)).toBe(true);
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+});

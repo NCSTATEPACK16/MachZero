@@ -114,3 +114,50 @@ describe('nearerSide (the booster callout points at the pod facing the camera)',
     expect(nearerSide(new THREE.Vector3(-1.2, 0, 1), new THREE.Vector3(1.2, 0, 1), camera)).toBe(1);
   });
 });
+
+// ---- G2 step 1: the run-up (IMPLEMENTATION §G decision 13) ----
+
+import { BOOST_CYCLE, BOOST_ON, runUp, type RunUp } from '../previewMotion';
+
+describe('runUp', () => {
+  const out: RunUp = { throttle: -1, boosting: true };
+
+  it('ENGINE runs at full throttle without boosting, all the time', () => {
+    for (const t of [0, 0.4, 1.9, 2.9, 7.3]) {
+      expect(runUp('engine', t, false, out)).toBe(out); // into the passed object
+      expect(out).toEqual({ throttle: 1, boosting: false });
+    }
+  });
+
+  it('BOOSTER runs at full throttle and boosts for 1.2 s of every 3.0 s', () => {
+    expect(BOOST_CYCLE).toBe(3.0);
+    expect(BOOST_ON).toBe(1.2);
+    let on = 0;
+    let starts = 0;
+    let was = false;
+    const dt = 1 / 600;
+    for (let t = 0; t < 9 - 1e-9; t += dt) {
+      runUp('booster', t, false, out);
+      expect(out.throttle).toBe(1);
+      if (out.boosting) on += dt;
+      if (out.boosting && !was) starts++;
+      was = out.boosting;
+    }
+    expect(on).toBeCloseTo(3 * 1.2, 1);
+    expect(starts).toBe(3); // one boost start per cycle: the flare kicks each time
+    // A run-up first, then the boost.
+    expect(runUp('booster', 0.1, false, out).boosting).toBe(false);
+    expect(runUp('booster', 2.5, false, out).boosting).toBe(true);
+  });
+
+  it('every other slot, and no focus, idles (today\'s look)', () => {
+    for (const slot of ['stabilizer', 'hull', 'aero', null] as const)
+      for (const t of [0, 2.5]) expect(runUp(slot, t, false, out)).toEqual({ throttle: 0, boosting: false });
+  });
+
+  it('reduced motion: the booster holds a steady boost instead of cycling; ENGINE and the rest are unchanged', () => {
+    for (const t of [0, 0.5, 1.7, 2.5, 4.1]) expect(runUp('booster', t, true, out)).toEqual({ throttle: 1, boosting: true });
+    expect(runUp('engine', 2.5, true, out)).toEqual({ throttle: 1, boosting: false });
+    expect(runUp('hull', 2.5, true, out)).toEqual({ throttle: 0, boosting: false });
+  });
+});

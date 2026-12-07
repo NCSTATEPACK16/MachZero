@@ -41,7 +41,7 @@ describe('ShipPreview per-frame work (IMPLEMENTATION §G rules)', () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync(new URL('../ShipPreview.ts', import.meta.url), 'utf8');
     // render() and the helpers it calls every frame.
-    for (const sig of ['  render(renderer: THREE.WebGLRenderer', '  private pulseHighlight(', '  private projectAnchors(']) {
+    for (const sig of ['  render(renderer: THREE.WebGLRenderer', '  private runUp(', '  private pulseHighlight(', '  private projectAnchors(']) {
       const body = methodBody(src, sig);
       expect(body).not.toMatch(/\bnew\s+[A-Z]/);
       expect(body).not.toMatch(/\.clone\(\)/);
@@ -354,6 +354,97 @@ describe('ShipPreview variant highlight (decision 2)', () => {
     for (const m of lit(eng)) expect(m.emissive.getHex()).not.toBe(0);
     // The hull's part keeps the assembly's own materials, untinted.
     for (const m of lit(materialsOf(asm.parts.hull))) expect(m.emissive.getHex()).toBe(0);
+    p.dispose();
+  });
+});
+
+// ---- G2 step 1: the run-up (IMPLEMENTATION §G decision 13) ----
+
+import type { ShipState } from '../../core/contracts';
+
+/** The display ship the model reads, and the flame's uniforms. */
+function shipOf(p: ShipPreview): ShipState {
+  return p.model!.ship;
+}
+function flame(p: ShipPreview): { uLen: number; uFlare: number } {
+  const u = (p.model as unknown as { flameMat: THREE.ShaderMaterial }).flameMat.uniforms;
+  return { uLen: u.uLen.value as number, uFlare: u.uFlare.value as number };
+}
+
+describe('ShipPreview run-up (decision 13)', () => {
+  it('ENGINE focused: the display ship runs live at full throttle and the flame stretches past idle', async () => {
+    const p = new ShipPreview(new THREE.Texture());
+    const r = stubRenderer();
+    p.setLoadout(fit(), await shipAssets());
+    let t = run(p, r, 1, 0.5);
+    const idle = flame(p).uLen;
+    expect(shipOf(p).status).toBe('grid');
+    p.setFocus('engine');
+    t = run(p, r, t, 0.6);
+    expect(shipOf(p).status).toBe('racing');
+    expect(shipOf(p).lastControls.throttle).toBe(1);
+    expect(shipOf(p).boosting).toBe(false);
+    expect(flame(p).uLen).toBeGreaterThan(idle + 0.5);
+    // Back to idle (today's look) on another slot.
+    p.setFocus('hull');
+    run(p, r, t, 0.6);
+    expect(shipOf(p).status).toBe('grid');
+    expect(shipOf(p).lastControls.throttle).toBe(0);
+    expect(flame(p).uLen).toBeLessThan(idle + 0.2);
+    p.dispose();
+  });
+
+  it('BOOSTER focused: it boosts for 1.2 s of every 3 s, the flare kicking at each boost start', async () => {
+    const p = new ShipPreview(new THREE.Texture());
+    const r = stubRenderer();
+    p.setLoadout(fit(), await shipAssets());
+    p.setFocus('booster');
+    let t = 1;
+    let on = 0;
+    let starts = 0;
+    let was = false;
+    let flareAtStart = 0;
+    for (let i = 0; i < 6 * 60; i++) {
+      p.render(r, 0, 0, 800, 400, (t += 1 / 60));
+      const b = shipOf(p).boosting;
+      if (b) on++;
+      if (b && !was) {
+        starts++;
+        flareAtStart = Math.max(flareAtStart, flame(p).uFlare);
+      }
+      was = b;
+    }
+    expect(starts).toBe(2);
+    expect(on / 60).toBeCloseTo(2.4, 0);
+    expect(flareAtStart).toBeGreaterThan(0);
+    p.dispose();
+  });
+
+  it('reduced motion: the booster holds a steady boost', async () => {
+    const p = new ShipPreview(new THREE.Texture());
+    p.reducedMotion = true;
+    const r = stubRenderer();
+    p.setLoadout(fit(), await shipAssets());
+    p.setFocus('booster');
+    let t = 1;
+    for (let i = 0; i < 4 * 60; i++) {
+      p.render(r, 0, 0, 800, 400, (t += 1 / 60));
+      expect(shipOf(p).boosting).toBe(true);
+    }
+    p.dispose();
+  });
+
+  it('the run-up follows the model through a loadout change (a preview rebuilds the ship)', async () => {
+    const p = new ShipPreview(new THREE.Texture());
+    const r = stubRenderer();
+    const assets = await shipAssets();
+    p.setLoadout(fit(), assets);
+    p.setFocus('engine');
+    const t = run(p, r, 1, 0.2);
+    p.setLoadout(fit({ engine: 2 }), assets);
+    run(p, r, t, 0.1);
+    expect(shipOf(p).status).toBe('racing');
+    expect(shipOf(p).lastControls.throttle).toBe(1);
     p.dispose();
   });
 });
