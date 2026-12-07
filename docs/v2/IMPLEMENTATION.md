@@ -3636,6 +3636,7 @@ SPEC §13 says what and why. This section is the how. The owner picked prototype
   - The wall's strips sit in its lower 2 m: the camera looks down at the ship, so higher strips would be out of frame.
   - **The prewarmed ship stays on the turntable through a race** (one ship's materials, `hangar` on only), so coming back to the menu does not rebuild it.
   - `ShipPreview.model` is public; the e2e reads the flame through it.
+  - **A G1 fix found by G2's gate:** the hangar's layout hook listened for resizes and HUD SIZE changes from a plain effect, which runs after the next paint. A change landing in between was missed for good. With G2's heavier frames in SwiftShader, the HUD XL e2e lost that race every time. The hook now listens from a layout effect and re-reads once when it starts listening (`Hangar.tsx`, `useLayout`). G1's branch still has the latent race; it is fixed here.
 - **Library facts checked** (Context7 is not available):
   - three r186 `WebGLRenderer.compileAsync`: read in `node_modules/three/src/renderers/WebGLRenderer.js`. It compiles the scene's materials; shadow depth materials are not part of it. The garage's depth programs already exist by then: the programs check passes in Chromium.
   - `Material.forceSinglePass`, `vertexColors` with a 4-component colour (the `vertexAlphas` define) and `AdditiveBlending`: confirmed by the unit tests and by the draw-call count in Chromium.
