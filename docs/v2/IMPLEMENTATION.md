@@ -3427,7 +3427,7 @@ SPEC §13 says what and why. This section is the how. The owner picked prototype
 
 ---
 
-### G1 — The Hangar Bay screen — 🔲 TO BUILD
+### G1 — The Hangar Bay screen — 🟡 BUILT, waiting on the owner's device gates (branch `v2/g1-hangar-layout`)
 
 **Build steps** (tests first, one commit per step; push after step 7 so a stop loses little):
 
@@ -3505,12 +3505,54 @@ SPEC §13 says what and why. This section is the how. The owner picked prototype
 
 **G1 done when:**
 - [ ] Every step's tests pass, the old garage's e2e pass untouched with `hangar` off, and CI is green.
-- [ ] Garage draw calls on desktop equal the old garage's for the same loadout. Programs +0. App JS within the `G` line.
-- [ ] The callout lines track on all six chassis at every tier and variant (e2e), and the poses are tuned by screenshot.
+- [x] Garage draw calls on desktop equal the old garage's for the same loadout. Programs +0. App JS within the `G` line.
+- [x] The callout lines track on all six chassis at every tier and variant (e2e), and the poses are tuned by screenshot.
 - [ ] **The owner approves the layout's look** on the iPhone 18 Pro Max and the iPad Air 11".
 - [ ] **The owner uses the garage by pad only and by touch only** on both devices: buy, fit, refit, cancel, switch ship, paint, items, and leave.
 - [ ] **Garage fps, both devices:** Settings → Graphics → PERFORMANCE PANEL; with `hangar` off, open the garage, wait 20 s, leave and screenshot "last garage" (**the baseline**); then the same with `hangar` on, with ENGINE picked. Both readings must be 60 fps, and the new p95 must be ≤ the baseline + 1 ms.
 - [ ] **WebKit check:** the callout lines move on the iPhone (the `baseVal` write). If they do not, fall back to `setAttribute` with numbers formatted into a reused buffer, and record it.
+
+**G1 as built (2026-12-07):**
+
+- **Branch and base.** `v2/g1-hangar-layout`, one commit per step (0–12). The spec branch `claude/zen-knuth-uw6y2i` was **not merged** into `main` when G1 started, so G1 is **branched from it**; the PR into `main` carries the spec's commit too.
+- **What is on screen** (with `?features=hangar`): the header (‹ MENU, HANGAR BAY / GARAGE, ‹ SHIP ›, credits); the hero stage with four or five chips and their leader lines; the performance panel (five bars, deltas, "Preview: …" / "As fitted"); the bottom panel with UPGRADES · PAINT · ITEMS, CANCEL and the one action button; the upgrade path (four columns, A/B forks with `expansion`).
+- **Files:** `ui/screens/hangar/{Hangar,Callouts,UpgradePath,Performance,ShipSwitcher}.tsx`, `ui/hangar.css`, `ui/hangarModel.ts`, `graphics/previewMotion.ts`, `core/GaragePerf.ts`, `e2e/hangar.spec.ts`, `e2e/helpers/pad.ts`; changes in `ShipPreview`, `ShipAssembly`, `GraphicsSystem`, `App`, `InputManager`, `PerfOverlay`, `FrameStats`, `features`, `UI.tsx`, `check-size`, `perf-desktop`. The old `Garage.tsx` only lost the pieces moved to `garageShared.tsx` (unchanged).
+- **The poses as tuned** (screenshots of all six chassis at 1280 × 800: `docs/v2/shots/g1/poses-engine.jpg`, `poses-aero.jpg`). The heavy ships already fill the stage, so the zoom bumps stay small:
+
+  | Slot | yaw | pitch | zoom | Change from the starting table |
+  |---|---|---|---|---|
+  | Engine | 0.45 | 0.12 | 0.15 | zoom 0.1 → 0.15 |
+  | Booster | 0.95 | 0.08 | 0.05 | yaw 1.05 → 0.95, pitch 0.05 → 0.08, zoom 0 → 0.05 (more of the pod, three-quarter) |
+  | Stabilizer | 0.6 | 0.4 | 0 | — |
+  | Hull | 1.57 | 0.2 | 0 | — |
+  | Aero | 2.55 | 0.25 | 0.15 | zoom 0.1 → 0.15 |
+
+- **Desktop garage, before and after** (`perf-desktop --garage --quality high --seconds 15`, this container's SwiftShader; its fps is CPU-bound and says nothing about a device, so the counts are the check):
+
+  | Loadout (COMET) | Garage | fps | p95 ms | draw calls | triangles | programs (menu → garage) |
+  |---|---|---|---|---|---|---|
+  | Prototype B + Aero | old (`expansion`) | 12.2 | 83.4 | 46 | 14.1k | 45 → 56 |
+  | Prototype B + Aero | hangar, ENGINE picked | 9.7 | 100.1 | **46** | **14.1k** | **45 → 56** |
+  | Stock | old (`expansion`) | 12.8 | 83.4 | 45 | 12.6k | 45 → 56 |
+  | Stock | hangar, ENGINE picked | 10.9 | 99.9 | **45** | **12.6k** | **45 → 56** |
+
+  Draw calls, triangles and programs are **+0**. The lower SwiftShader fps follows the larger stage (the hero view is about two-thirds of the screen, today's turntable about half) filled on the CPU; the device readings are the gate.
+- **Sizes** (`npm run size` at the hand-off): app JS **446.9 KB** gzip (422.4 KB in play, 24.5 KB on demand), from 440.9 KB on `b930745`; **G so far +6.0 KB of +12.0 KB**; M6 frozen at +41.4 of 45 KB; Rapier 1,605.7 KB (unchanged); `public/game` 1,577.4 KB (unchanged).
+- **Deviations from the plan (all small, recorded here):**
+  - `GLIDE_RATE` is **5.5/s**, not 4/s: at 4/s a half turn takes 1.06 s to come within 0.05 rad; 5.5/s meets the spec's "within 0.05 rad in about 0.8 s".
+  - The no-allocation test is a **source check** of `render()`, `pulseHighlight()` and `projectAnchors()` (no `new`, no `.clone()`, no closures), with a stub-renderer run beside it, instead of counting constructions.
+  - `GaragePerf` skips the first 500 ms of a visit (the model build and the first compile), so "last garage" reads the steady state.
+  - `check-size`'s M6 line is **frozen** at the build before G (G's growth is subtracted), so G's 12 KB does not eat M6's finished 45 KB budget.
+  - The highlight copies get **the original's own `onBeforeCompile` and `customProgramCacheKey`** (the same hook and key as re-hooking through `withVertexAO`, without exporting it). Reduced motion holds the highlight steady at 70 % instead of pulsing (the spec was silent).
+  - A card for a part you cannot afford shows its **price**; the action button says NEED n MORE (a card has no room for both).
+  - The layout is chosen in JS (`hangarLayout(width, height, hudXl)`, unit-tested), because HUD SIZE is a class on `<html>` that a media query cannot see. Compact's bottom panel is 37 % (UPGRADES) and 55 % (PAINT, ITEMS); with the 55 % panel the chip column scrolls, and a chip scrolled out of view hides its line.
+  - Focus after a pick or a fit moves in a **layout effect**, and the request waits until its target can take focus: Preact flushes a render's pending plain effects at the start of the next render, so a quick Enter on a chip then a card lost the move (found by step 9's keyboard test).
+  - In the wide layout the hull chip's d-pad down goes to the selected tab (`data-nav-down`): the cards sit right below it, so spatial navigation skipped the tabs.
+  - `perf-desktop` now stops vite with its `npx` wrapper (a process group); before, the port stayed taken after a run (also in race mode, on `main`).
+- **Library facts checked** (Context7 is not available in this container): Preact's effect flush, by running it in Chromium (above); `line.x2.baseVal.value = n` in Chromium 153 through Playwright (**WebKit not checked: the owner's iPhone run is the check**); Playwright touch through CDP `Input.dispatchTouchEvent` (one and two fingers, as `touch.spec` does) and the pad through a mocked `navigator.getGamepads` (`e2e/helpers/pad.ts`); three.js r186 `Material.copy` and `customProgramCacheKey` read in `node_modules/three/src` (the design session) and confirmed by the render matrix (programs do not rise).
+- **Tests:** unit (`hangarModel`, `previewMotion`, `ShipAssembly` anchors, `ShipPreview` focus / poses / anchors / highlight with a stub renderer, `GaragePerf`, `garageShipStep`, `hangarLayout`, `features`); e2e `hangar.spec.ts` (the port of garage.spec's first test; chips, lines and poses; touch at 956 × 440 and 1180 × 820; pad and keyboard; ITEMS by pad; reduced motion, colour-blind, HUD XL; the render matrix on Low, Med and High; GPU memory). The old garage's e2e (`garage`, `touch`, `items`) and every race spec pass untouched with `hangar` off.
+- **Shots:** `docs/v2/shots/g1/` — UPGRADES with a preview, PAINT and ITEMS at 956 × 440 (`iphone-`), 1180 × 820 (`ipad-`) and 1280 × 800 (`desktop-`), and the two pose sheets.
+- **Owner's gates, still open:** the look on the iPhone and the iPad; garage use by pad only and by touch only; the garage fps readings (old garage first as the baseline, then the hangar with ENGINE picked; p95 ≤ baseline + 1 ms, 60 fps); the WebKit check of the lines.
 
 ### G2 — The extras: hangar staging, run-up, the fit moment — 🔲 TO BUILD (stacked on G1)
 

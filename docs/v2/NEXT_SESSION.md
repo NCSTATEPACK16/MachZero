@@ -1,6 +1,15 @@
-# Next-session brief: MachZero (2.0 live, iOS 1.1.0; M6 audio done: M6a–M6d merged, #57 on 2026-12-01; the Garage redesign "Hangar Bay" is specified (SPEC §13, IMPLEMENTATION §G, 2026-12-07); next: build G1 and G2; later the X4–X6 world looks when their images arrive)
+# Next-session brief: MachZero (2.0 live, iOS 1.1.0; M6 audio done: M6a–M6d merged, #57 on 2026-12-01; the Garage redesign "Hangar Bay" is specified (SPEC §13, IMPLEMENTATION §G, 2026-12-07); G1 is built (`v2/g1-hangar-layout`, PR open, waiting on the owner's device gates); next: G2; later the X4–X6 world looks when their images arrive)
 
 **MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is merged** (#56, 2026-11-29, its listening checklist blank: M6d's PR carries the listening approval of the whole sound set). **M6d is merged** (#57, 2026-12-01): the engine voices, the rivals, the ambience, the crowd, the echo, the mix, the meter; `music` removed as a flag with v1's graph. **M6 is done.** **The Garage redesign is specified** (layout A "Hangar Bay": SPEC §13, IMPLEMENTATION §G, 2026-12-07). **Next: build G1 and G2** (see "Next: build the Hangar Bay garage" below). The 2.1 prompt at the bottom of this file continues the world looks.
+
+## G1 built: the Hangar Bay screen (2026-12-07, branch `v2/g1-hangar-layout`, PR into `main`)
+
+- **Behind the `hangar` flag** (off): `?features=hangar,expansion` on the web, `VITE_FEATURES=hangar,expansion npm run ios:sync` for a device build. With the flag off nothing changes: the old garage's e2e and every race spec pass untouched.
+- **Branched from the unmerged spec branch** `claude/zen-knuth-uw6y2i` (the PR says so); merging G1 brings the spec in too.
+- **What it is:** the ship as the hero with a callout chip per slot and leader lines that track the parts; picking a chip or a card poses the ship on that part and pulses it cyan (A), magenta (B) or white; the performance panel with deltas; the upgrade path with preview-then-fit (FIT at once, BUY & FIT through today's confirm dialog); Ⓑ / Escape steps dialog → preview → garage; ‹ SHIP › and LT / RT switch ships; UPGRADES · PAINT · ITEMS; wide, compact (iPhone landscape, HUD XL) and narrow layouts; the perf panel's "last garage" readout.
+- **Desktop counts:** draw calls, triangles and programs +0 against the old garage (IMPLEMENTATION §G "G1 as built" has the table, the tuned poses, the sizes and every deviation).
+- **Waiting on the owner:** the look on the iPhone and the iPad (shots in `docs/v2/shots/g1/`); garage use by pad only and by touch only; garage fps (Settings → Graphics → PERFORMANCE PANEL; open the garage, 20 s, leave, screenshot "last garage"; first with `hangar` off as the baseline, then on with ENGINE picked; 60 fps and p95 ≤ baseline + 1 ms); the callout lines move on the iPhone (the WebKit `baseVal` check).
+- **Next:** G2 on `v2/g2-hangar-extras`, stacked on G1 (the run-up, the fit moment, hangar staging): the prompt below still applies.
 
 ## Next: build the Hangar Bay garage, G1 then G2 (specified 2026-12-07)
 
