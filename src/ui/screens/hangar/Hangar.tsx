@@ -39,12 +39,15 @@ export function hangarLayout(width: number, height: number, hudXl: boolean): Han
 function useLayout(): HangarLayout {
   const read = () => hangarLayout(window.innerWidth, window.innerHeight, document.documentElement.classList.contains('mz-hud-xl'));
   const [layout, setLayout] = useState<HangarLayout>(read);
-  useEffect(() => {
+  // A layout effect, and a fresh read once listening: a plain effect waits for the next paint, and a resize or a HUD SIZE
+  // change landing between the first render and the listeners would otherwise be missed for good.
+  useLayoutEffect(() => {
     const on = () => setLayout(read());
     window.addEventListener('resize', on);
     // HUD SIZE changes a class on <html>.
     const mo = new MutationObserver(on);
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    on();
     return () => {
       window.removeEventListener('resize', on);
       mo.disconnect();
