@@ -1,0 +1,83 @@
+/**
+ * The garage turntable's motion (IMPLEMENTATION §G decisions 1 and 10): the slot poses, the glide to a pose, and the
+ * projection of a part's anchor onto the stage for the callout lines. Pure and allocation-free (module scratch
+ * objects only), so it is tested in Node and runs every frame.
+ */
+import * as THREE from 'three';
+import type { PartSlot } from '../core/contracts';
+
+/** The turntable's view: yaw (turntable rotation.y; 0 shows the rear), pitch (rad, + = from above), zoom (log, + = closer). */
+export interface View {
+  yaw: number;
+  pitch: number;
+  zoom: number;
+}
+
+/**
+ * A pose per slot: the view that shows that part. The camera looks at the ship's rear at yaw 0 (ships face −Z), so the
+ * engine sits near 0 and the nose (Aero) near π. Tuned by screenshot on all six chassis (G1 step 12).
+ */
+export const POSES: Readonly<Record<PartSlot, Readonly<View>>> = {
+  engine: { yaw: 0.45, pitch: 0.12, zoom: 0.1 },
+  booster: { yaw: 1.05, pitch: 0.05, zoom: 0 },
+  stabilizer: { yaw: 0.6, pitch: 0.4, zoom: 0 },
+  hull: { yaw: 1.57, pitch: 0.2, zoom: 0 },
+  aero: { yaw: 2.55, pitch: 0.25, zoom: 0.1 },
+};
+
+/**
+ * Glide rate (1/s). The spec's starting figure was 4/s; at 4/s a half-turn takes 1.06 s to come within 0.05 rad, so
+ * the rate is 5.5/s, which does it in 0.8 s (the spec's "within 0.05 rad in about 0.8 s").
+ */
+export const GLIDE_RATE = 5.5;
+
+const TAU = Math.PI * 2;
+
+/** An angle in (-π, π]. */
+export function wrapAngle(a: number): number {
+  let r = a % TAU;
+  if (r <= -Math.PI) r += TAU;
+  else if (r > Math.PI) r -= TAU;
+  return r;
+}
+
+/** `from` moved fraction `k` of the short way round towards `to` (k = 1 lands on it, whatever turn `from` is on). */
+export function approachAngle(from: number, to: number, k: number): number {
+  return from + wrapAngle(to - from) * k;
+}
+
+/** One frame of the glide towards `pose`; reduced motion cuts straight to it. Mutates `view`. */
+export function glide(view: View, pose: Readonly<View>, dt: number, reduced: boolean): void {
+  if (reduced) {
+    view.yaw = approachAngle(view.yaw, pose.yaw, 1);
+    view.pitch = pose.pitch;
+    view.zoom = pose.zoom;
+    return;
+  }
+  const k = 1 - Math.exp(-GLIDE_RATE * dt);
+  view.yaw = approachAngle(view.yaw, pose.yaw, k);
+  view.pitch += (pose.pitch - view.pitch) * k;
+  view.zoom += (pose.zoom - view.zoom) * k;
+}
+
+const scratch = new THREE.Vector3();
+
+/**
+ * Project a world point through `camera` into a `w` × `h` rect: writes x and y (CSS px from the rect's top left) and
+ * visible (1 or 0: 0 behind the camera or outside the rect) at `out[i * 3 ..]`.
+ */
+export function projectToRect(p: THREE.Vector3, camera: THREE.Camera, w: number, h: number, out: Float32Array, i: number): void {
+  const v = scratch.copy(p).project(camera);
+  const o = i * 3;
+  out[o] = (v.x * 0.5 + 0.5) * w;
+  out[o + 1] = (0.5 - v.y * 0.5) * h;
+  out[o + 2] = v.z > -1 && v.z < 1 && v.x >= -1 && v.x <= 1 && v.y >= -1 && v.y <= 1 ? 1 : 0;
+}
+
+/** 0 when world point `a` is nearer the camera than `b` (by view depth), else 1. */
+export function nearerSide(a: THREE.Vector3, b: THREE.Vector3, camera: THREE.Camera): 0 | 1 {
+  const za = scratch.copy(a).applyMatrix4(camera.matrixWorldInverse).z;
+  const zb = scratch.copy(b).applyMatrix4(camera.matrixWorldInverse).z;
+  // View space looks down −Z: the nearer point has the larger (less negative) z.
+  return za >= zb ? 0 : 1;
+}

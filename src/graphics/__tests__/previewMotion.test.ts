@@ -1,0 +1,116 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { PART_SLOTS } from '../../content/parts';
+import { GLIDE_RATE, POSES, approachAngle, glide, nearerSide, projectToRect, wrapAngle } from '../previewMotion';
+
+describe('wrapAngle / approachAngle', () => {
+  it('wraps into (-π, π]', () => {
+    expect(wrapAngle(0)).toBe(0);
+    expect(wrapAngle(Math.PI)).toBeCloseTo(Math.PI);
+    expect(wrapAngle(-Math.PI)).toBeCloseTo(Math.PI);
+    expect(wrapAngle(3 * Math.PI / 2)).toBeCloseTo(-Math.PI / 2);
+    expect(wrapAngle(-7)).toBeCloseTo(-7 + 2 * Math.PI);
+  });
+
+  it('goes the short way round, however many turns the yaw has made', () => {
+    // From just below a full turn to just above zero: forward by a little, not back by almost 2π.
+    const from = 2 * Math.PI - 0.1;
+    const to = 0.1;
+    expect(approachAngle(from, to, 1)).toBeCloseTo(from + 0.2);
+    expect(approachAngle(from, to, 0.5)).toBeCloseTo(from + 0.1);
+    // Many turns in (the auto-spin adds up): still the short way.
+    expect(approachAngle(20 * Math.PI + 0.3, 0.1, 1)).toBeCloseTo(20 * Math.PI + 0.1);
+  });
+});
+
+describe('glide (pose on select, IMPLEMENTATION §G decision 1)', () => {
+  const settle = (fps: number, from: { yaw: number; pitch: number; zoom: number }, seconds: number) => {
+    const v = { ...from };
+    const pose = POSES.engine;
+    for (let t = 0; t < seconds; t += 1 / fps) glide(v, pose, 1 / fps, false);
+    return { v, pose };
+  };
+
+  it('every slot has a pose inside the orbit clamps', () => {
+    for (const s of PART_SLOTS) {
+      const p = POSES[s];
+      expect(p.pitch).toBeGreaterThanOrEqual(-0.18);
+      expect(p.pitch).toBeLessThanOrEqual(0.55);
+      expect(p.zoom).toBeGreaterThanOrEqual(-0.45);
+      expect(p.zoom).toBeLessThanOrEqual(0.4);
+    }
+  });
+
+  for (const fps of [60, 30]) {
+    it(`converges within 0.05 rad in 0.8 s from the far side (${fps} fps)`, () => {
+      const far = { yaw: POSES.engine.yaw + Math.PI - 0.01, pitch: -0.18, zoom: -0.45 };
+      const { v, pose } = settle(fps, far, 0.8);
+      expect(Math.abs(wrapAngle(v.yaw - pose.yaw))).toBeLessThan(0.05);
+      expect(Math.abs(v.pitch - pose.pitch)).toBeLessThan(0.05);
+      expect(Math.abs(v.zoom - pose.zoom)).toBeLessThan(0.05);
+    });
+  }
+
+  it('is smooth: the first step moves only part of the way', () => {
+    const v = { yaw: 0, pitch: 0, zoom: 0 };
+    glide(v, { yaw: 1, pitch: 0, zoom: 0 }, 1 / 60, false);
+    expect(v.yaw).toBeCloseTo(1 - Math.exp(-GLIDE_RATE / 60), 5);
+  });
+
+  it('reduced motion cuts straight to the pose', () => {
+    const v = { yaw: 5, pitch: 0.5, zoom: -0.3 };
+    const pose = POSES.aero;
+    glide(v, pose, 1 / 60, true);
+    expect(wrapAngle(v.yaw - pose.yaw)).toBeCloseTo(0);
+    expect(v.pitch).toBe(pose.pitch);
+    expect(v.zoom).toBe(pose.zoom);
+  });
+});
+
+describe('projectToRect (callout anchors)', () => {
+  const camera = new THREE.PerspectiveCamera(28, 800 / 400, 0.1, 100);
+  camera.position.set(0, 3.6, 11.5);
+  camera.lookAt(0, -0.35, 0);
+  camera.updateMatrixWorld();
+  const out = new Float32Array(6);
+
+  it('maps the look-at point to the centre of the rect, in CSS pixels from its top left', () => {
+    projectToRect(new THREE.Vector3(0, -0.35, 0), camera, 800, 400, out, 0);
+    expect(out[0]).toBeCloseTo(400, 3);
+    expect(out[1]).toBeCloseTo(200, 3);
+    expect(out[2]).toBe(1);
+  });
+
+  it('up is up on screen and right is right', () => {
+    projectToRect(new THREE.Vector3(1, 0.5, 0), camera, 800, 400, out, 1);
+    expect(out[3]).toBeGreaterThan(400);
+    expect(out[4]).toBeLessThan(200);
+    expect(out[5]).toBe(1);
+  });
+
+  it('hides a point behind the camera or outside the rect', () => {
+    projectToRect(new THREE.Vector3(0, 3.6, 20), camera, 800, 400, out, 0);
+    expect(out[2]).toBe(0);
+    projectToRect(new THREE.Vector3(40, 0, 0), camera, 800, 400, out, 0);
+    expect(out[2]).toBe(0);
+  });
+
+  it('allocates nothing (writes into the array it is given)', () => {
+    const before = out.slice();
+    const r = projectToRect(new THREE.Vector3(0, 0, 0), camera, 800, 400, out, 0);
+    expect(r).toBeUndefined();
+    expect(out).not.toEqual(before);
+  });
+});
+
+describe('nearerSide (the booster callout points at the pod facing the camera)', () => {
+  const camera = new THREE.PerspectiveCamera(28, 2, 0.1, 100);
+  camera.position.set(5, 1, 0);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+
+  it('picks the side closer to the camera', () => {
+    expect(nearerSide(new THREE.Vector3(1.2, 0, 1), new THREE.Vector3(-1.2, 0, 1), camera)).toBe(0);
+    expect(nearerSide(new THREE.Vector3(-1.2, 0, 1), new THREE.Vector3(1.2, 0, 1), camera)).toBe(1);
+  });
+});
