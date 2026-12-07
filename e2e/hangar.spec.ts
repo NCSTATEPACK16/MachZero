@@ -549,3 +549,83 @@ test.describe('comfort', () => {
     expect(errors, errors.join('\n')).toEqual([]);
   });
 });
+// §G G1 step 11: the render matrix under the flag. Every chassis × tier × variant renders in the hangar with the lines
+// drawn to every slot and a highlight on, the shader programs do not rise while focus and highlights cycle, and
+// cycling ships does not grow GPU memory.
+for (const quality of ['low', 'med', 'high'] as const) {
+  test(`the hangar renders every chassis, part tier and variant with lines and highlights on ${quality}`, async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = collectErrors(page);
+    await page.goto(URL('hangar,expansion', quality));
+    await expect(screen(page)).toHaveAttribute('data-screen', 'create', { timeout: 60_000 });
+    await page.evaluate(() => {
+      const d = (window as unknown as { __machzero: Debug & { app: { buyPart(s: string, t: number, v?: string): string } } }).__machzero;
+      d.app.createProfile('PARTS', 2, 'classic');
+      d.grantCredits(200_000);
+      for (const t of [1, 2, 3]) {
+        for (const s of ['engine', 'booster', 'stabilizer', 'hull']) for (const v of ['a', 'b']) d.app.buyPart(s, t, v);
+        d.app.buyPart('aero', t);
+      }
+    });
+    await page.getByRole('button', { name: /^GARAGE/ }).click();
+    await expect(page.locator('[data-hangar]')).toBeVisible();
+    const slots = ['engine', 'booster', 'stabilizer', 'hull', 'aero'] as const;
+    let base = 0;
+    let n = 0;
+    for (const id of ['dart', 'wisp', 'comet', 'arrow', 'titan', 'bastion']) {
+      for (const tier of [0, 1, 2, 3]) {
+        for (const variant of tier === 0 ? ['a'] : ['a', 'b']) {
+          const fitted = await page.evaluate(
+            ([c, t, v]) => {
+              const d = (window as unknown as { __machzero: { app: { selectChassis(c: string): void; equipPart(s: string, t: number, v?: string): boolean } } }).__machzero;
+              d.app.selectChassis(c as string);
+              const ok = ['engine', 'booster', 'stabilizer', 'hull'].map((s) => d.app.equipPart(s, t as number, v as string));
+              return [...ok, d.app.equipPart('aero', t as number)].every(Boolean);
+            },
+            [id, tier, variant] as const,
+          );
+          expect(fitted, `${id} tier ${tier} variant ${variant} fits`).toBe(true);
+          // A highlight on (a different slot each fit), then a drawn frame with a line to every slot.
+          const slot = slots[n++ % slots.length];
+          await page.locator(`[data-chip="${slot}"]`).click();
+          await expect.poll(() => dbg(page, (d) => d.app.graphics.preview?.focus ?? null)).toBe(slot);
+          await frames(page);
+          const drawn = await lines(page);
+          expect(drawn.lines.filter((l) => l.visible).map((l) => l.slot), `${id} ${tier}${variant} lines`).toEqual([...slots]);
+          // The first ship, fully cycled, has compiled every program the hangar needs.
+          if (id === 'dart' && tier === 3 && variant === 'b') base = await dbg(page, (d) => d.programs());
+        }
+      }
+      await expect(page.locator('[data-ship-name]')).toHaveText(id.toUpperCase());
+    }
+    for (const slot of slots) {
+      await page.locator(`[data-chip="${slot}"]`).click();
+      await frames(page);
+    }
+    expect(await dbg(page, (d) => d.programs()), 'programs after cycling focus and highlights').toBeLessThanOrEqual(base);
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+}
+
+test('cycling ships in the hangar with a highlight on does not grow GPU memory', async ({ page }) => {
+  const errors = collectErrors(page);
+  await toHangar(page, 'hangar,expansion');
+  await page.locator('[data-chip="engine"]').click();
+  await card(page, '2b').click(); // a preview, so the highlight follows the previewed part through the rebuilds
+  const mem = () => dbg(page, (d) => d.memory());
+  const cycle = async () => {
+    for (const id of ['dart', 'wisp', 'comet', 'arrow', 'titan', 'bastion']) {
+      await page.evaluate((c) => (window as unknown as { __machzero: Debug }).__machzero.app.selectChassis(c), id);
+      await frames(page);
+      await expect(page.locator('[data-ship-name]')).toHaveText(id.toUpperCase());
+    }
+  };
+  await cycle();
+  const base = await mem();
+  await cycle();
+  await cycle();
+  const after = await mem();
+  expect(after.geometries).toBeLessThanOrEqual(base.geometries + 2);
+  expect(after.textures).toBeLessThanOrEqual(base.textures + 2);
+  expect(errors, errors.join('\n')).toEqual([]);
+});
