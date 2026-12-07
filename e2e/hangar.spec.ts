@@ -479,3 +479,73 @@ test.describe('pad and keyboard (1280 × 800)', () => {
     expect(errors, errors.join('\n')).toEqual([]);
   });
 });
+
+test.describe('comfort', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('reduced motion: a pick reaches the pose on the next frame', async ({ page }) => {
+    const errors = collectErrors(page);
+    await toHangar(page, 'hangar,expansion');
+    await dbg(page, (d) => ((d.app as unknown as { settings: { reducedMotion: { value: boolean } } }).settings.reducedMotion.value = true));
+    for (const slot of ['aero', 'booster', 'stabilizer'] as const) {
+      await page.locator(`[data-chip="${slot}"]`).click();
+      await frames(page);
+      expect(Math.abs(wrapAngle((await yaw(page)) - POSES[slot].yaw)), slot).toBeLessThan(1e-3);
+      expect(await dbg(page, (d) => d.app.graphics.preview!.view.pitch)).toBeCloseTo(POSES[slot].pitch, 5);
+    }
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+
+  test('colour-blind mode: the deltas use its good and bad colours with ▲ / ▼; B pips are striped', async ({ page }) => {
+    const errors = collectErrors(page);
+    await toHangar(page, 'hangar,expansion', 5000);
+    await dbg(page, (d) => ((d.app as unknown as { settings: { colorBlind: { value: boolean } } }).settings.colorBlind.value = true));
+    await expect(page.locator('html')).toHaveClass(/\bmz-cb\b/);
+    await page.locator('[data-chip="stabilizer"]').click();
+    await card(page, '3a').click();
+    const speed = page.locator('[data-stat="speed"] .mzh-delta');
+    const handling = page.locator('[data-stat="handling"] .mzh-delta');
+    await expect(speed).toContainText('▼');
+    await expect(handling).toContainText('▲');
+    expect(await speed.evaluate((e) => getComputedStyle(e).color)).toBe('rgb(255, 106, 0)'); // --mz-bad in colour-blind mode
+    expect(await handling.evaluate((e) => getComputedStyle(e).color)).toBe('rgb(61, 155, 255)'); // --mz-good
+    // A B part's pips carry the stripe, not only the colour.
+    await page.locator('[data-chip="engine"]').click();
+    await card(page, '2b').click();
+    await action(page).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: /BUY/ }).click();
+    await expect(page.locator('[data-chip="engine"] .mzh-pip.striped')).toHaveCount(3);
+    await expect(page.locator('[data-chip="booster"] .mzh-pip.striped')).toHaveCount(0);
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+
+  test('HUD SIZE extra large at 1180 × 820: the compact layout, nothing overlaps', async ({ page }) => {
+    await page.setViewportSize({ width: 1180, height: 820 });
+    const errors = collectErrors(page);
+    await toHangar(page, 'hangar,expansion');
+    await dbg(page, (d) => ((d.app as unknown as { settings: { hudSize: { value: string } } }).settings.hudSize.value = 'xl'));
+    await expect(page.locator('[data-hangar]')).toHaveAttribute('data-layout', 'compact');
+    await page.locator('[data-chip="engine"]').click();
+    await card(page, '1b').click();
+    const overlaps = await page.evaluate(() => {
+      const els = [...document.querySelectorAll<HTMLElement>('[data-hangar] button')].filter((e) => e.getClientRects().length > 0);
+      const path = document.querySelector('.mzh-path')!.getBoundingClientRect();
+      const out: string[] = [];
+      const rects = els.map((e) => ({ e, r: e.getBoundingClientRect() }));
+      for (let i = 0; i < rects.length; i++)
+        for (let j = i + 1; j < rects.length; j++) {
+          const a = rects[i].r;
+          const b = rects[j].r;
+          // Cards scrolled out of the path's box are clipped, not drawn over anything.
+          const clipped = (x: DOMRect, e: HTMLElement) => e.closest('.mzh-path') && (x.right <= path.left || x.left >= path.right);
+          if (clipped(a, rects[i].e) || clipped(b, rects[j].e)) continue;
+          if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) out.push(`${rects[i].e.textContent?.trim().slice(0, 20)} × ${rects[j].e.textContent?.trim().slice(0, 20)}`);
+        }
+      return out;
+    });
+    expect(overlaps).toEqual([]);
+    expect(await tooSmall(page)).toEqual([]);
+    expect(await sideways(page)).toBeLessThanOrEqual(0);
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+});
