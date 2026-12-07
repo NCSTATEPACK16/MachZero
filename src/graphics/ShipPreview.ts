@@ -20,6 +20,7 @@ const HOLD = 1.6;
 const PITCH = { min: -0.18, max: 0.55 } as const;
 const ZOOM = { min: -0.45, max: 0.4 } as const; // log scale of the camera distance (+ = closer)
 const SETTLE = 2.5; // 1/s
+const X_AXIS = new THREE.Vector3(1, 0, 0);
 
 /** The few fields ShipModel reads from a ship, for a ship that isn't racing. */
 function displayShip(loadout: Loadout): ShipState {
@@ -61,6 +62,10 @@ export class ShipPreview {
   private last = 0;
   private readonly baseCam = new THREE.Vector3(0, 3.6, 11.5);
   private readonly target = new THREE.Vector3(0, -0.35, 0);
+  // Scratch objects: render() allocates nothing per frame (IMPLEMENTATION §G rules).
+  private readonly tmpOffset = new THREE.Vector3();
+  private readonly tmpColor = new THREE.Color();
+  private readonly tmpSize = new THREE.Vector2();
 
   constructor(environment: THREE.Texture) {
     this.scene.environment = environment;
@@ -148,8 +153,8 @@ export class ShipPreview {
     }
     this.turntable.rotation.y = this.yaw;
     // Tilt around the target, then move along the view line for zoom.
-    const offset = this.baseCam.clone().sub(this.target);
-    offset.applyAxisAngle(new THREE.Vector3(1, 0, 0), -this.pitch);
+    const offset = this.tmpOffset.copy(this.baseCam).sub(this.target);
+    offset.applyAxisAngle(X_AXIS, -this.pitch);
     offset.multiplyScalar(Math.exp(-this.zoom));
     this.camera.position.copy(this.target).add(offset);
     this.camera.lookAt(this.target);
@@ -157,7 +162,7 @@ export class ShipPreview {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
 
-    const clear = renderer.getClearColor(new THREE.Color());
+    const clear = renderer.getClearColor(this.tmpColor);
     const alpha = renderer.getClearAlpha();
     renderer.setViewport(x, y, w, h);
     renderer.setScissor(x, y, w, h);
@@ -167,7 +172,7 @@ export class ShipPreview {
     this.disposeRetired();
     renderer.setScissorTest(false);
     renderer.setClearColor(clear, alpha);
-    const size = renderer.getSize(new THREE.Vector2());
+    const size = renderer.getSize(this.tmpSize);
     renderer.setViewport(0, 0, size.x, size.y);
   }
 

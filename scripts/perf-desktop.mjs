@@ -3,6 +3,7 @@
  * Desktop perf baseline (IMPLEMENTATION §V.7 step 0) and draw-call audit (step 1).
  *
  *   npm run build && node scripts/perf-desktop.mjs [--quality high,med,low] [--world neon-bay] [--seconds 25] [--port 4183] [--audit]
+ *   npm run build && node scripts/perf-desktop.mjs --garage [--features hangar,expansion] [--chassis comet] [--parts 3b] [--focus engine] [--seconds 15]
  *
  * Serves dist/ with `vite preview`, opens an 8-ship autopilot race on the world (Neon Bay by default) in headed-off Chrome on the real GPU
  * (ANGLE Metal on macOS), lets it run, then prints fps, p95, draw calls and triangles per preset (the race's
@@ -24,6 +25,15 @@ const audit = process.argv.includes('--audit');
 // The world to race (a world id from src/content/worlds.ts). `?world=` works whatever the feature flags say.
 const world = arg('--world', 'neon-bay');
 
+// --garage (IMPLEMENTATION §G): open the garage instead of a race, with every part bought and the given tier/variant
+// fitted in every slot ('0', '1a' … '3b'), optionally focus a slot (the new garage's poses), sample `seconds`, leave,
+// and print the visit's summary (the perf panel's "last garage"): fps, p50/p95/p99, calls, triangles, programs.
+const garage = process.argv.includes('--garage');
+const features = arg('--features', '');
+const chassis = arg('--chassis', 'comet');
+const fit = arg('--parts', '3b');
+const focus = arg('--focus', '');
+
 const server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { stdio: 'pipe' });
 await new Promise((resolve, reject) => {
   const t = setTimeout(() => reject(new Error('vite preview did not start')), 30_000);
@@ -38,6 +48,52 @@ await new Promise((resolve, reject) => {
 
 const browser = await chromium.launch({ headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu'] });
 const rows = [];
+if (garage) {
+  try {
+    for (const q of presets) {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+      await page.goto(`http://127.0.0.1:${port}/?perf=1&debug=1&dynres=0&quality=${q}${features ? `&features=${features}` : ''}`);
+      await page.waitForFunction(() => document.querySelector('[data-screen="create"]'), null, { timeout: 60_000 });
+      await page.evaluate(([c, key]) => {
+        const d = window.__machzero;
+        d.app.createProfile('PERF', 2, 'classic');
+        d.grantCredits(200_000);
+        for (const t of [1, 2, 3]) {
+          for (const s of ['engine', 'booster', 'stabilizer', 'hull']) for (const v of ['a', 'b']) d.app.buyPart(s, t, v);
+          d.app.buyPart('aero', t);
+        }
+        d.app.selectChassis(c);
+        const t = Number(key[0]);
+        const v = key[1] ?? 'a';
+        for (const s of ['engine', 'booster', 'stabilizer', 'hull']) d.app.equipPart(s, t, v);
+        d.app.equipPart('aero', t);
+      }, [chassis, fit]);
+      await page.waitForFunction(() => document.querySelector('[data-screen="menu"]'), null, { timeout: 30_000 });
+      const programsBefore = await page.evaluate(() => window.__machzero.programs());
+      await page.getByRole('button', { name: /^GARAGE/ }).click();
+      await page.waitForFunction(() => document.querySelector('[data-screen="garage"]'), null, { timeout: 30_000 });
+      if (focus) await page.locator(`[data-chip="${focus}"]`).click().catch(() => console.warn(`no chip ${focus} (old garage?)`));
+      await page.waitForTimeout(seconds * 1000);
+      const programsIn = await page.evaluate(() => window.__machzero.programs());
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => window.__machzero.garagePerf().last, null, { timeout: 10_000 });
+      const v = await page.evaluate(() => window.__machzero.garagePerf().last);
+      rows.push({ q, v, programsBefore, programsIn });
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    const gone = new Promise((r) => server.once('exit', r));
+    server.kill();
+    await gone;
+  }
+  console.log(`garage ${chassis} parts ${fit}${focus ? ` focus ${focus}` : ''} features ${features || '(defaults)'}`);
+  for (const { q, v, programsBefore, programsIn } of rows) {
+    const s = v.summary;
+    console.log(`${q.padEnd(5)} fps ${s.fps.toFixed(1)}  p50 ${s.p50.toFixed(1)}  p95 ${s.p95.toFixed(1)}  p99 ${s.p99.toFixed(1)} ms  draw calls ${v.calls}  triangles ${(v.triangles / 1000).toFixed(1)}k  programs ${programsBefore} → ${programsIn}`);
+  }
+  process.exit(0);
+}
 try {
   for (const q of presets) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });

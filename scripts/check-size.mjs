@@ -16,6 +16,10 @@ const CONTENT_BUDGET = 15 * 1024 * 1024;
 // toward the 600 KB app budget.
 const PRE_M6_APP_GZIP = 375.0 * 1024;
 const M6_BUDGET = 45 * 1024;
+// G, the Hangar Bay garage (IMPLEMENTATION §G rules): app JS (all of it, on-demand chunks included) may grow by at most
+// 12 KB gzip over the build before G while the old and the new garage both ship, and 8 KB once G3 removes the old one.
+const PRE_G_APP_GZIP = 440.9 * 1024;
+const G_BUDGET = 12 * 1024;
 const ON_DEMAND = /[\\/](SoundTest|fallback|presets)-[^\\/]*\.js$/;
 
 function walk(dir, out = []) {
@@ -51,9 +55,13 @@ const content = walk(join(root, 'public', 'game')).reduce((sum, f) => sum + stat
 
 console.log(`\napp JS (gzip): ${kb(appGzip)} / ${kb(APP_JS_GZIP_BUDGET)}`);
 const inPlay = appGzip - onDemandGzip;
-const m6 = inPlay - PRE_M6_APP_GZIP;
+// M6 is done: its line stops at the build before G, so G's growth (its own line below) does not count against it.
+const gGrowth = Math.max(0, appGzip - PRE_G_APP_GZIP);
+const m6 = inPlay - gGrowth - PRE_M6_APP_GZIP;
 console.log(`  in play:     ${kb(inPlay)} (on demand: ${kb(onDemandGzip)})`);
 console.log(`  M6 so far:   ${m6 >= 0 ? '+' : ''}${kb(m6)} / +${kb(M6_BUDGET)} (left: ${kb(M6_BUDGET - m6)})`);
+const g = appGzip - PRE_G_APP_GZIP;
+console.log(`  G so far:    ${g >= 0 ? '+' : ''}${kb(g)} / +${kb(G_BUDGET)} (left: ${kb(G_BUDGET - g)})`);
 console.log(`rapier (gzip): ${kb(rapierGzip)} / ${kb(RAPIER_GZIP_BUDGET)}`);
 console.log(`public/game:   ${kb(content)} / ${kb(CONTENT_BUDGET)}`);
 let ok = true;
@@ -63,6 +71,10 @@ if (appGzip > APP_JS_GZIP_BUDGET) {
 }
 if (m6 > M6_BUDGET) {
   console.error('✗ M6 over its 45 KB app JS budget');
+  ok = false;
+}
+if (g > G_BUDGET) {
+  console.error(`✗ G over its ${kb(G_BUDGET)} app JS budget`);
   ok = false;
 }
 if (rapierGzip === 0) {

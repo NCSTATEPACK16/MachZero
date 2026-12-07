@@ -96,6 +96,14 @@ export class FrameStats {
     if (s.frameMs > this.runWorst) this.runWorst = s.frameMs;
   }
 
+  /** Forget everything: the window and the run (a new garage visit). */
+  clear(): void {
+    this.head = this.count = this.audioCount = this.audio = 0;
+    this.sim = this.update = this.render = 0;
+    this.audioRing.fill(NaN);
+    this.resetRun();
+  }
+
   /** Start a new run (a race); the recent window is kept for the graph. */
   resetRun(): void {
     this.runFrames = this.runTime = this.runMissed = this.runHitches = this.runWorst = 0;
