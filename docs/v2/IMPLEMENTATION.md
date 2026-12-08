@@ -3656,7 +3656,7 @@ SPEC §13 says what and why. This section is the how. The owner picked prototype
   - the look of the staging, the run-up and the fit moment on both devices;
   - garage fps on both devices: the G1 method with ENGINE picked for 20 s, then BOOSTER for 20 s. Both must read 60 fps, with p95 ≤ the old-garage baseline + 1 ms.
 
-### G3 — Accent lines; `hangar` on; the old garage removed — 🔲 TO BUILD (stacked on G2)
+### G3 — Accent lines; `hangar` on; the old garage removed — 🟡 STEPS 1–4 BUILT, waiting on the owner's approvals (branch `v2/g3-hangar-accents`); step 5 after them
 
 **Build steps** (tests first, one commit per step):
 
@@ -3694,10 +3694,77 @@ SPEC §13 says what and why. This section is the how. The owner picked prototype
    - `npm run codebase`. Mark §G ✅ in this file and in NEXT_SESSION.
 
 **G3 done when:**
-- [ ] Tests green and CI green. Race draw calls and programs unchanged with `hangar` on.
+- [ ] Tests green and CI green. Race draw calls and programs unchanged with `hangar` on. *(Tests green; draw calls equal off and on, per category; no program compiled mid-race in the e2e; CI on the PR.)*
 - [ ] **The owner approves the accent lines' look in races** (every chassis; a race against Legend rivals).
 - [ ] **Race fps, both devices:** 8-ship Neon Bay with every chassis in the field. `hangar` off (the baseline) and on, same build. 60 fps, and p95 ≤ the baseline + 1 ms.
 - [ ] `hangar` on, then removed with the old garage. The ported e2e are green with nothing loosened. App JS ≤ 440.9 + 8 KB.
+
+**G3 as built, steps 1–4 (2026-12-08):**
+
+- **Branch and base.** `v2/g3-hangar-accents`, from `v2/g1-hangar-layout` after G2's PR (#60) merged into it. #59 (G1) had already merged into `main`, so #60 landed on G1's branch and **G2 is not in `main`**. G3's PR therefore targets `main` and carries G2's eight commits. One commit per step; step 4 is three commits (the QA tier, the mask tuning, the docs and shots).
+- **Levels** (`graphics/shipAccents.ts`, `accentLevel`): the sum of the five slots' tiers, 0–1 → 0, 2–5 → 1, 6–10 → 2, ≥ 11 → 3, as decision 16 says. `RIVAL_FITS`: Rookie 0, Pilot 1, Ace 2, Legend 3.
+- **The shader:**
+  - `livery_primary`'s decal hook gains `uAccent` (int) and `uAccentColor` (the livery glow). After `#include <emissivemap_fragment>`: `totalEmissiveRadiance += uAccentColor * 1.6 * mzAccent(vBody)`.
+  - The uniforms are shared `{ value }` objects, so `setAccent` and `setLivery` change no program. The key stays `mz-livery-decal` at every level: one program for every ship.
+  - `mzAccent` returns at once at level 0 (a uniform branch), so `hangar` off and Rookie rivals cost one comparison per fragment.
+  - `AssembledShip.setAccent(level)` and a read-only `accent`. `ShipModel.assembled` is public (the debug readout).
+- **Wiring** (behind `hangar`):
+  - `GraphicsSystem.accentLines` is set from the flag by App. `addShip` sets each assembled ship's level from its loadout, else 0.
+  - `ShipPreview` takes `{ accents }` and sets the **shown** loadout's level, so a preview shows the next step.
+  - Debug: `__machzero.accents()` lists each ship's id, player flag and level.
+- **The masks, tuned by the look check.** The spec's starting numbers assumed w = 1 is the deck top. Measured on all six chassis, w spans the whole body box (fins and canopy included), so:
+  - the decks sit near **w 0.4–0.65**, the side walls between **0.05 and 0.5**, and the belly below;
+  - the spec's chine (w 0.48–0.52) lit **whole decks and nacelle tops** at mid-height;
+  - the spec's spine (w > 0.85) reached only fin tips.
+
+  The masks now also take **`up`**, how much the surface faces up or down: |n.z| of the face normal in body coordinates. The GLSL gets it from `cross(dFdx(vBody), dFdy(vBody))`, taken before any branch on a non-uniform value. A surface with `up` ≥ 0.5 is a deck (about 30° of real slope, the body being about three times wider than tall); below that it is a wall.
+  - **Level 1, chine:** walls, w 0.35–0.39 (a height every chassis has walls at), u 0.12–0.88.
+  - **Level 2, spine:** decks above w 0.35, |v − 0.5| < 0.02, u 0.15–0.9.
+  - **Level 3, tail band:** walls, u 0.06–0.1. Across a flat rear deck it read as a pale patch.
+  - **Level 3, chevrons:** decks above w 0.35, u 0.8–0.92, centres 0.84 and 0.89, sweep 0.5, half-width **0.02** (0.012 barely showed).
+  - Every mask still needs u ≥ 0.06, so it is 0 at `NO_DECAL_BODY`.
+  - The TS twin `accentMask(u, v, w, level, up)` is the tested truth; the GLSL mirrors it.
+- **QA tier.** An autopilot race has no profile, so its rivals were always Rookie (level 0, where the shader returns early). Two additions:
+  - `?tier=rookie|pilot|ace|legend` forces the rivals' tier for the page load (not saved).
+  - `perf-desktop`'s race mode passes `--tier` and `--features`.
+- **Race perf** (`node scripts/perf-desktop.mjs --audit --tier legend --features <f> --quality high,med,low --seconds 20`, 8-ship Neon Bay, the player Stock (level 0) and seven Legend rivals (level 3), this container's SwiftShader):
+
+  | Preset | `hangar` | fps | p50 ms | p95 ms | p99 ms | draw calls (min / median / max) | triangles | audited race frame |
+  |---|---|---|---|---|---|---|---|---|
+  | High | off | 1.4 | 633.2 | 716.6 | 1016.7 | 147 / 154 / 163 | 186k | 160: ships 106 (chassis 51, parts 27, fx 28), shadow pass 27 |
+  | High | **on** | 1.7 | 600.0 | 683.3 | 866.6 | **147 / 154 / 163** | **186k** | **160**, the same split |
+  | Med | off | 1.8 | 550.0 | 616.6 | 1000.0 | 147 / 154 / 163 | 155k | 160: the same split as High |
+  | Med | **on** | 1.8 | 550.0 | 666.6 | 816.5 | **147 / 154 / 163** | **155k** | **160**, the same split |
+  | Low | off | 5.9 | 166.6 | 200.0 | 366.6 | 124 / 131 / 154 | 152k | 153: ships 101 (chassis 48, parts 15, fx 38), no shadow pass |
+  | Low | **on** | 5.8 | 166.7 | 200.1 | 333.3 | **124 / 131 / 154** | **152k** | **153**, the same split |
+
+  Draw calls, triangles and the per-category audit (chassis, parts, effects, shadow pass) are **identical** off and on; the accent lines are a shader term, not geometry. SwiftShader's fps (1–6) is a CPU fill rate and only says the two builds cost the same within its noise (two runs of the same `hangar`-off build moved Med p95 by 83 ms); **the 60 fps / p95 gate is the owner's, on both devices**.
+- **Sizes** (`npm run size`): app JS **449.8 KB** gzip (425.3 KB in play), G2 449.0 KB; **G so far +8.9 KB of +12.0 KB** (G3 +0.8 KB); M6 frozen at +41.4 of 45 KB; Rapier 1,605.7 KB and `public/game` 1,577.4 KB, both unchanged.
+- **Deviations from the plan:**
+  - **The step-1 example "Mk III ×4 + Aero Mk III is 3"** contradicts the thresholds (sum 10 → 2). The thresholds win (decision 16 is the rule); the test says four Mk III and an Aero Mk III is still 2, and a Prototype Aero makes 3.
+  - **The masks** (above): the `up` term, the chine's height, the spine's and chevrons' deck rule, the tail band on walls only, the wider chevrons. `accentMask` gained its fifth argument.
+  - **`?tier=`** is new (QA only, like `?world=`).
+  - The race e2e live in `hangar.spec.ts` ("accent lines"). They use a Classic pilot (no tutorial) at Legend with Mk II engine and booster and a Mk I hull (sum 5 → level 1), so the player's level is not 0.
+- **Library facts checked** (Context7 is not available):
+  - three r186's `ShaderLib.physical` fragment has `#include <emissivemap_fragment>` after `totalEmissiveRadiance` is declared. Read in `node_modules/three/src/renderers/shaders/ShaderLib/meshphysical.glsl.js`; the unit test runs the hook on that source.
+  - The compiled program links in Chromium with no errors (`dFdx` / `dFdy` are core in GLSL ES 3.00, which three r186 always uses).
+  - An int uniform from a shared `{ value }` object updates without a recompile: the e2e's `programs()` is the same mid-race, and the debug readout shows the level.
+- **Tests:**
+  - **Unit:** `shipAccents.test.ts` covers the thresholds, the rival fits, and the masks: 0 at `NO_DECAL_BODY` and at level 0, nested and adding, symmetric, every line, walls against decks, the GLSL constants. `ShipAssembly.test.ts` covers the uniforms, the key at every level, the colour following the livery, and a merged rival keeping the uniform. `ShipPreview.test.ts` covers the shown loadout's level with accents on, and 0 with them off. `__core.test.ts` covers `?tier`.
+  - **e2e** (`hangar.spec.ts`):
+    - with `hangar` on, a Legend race has rivals at level ≥ 2 and the player at its fit's level, holding through 4 s of racing with no program compiled;
+    - with it off, every ship is at 0 and no program compiles.
+- **Shots:** `docs/v2/shots/g3/`:
+  - `garage-levels-real-fits.jpg`: each chassis at levels 0–3 from real fits (Stock; Mk II engine; Mk II engine, booster and stabilizer; Prototype ×4), pinned 3/4 view, stage only;
+  - `garage-levels-lines-only.jpg`: the Prototype fit held, the level stepped 0→3, so only the lines change;
+  - `garage-comet-L0-vs-L3.jpg` and `garage-bastion-L0-vs-L3.jpg`, full size;
+  - `race-chase-{med,low}-hangar-{off,on}.jpg`: the chase camera 2.5 s after the start against Legend rivals. At race distance the lines are a small detail.
+- **Owner's gates, still open:**
+  - the accent lines' look, in the garage and in races, on every chassis;
+  - race fps on both devices: 8-ship Neon Bay, `hangar` off as the baseline, then on, at 60 fps with p95 ≤ baseline + 1 ms;
+  - G1's and G2's looks and garage gates.
+  
+  Then step 5: `hangar` on, the flag and the old garage removed, the e2e ported, the G line at 8 KB.
 
 **Milestone G done when** SPEC §13.7 holds.
 
