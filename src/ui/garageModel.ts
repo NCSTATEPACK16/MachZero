@@ -3,7 +3,7 @@
  * combination, so a bar's length means the same thing on every ship. Pure (no Preact) for tests.
  */
 import type { Loadout, PartSlot, PartTier, PartVariant, ShipClass, ShipStats } from '../core/contracts';
-import { PART_SLOTS, PART_TIERS, VARIANT_SLOTS } from '../content/parts';
+import { AERO_EFFECTS, PART_SLOTS, PART_TIERS, STOCK_VARIANTS, VARIANT_SLOTS, partEffects, variantOf } from '../content/parts';
 import { CHASSIS } from '../content/ships';
 import { resolveStats } from '../physics/ShipStatsResolver';
 
@@ -92,4 +92,32 @@ export const PINCH_ZOOM = 1.5;
 export function pinchZoom(prevDist: number, dist: number): number {
   if (!(prevDist > 1) || !(dist > 1)) return 0;
   return Math.log(dist / prevDist) * PINCH_ZOOM;
+}
+
+// ---- Part words (shared by the old garage and the Hangar Bay garage; moved here from Garage.tsx in §G step 3) ----
+
+export const fmt = (n: number) => n.toLocaleString('en-US');
+
+const pct = (scale: number) => Math.round(Math.abs(scale - 1) * 100);
+
+/** What a part adds, in words a kid can scan. */
+export function effectText(slot: PartSlot, t: PartTier, variant: PartVariant = 'a'): string {
+  if (t === 0) return 'Factory fit';
+  const fx = partEffects(variantOf(slot, t, variant));
+  switch (slot) {
+    case 'engine':
+      return `+${fx.engine.topSpeed[t]} speed · +${fx.engine.thrustAccel[t]} accel`;
+    case 'booster':
+      return `+${fx.booster.boostTopSpeed[t]} boost speed · ${fx.booster.boostTime[t]} s boosts`;
+    case 'stabilizer':
+      return `+${pct(fx.stabilizer.steerScale[t])}% steering · ${fx.stabilizer.lateralGrip[t] > 0 ? `+${fx.stabilizer.lateralGrip[t]} grip` : 'stock grip'}`;
+    case 'hull':
+      return `+${fx.hull.energyMax[t]} energy · −${pct(fx.hull.damageScale[t])}% damage${fx.hull.ramMass[t] > 1 ? ` · +${pct(fx.hull.ramMass[t])}% shove` : ''}`;
+    case 'aero':
+      return `+${pct(AERO_EFFECTS.draftScale[t])}% slipstream · −${pct(AERO_EFFECTS.pushScale[t])}% wind push · +${pct(AERO_EFFECTS.airSteerScale[t])}% air steering`;
+  }
+}
+
+export function withPart(l: Loadout, slot: PartSlot, tier: PartTier, variant: PartVariant = 'a'): Loadout {
+  return { ...l, parts: { ...l.parts, [slot]: tier }, variants: { ...STOCK_VARIANTS, ...l.variants, [slot]: variantOf(slot, tier, variant) } };
 }

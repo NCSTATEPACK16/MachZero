@@ -1,4 +1,5 @@
 import { FrameStats, HITCH_MS, MISSED_FRAME_MS, type FrameSummary } from '../core/FrameStats';
+import type { GaragePerf, GarageVisit } from '../core/GaragePerf';
 
 export interface PerfExtras {
   preset: string;
@@ -27,10 +28,13 @@ export class PerfOverlay {
   private lastText = '';
   /** The last finished race's summary (kept on screen under the live numbers). */
   private lastRace = '';
+  /** The last garage visit's summary (IMPLEMENTATION §G decision 17). */
+  private lastGarage = '';
 
   constructor(
     container: HTMLElement,
     private readonly stats: FrameStats,
+    private readonly garage: GaragePerf | null = null,
   ) {
     this.el = document.createElement('div');
     this.el.setAttribute('data-debug', 'perf');
@@ -64,12 +68,24 @@ export class PerfOverlay {
     this.lastText = '';
   }
 
+  /** Remember a finished garage visit (shown until the next one). */
+  setGarageSummary(v: GarageVisit): void {
+    this.lastGarage = formatGarage(v);
+    this.lastText = '';
+  }
+
+  /** The stats on screen: the garage's while a visit is being counted, else the race's. */
+  private get shown(): FrameStats {
+    return this.garage?.live ? this.garage.stats : this.stats;
+  }
+
   /** Call once per frame; redraws 4× a second. */
   update(dt: number, extras: PerfExtras): void {
     this.acc += dt;
     if (this.acc < 0.25) return;
     this.acc = 0;
-    const s = this.stats.summary();
+    const inGarage = this.garage?.live === true;
+    const s = this.shown.summary();
     const text =
       `${extras.preset.toUpperCase()}  res ×${extras.pixelRatio.toFixed(2)}  dyn ${Math.round(extras.dynScale * 100)}%\n` +
       `frame p50 ${s.p50.toFixed(1)}  p95 ${s.p95.toFixed(1)}  p99 ${s.p99.toFixed(1)} ms\n` +
@@ -77,8 +93,9 @@ export class PerfOverlay {
       (s.audioMs !== null ? `audio ${s.audioMs.toFixed(2)}  p95 ${(s.audioP95 ?? 0).toFixed(2)} ms\n` : '') +
       (extras.loudness ? `loud S ${lu(extras.loudness.short)}  I ${lu(extras.loudness.integrated)} LUFS\n` : '') +
       `${extras.calls} calls  ${(extras.triangles / 1000).toFixed(0)}k tris\n` +
-      `this race ${formatSummary(s)}` +
-      (this.lastRace ? `\n${this.lastRace}` : '');
+      `${inGarage ? 'this garage' : 'this race'} ${formatSummary(s)}` +
+      (this.lastRace ? `\n${this.lastRace}` : '') +
+      (this.lastGarage ? `\n${this.lastGarage}` : '');
     if (text !== this.lastText) {
       this.text.textContent = text;
       this.lastText = text;
@@ -93,11 +110,13 @@ export class PerfOverlay {
     const maxMs = 50;
     const y = (ms: number) => h - (Math.min(ms, maxMs) / maxMs) * h;
     ctx.clearRect(0, 0, w, h);
-    const ring = this.stats.ring;
-    const n = this.stats.size;
-    const start = this.stats.start;
+    const stats = this.shown;
+    const ring = stats.ring;
+    // The garage's window is a minute long: draw its newest frames, as many as the graph is wide.
+    const n = Math.min(stats.size, w);
+    const start = stats.start + stats.size - n;
     for (let i = 0; i < n; i++) {
-      const ms = ring[(start + i) % this.stats.capacity];
+      const ms = ring[(start + i) % stats.capacity];
       ctx.fillStyle = ms > HITCH_MS ? '#ff3344' : ms > MISSED_FRAME_MS ? '#ffb020' : '#19f0ff';
       const top = y(ms);
       ctx.fillRect(w - n + i, top, 1, h - top);
@@ -115,6 +134,12 @@ export class PerfOverlay {
 export function formatSummary(s: FrameSummary): string {
   const audio = s.audioP95 !== null ? `  audio p95 ${s.audioP95.toFixed(2)} ms` : '';
   return `${s.fps.toFixed(0)} fps  missed ${(s.missed * 100).toFixed(1)}%  hitches ${s.hitches}  worst ${s.worst.toFixed(0)} ms${audio}`;
+}
+
+/** "last garage" and its percentiles, calls and triangles (the device gate's screenshot line). */
+export function formatGarage(v: GarageVisit): string {
+  const s = v.summary;
+  return `last garage  p50 ${s.p50.toFixed(1)}  p95 ${s.p95.toFixed(1)}  p99 ${s.p99.toFixed(1)} ms\n${v.calls} calls  ${(v.triangles / 1000).toFixed(0)}k tris  ${formatSummary(s)}`;
 }
 
 const lu = (v: number): string => (Number.isFinite(v) ? v.toFixed(1) : '–');

@@ -1,6 +1,6 @@
 # MachZero 2.0 — Implementation Guide (for the Opus 5.5 build sessions)
 
-Read [`SPEC.md`](SPEC.md) first (the *what*). This file is the *how*: operating rules, target architecture, interface changes, and milestones **M0 → M8** pinned to v1's real files. **M7 and M8 were designed on 2026-11-16** (SPEC §11 and §12) and are full build plans, in the style of §X. v1's architecture and its corkscrew-physics notes are in [`../TDD.md`](../TDD.md) §7. The **2.1 expansion** (SPEC §10: cups, environment effects, upgrades, three new worlds) is section **X**, after §V.
+Read [`SPEC.md`](SPEC.md) first (the *what*). This file is the *how*: operating rules, target architecture, interface changes, and milestones **M0 → M8** pinned to v1's real files. **M7 and M8 were designed on 2026-11-16** (SPEC §11 and §12) and are full build plans, in the style of §X. v1's architecture and its corkscrew-physics notes are in [`../TDD.md`](../TDD.md) §7. The **2.1 expansion** (SPEC §10: cups, environment effects, upgrades, three new worlds) is section **X**, after §V. The **Garage redesign, Hangar Bay** (SPEC §13, designed 2026-12-07) is section **G**, after §M8.
 
 ---
 
@@ -1589,7 +1589,7 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
 
 ---
 
-## M6 — Audio: music, sound effects, ambience, the mix — 🛠 BUILDING (designed 2026-11-24; M6a #54, M6b #55 and M6c #56 merged; M6d built, PR #57, waiting on the device gate; M6 is done once it merges)
+## M6 — Audio: music, sound effects, ambience, the mix — ✅ DONE (designed 2026-11-24; M6a #54, M6b #55, M6c #56 and M6d #57 merged, the last on 2026-12-01; the device gate, the listening approval and the pre-M6 baseline were never posted)
 
 SPEC §8 says what and why. This section is the how. **Design decisions (design interview with the owner, 2026-11-24, 35 questions in two rounds and a summary; settled, don't re-open)** are listed below, first for the whole milestone, then per PR. M6 gives MachZero its soundtrack (8 world songs, a menu theme, a results theme, 8 stingers), the sounds v1 never had (menus, the shop, the results, the road, the 2.1 hazards), an engine voice per class, ambience, and a mix that is safe for children.
 
@@ -2232,7 +2232,7 @@ export interface SongDef {
 
 ---
 
-### M6d — Engine voices, rival engines, ambience, the crowd, the echo, the mix pass; `music` on — ✅ BUILT (PR #57, `v2/m6d-mix-release`, base `main`; waiting on the owner's device gate and the listening approval of the sound set)
+### M6d — Engine voices, rival engines, ambience, the crowd, the echo, the mix pass; `music` on — ✅ MERGED (#57, `v2/m6d-mix-release`, 2026-12-01; its device gate and listening checklist were not posted)
 
 **Design decisions:**
 - **Engine voices per class** (the player's engine; v1's voice is Balanced, exactly):
@@ -3207,6 +3207,432 @@ export function decodeGhost(buf: ArrayBuffer): GhostData | null; // null on a ba
 - **Sizes:** app JS 373.5 KB gzip (M8c: 374.4), Rapier 1,605.7 KB, `public/game` 1.6 MB.
 - **Docs:** README (2.0, the modes, controls for keyboard, pad and touch), `docs/TDD.md` §8 (the 2.0 architecture), M7 and M8 marked done, NEXT_SESSION.
 - **Shots:** `docs/v2/shots/m8d/`.
+
+---
+
+## G — The Garage redesign: Hangar Bay (designed 2026-12-07)
+
+SPEC §13 says what and why. This section is the how. The owner picked prototype A, "Hangar Bay" (`docs/v2/garage-a/HangarBay.dc.html`; the handoff is `docs/v2/GARAGE_A_HANDOFF.md`). **Design decisions (one round of questions with the owner, 2026-12-07; settled, don't re-open)** are listed below. The milestone is **presentation only**. The parts, prices, stats, economy, save and 3D models do not change: any sim, economy or save test diff is a bug.
+
+**Three PRs, in build order, each stacked on the one before (G1 on `main`):**
+
+| # | PR | Branch | Save | Flag | Needs from the owner |
+|---|---|---|---|---|---|
+| G1 | The Hangar Bay screen: the hero ship with its callouts and slot poses, the performance panel, the upgrade path, preview-then-fit, the bottom tabs, the ship switcher, the variant highlight, the compact layout, pad and touch; the garage perf readout | `v2/g1-hangar-layout` | — | behind `hangar` | **The look of the layout** on the iPhone and the iPad; garage use by pad only and by touch only; **the old garage's baseline reading** (below) and the new one |
+| G2 | The extras in the garage: hangar staging, the engine and boost run-up, the fit moment | `v2/g2-hangar-extras` | — | behind `hangar` | The look of the extras; the garage fps gate with them on |
+| G3 | The accent lines on the chassis (garage and races, every ship); then `hangar` on, then the flag and the old garage removed | `v2/g3-hangar-accents` | — | `hangar` → on; removed | The look of the accent lines in races; the race fps gate; the merge |
+
+**Release order:** G1 → G2 → G3. Nothing in G2 or G3 waits on G1's look approval to be *built*. **`hangar` turns on only after all three looks and both fps gates are approved** (G3's last two commits). The X4–X6 world looks are independent of G.
+
+**Facts checked on 2026-12-07 (`main` at `6f0c2e2`, plus the handoff commit `b930745`):**
+- **The garage today** (`src/ui/screens/Garage.tsx`, 509 lines):
+  - The header has ‹ MENU (‹ CUP from a cup), the profile name over GARAGE, and the credits.
+  - Two columns. Left: the stage `div.mzu-stage[data-preview]`, transparent, which `GraphicsSystem` draws the turntable behind, and `StatBars` below it. Right: the tabs SHIP · ENGINE · BOOSTER · STABILIZER · HULL · (AERO with `expansion`) · PAINT · ITEMS, then the tab body.
+  - `offersFor` lists Stock, then each tier, with A and B side by side when `expansion` is on and the slot has variants. `effectText` turns a part into kid-readable words.
+  - **Hover and focus preview a part** (`previewProps`: mouseenter/focus set it, mouseleave/blur clear it).
+  - A click fits an owned part at once, toasts "Win races to earn N more credits." when credits are short, and otherwise opens `ConfirmBuy` (an `alertdialog` whose BUY & FIT has `data-autofocus`).
+  - While the dialog is open the header and main are `inert`, and ‹ MENU loses `data-back`, so Ⓑ or Escape closes the dialog first.
+  - Pointer drag orbits the ship, the wheel zooms and two fingers pinch (`garageModel.pinchZoom`).
+- **The stat bars** (`ui/garageModel.ts`) are five metrics: SPEED (topSpeed), ACCEL (thrustAccel), BOOST (boostTopSpeed × boostTime / boostCost), HANDLING (steerRate × lateralGrip) and ARMOR (energyMax / damageTakenScale).
+  - Each is normalised over every class × tier × variant loadout (3 × 4⁵ × 2⁴ = 49,152, resolved once) to FLOOR 0.12..1.
+  - The prototype's sixth bar, ENERGY, is already inside ARMOR.
+- **The turntable** (`graphics/ShipPreview.ts`):
+  - **The scene:** its own scene with the environment texture (intensity 0.9); a hemisphere light; a key light with a 1024² shadow; a magenta rim light. The plinth is a glowing ring (`RingGeometry` 2.7–2.9, additive-looking `MeshBasicMaterial`, opacity 0.8) and a disc (`MeshStandardMaterial` metalness 0.3, roughness 0.5, `receiveShadow`).
+  - **The camera:** fov 28 at (0, 3.6, 11.5) looking at (0, −0.35, 0), so at yaw 0 it sees the ship's **rear** (ships face −Z).
+  - **The motion:** start yaw 0.6; auto-spin 0.55 rad/s; `HOLD` 1.6 s after an orbit input; pitch clamped −0.18..0.55; zoom clamped −0.45..0.4 (log); `SETTLE` 2.5/s back to pitch and zoom 0.
+  - **The model:** `setLoadout` rebuilds it when chassis, parts or variants change (a livery change only recolours). A replaced model is disposed after the new one has rendered, so shader programs are never released and recompiled.
+  - **`render()` allocates every frame:** `baseCam.clone()`, a new `Vector3(1, 0, 0)`, a new `Color` and a new `Vector2`. G1 removes these (the no-per-frame-allocation rule).
+- **The ship's run-up state:** `ShipPreview`'s `displayShip` has status `'grid'`, so `ShipModel.updateVisuals` treats it as not `live`: throttle reads 0, the flame idles and the nozzle flare is off (`uFlare = 0` when not live). The flame follows `lastControls.throttle` and `boosting` (engine level 0.42 idle → 1 full → 2.3 boosting; `flareKick` on a boost start).
+- **`GraphicsSystem`:**
+  - With a preview element set, `render()` clears the canvas and draws **only** the turntable, in a scissored viewport at the element's `getBoundingClientRect()` (read every frame).
+  - `showPreview(el, loadout)`, `nudgePreview`, `orbitPreview`.
+  - App wraps these as `showShipPreview`, `nudgeShipPreview` and `orbitShipPreview`. In the garage route, App's loop reads `input.orbitInput()` (right stick and LB/RB) every frame.
+- **`ShipAssembly.assembleShip`:**
+  - Clones the chassis LOD and clones each slot's part onto its socket (`PART_SOCKET`). Booster parts are mirrored on `socket_booster_L`.
+  - Parts get a decal-free primary (`partPrimary`). **The glow material `mats.glow` is one `MeshBasicMaterial` shared by the chassis and every part**; `ShipModel` drives its brightness.
+  - `AssembledShip` does not say which object is which slot's part.
+  - Rivals merge into one mesh per role, and their part vertices get the body coordinate **`NO_DECAL_BODY` = (0, 0.5, 0.51)**, which no decal covers.
+  - The decal is a hook in `livery_primary`'s shader (`withVertexAO(primary, 'mz-livery-decal', …)`), reading the body coordinates from `COLOR_0.rgb` (u tail→nose, v across, w up).
+- **three.js r186.1** (read in `node_modules/three/src`):
+  - `Material.copy` does **not** copy `onBeforeCompile`, and the default `customProgramCacheKey()` is `onBeforeCompile.toString()`. A highlight copy of a hooked material must therefore get its hook again through `withVertexAO`, with the same key, to reuse the program.
+  - `Vector3.project(camera)` = `applyMatrix4(matrixWorldInverse).applyMatrix4(projectionMatrix)`.
+  - `renderer.compileAsync(scene, camera, targetScene?)` exists (the race warm-up uses it).
+- **SVG:** writing `line.x2.baseVal.value = 42.5` updates the attribute without `setAttribute` and without building a string.
+  - **Checked by running it** in this container's Chromium 153 (Playwright).
+  - MDN's [`SVGAnimatedLength.baseVal`](https://developer.mozilla.org/docs/Web/API/SVGAnimatedLength/baseVal) page describes the property. A web search did not confirm the write path.
+  - **WebKit was not checked:** G1 checks it on the iPhone.
+  - Context7 was not available in the design session.
+- **Input:** `PAD.LT` = 6 and `PAD.RT` = 7. In races they drive throttle and brake through the pad bindings; no menu reads them. Menus get `up/down/left/right/confirm/back` (`MenuAction`). `ui/nav.ts` does spatial focus moves, honours `data-nav-<dir>` and `data-autofocus`, and Ⓑ clicks the screen's `[data-back]`.
+- **Sounds:** App emits `shop:buy`, `shop:equip` and `shop:deny` (`ui.buy`, `ui.equip`, `ui.deny`); a click on `[role=tab]` sounds `tab`.
+- **The perf panel** records frames **only while racing** (`App.afterFrame`: route `race`, state racing or countdown). In the garage it shows "p50 0.0 p95 0.0". The X3 garage shot (desktop High, COMET Prototype B + Aero) reads **46 calls and 14k triangles** for the garage frame.
+- **Sizes (measured today on `b930745`):** app JS **440.9 KB** gzip (416.4 KB in play, 24.5 KB on demand; the M6 line at +41.4 of 45 KB), Rapier 1,605.7 KB, `public/game` 1,577.4 KB.
+- **Tests that touch the garage:**
+  - `e2e/garage.spec.ts`: buy and fit, paint, persist, race; GPU memory over ship cycling; every chassis × tier × variant on Low, Med and High.
+  - `e2e/touch.spec.ts`: every garage tab's targets ≥ 44 points; a purchase and a livery change by taps.
+  - `e2e/items.spec.ts`: Garage → ITEMS by pad.
+  - `src/ui/__tests__/garageModel.test.ts`.
+  - `installPad` is copied into `controller`, `grandprix` and `items` specs (there is no shared e2e helper).
+- **CSS:** the garage block is `ui/ui.css` §"garage" (about lines 899–1130), with `@media (max-width: 760px), (max-aspect-ratio: 1/1)` and `(max-height: 520px)` overrides (about 1343–1365). `.mzu-layer.bare` is the garage's dark studio. `ui/tokens.css` holds `--u`, the neon tokens and the colour-blind `--mz-good/--mz-bad`.
+
+**Design decisions (settled, don't re-open):**
+
+1. **Turntable: pose on select (owner, Q1).** `ShipPreview` gains a **focus slot** (`PartSlot | null`).
+   - With no focus it auto-spins, as today. With a focus it **glides** to that slot's pose. The glide approaches the shortest angle exponentially at 4/s on yaw, pitch and zoom, and is within 0.05 rad in about 0.8 s.
+   - An orbit input still turns it freely. After `HOLD` (1.6 s) it glides back to the pose, not into the spin.
+   - **Focus is set** when the player picks a chip or a card on UPGRADES. **It clears** on PAINT and ITEMS and on entering the garage, so the garage opens on the spinning showroom.
+   - **Reduced motion:** cut straight to the pose (one frame).
+   - Starting poses (yaw = turntable rotation.y; 0 shows the rear), **tuned by screenshot in G1 on all six chassis** and recorded in the as-built notes:
+
+     | Slot | yaw | pitch | zoom | Shows |
+     |---|---|---|---|---|
+     | Engine | 0.45 | 0.12 | 0.1 | the rear nozzle, three-quarter |
+     | Booster | 1.05 | 0.05 | 0 | a pod's flank |
+     | Stabilizer | 0.6 | 0.4 | 0 | the tail from above |
+     | Hull | 1.57 | 0.2 | 0 | the side |
+     | Aero | 2.55 | 0.25 | 0.1 | the nose, three-quarter |
+
+2. **Variant colour: garage highlight only (owner, Q2).** The focused slot's part (the previewed one, else the fitted one) pulses softly at 1.2 Hz: **cyan `#19f0ff` for variant A, magenta `#ff2bd6` for B, white for Stock and Aero** (one line of parts).
+   - Implementation: `ShipPreview` swaps that slot's part meshes to **preview-owned copies** of their materials.
+     - Glow: a `MeshBasicMaterial` copy whose colour is the livery glow mixed toward the variant colour by the pulse.
+     - Lit roles: copies with `emissive` = variant colour × 0.25 × pulse, re-hooked through `withVertexAO` with **the same program key**.
+     - **No new program and no new mesh**, so draw calls are unchanged. Restore on focus change.
+   - **Races never tint a part.** The livery glow stays everywhere.
+3. **The extras: all four (owner, Q3):** hangar staging, engine and boost run-up, the fit moment (G2), and per-tier accent lines on the chassis (G3; race-visible, so G3 carries a race look approval and a race fps gate).
+4. **PAINT and ITEMS: tabs on the bottom panel (owner, Q4):** UPGRADES · PAINT · ITEMS. The SHIP tab goes: ships come from the header switcher. PAINT and ITEMS reuse today's `PaintTab` and `ItemsTab` unchanged.
+5. **The flag `hangar`** (the handoff's default; not asked). `FEATURE_NAMES` gains it, default off.
+   - With it off, the garage and the races are byte-for-byte today's behaviour: the old `Garage.tsx`, no accent lines, and the old e2e green.
+   - G3 turns it on in its own commit, then removes it with the old garage in the next.
+6. **Nothing from prototypes B and C** (the handoff's default; not asked): no mod sockets, tuning, budgets, perks or mastery trims.
+7. **Preview on select, not on hover or focus.**
+   - A card previews on click, tap or Ⓐ, and the preview stays until it is cancelled or replaced. Moving the pad or keyboard focus over a card, or hovering it, only highlights the card.
+   - This is a change from today: walking the pad across cards no longer rebuilds the ship at every step. Touch and pad then behave the same.
+   - Picking the fitted card, or the previewed card again, clears the preview (as the prototype).
+8. **The action button.**
+   - **FIT \<part\>** (owned) fits at once (`app.equipPart`).
+   - **BUY & FIT · 1,500** opens **today's `ConfirmBuy` dialog** (with "left after"). This keeps a confirm in front of every spend, for children, and the e2e intent of today's buy flow.
+   - **NEED 700 MORE** is `aria-disabled` and toasts "Win races to earn 700 more credits." on activation, as today.
+   - **PICK A PART TO PREVIEW** (disabled) shows when nothing is previewed.
+   - **Pad flow:** Ⓐ on a card previews it and moves focus to the action button (`focus()` after the preview renders). Ⓐ again fits, or opens the dialog, whose BUY & FIT is autofocused.
+   - **Ⓑ / Escape chain:** dialog → preview → garage. While a preview is shown, CANCEL carries `data-back` and ‹ MENU does not. That is the same pattern `buying` uses today.
+9. **Performance panel:** the **five existing metrics** (`statBars`), not the prototype's six.
+   - Each row shows a delta number: `round(100 × (preview − fitted))` bar points, "+3" in `--mz-good` with ▲, "−2" in `--mz-bad` with ▼, nothing at 0.
+   - "Preview: \<part name\>" or "As fitted".
+10. **Callouts (DOM over WebGL).**
+    - **Chips:** five `button`s at fixed spots in the layout, not on the ship. Wide layout: STABILIZER top-left, ENGINE mid-left, BOOSTER bottom-left, HULL bottom-centre, AERO top-right, as the prototype. Compact: a column on the left.
+    - **Lines:** one SVG `line` and one `circle` per chip, from the chip's edge point (cached on resize) to the part's **anchor** projected through the preview camera.
+      - Updated **imperatively once per rendered frame**: `GraphicsSystem` calls `onPreviewFrame(anchors)` after drawing the turntable, and the overlay writes `x2.baseVal.value` and friends. Nothing goes through Preact state or allocates per frame.
+      - **The anchor** is the ship-local centre of the slot's part bounding box, computed once at assembly. The booster uses the side nearer the camera (smaller view depth).
+      - A line hides when its anchor is behind the camera or outside the stage. With the procedural fallback ship (no GLB) every line hides and the chips still work.
+    - The lines use the slot's colour at 55% opacity; the focused slot's line is solid and 2 px.
+11. **The hero stage** is the WebGL viewport: the scissor rectangle grows from today's left column to the hero area.
+    - Chips and lines are children of the stage, so a drag that starts on a chip is a tap on the chip and not an orbit.
+    - Pinch, wheel, drag and the right stick work as today.
+12. **The ship switcher:** ‹ › buttons cycle `CHASSIS` in its order (DART, WISP, COMET, ARROW, TITAN, BASTION, wrapping) through `app.selectChassis`, with the label "BALANCED · 3 OF 6".
+    - **LT / RT** do the same in the garage: App's garage branch reads the triggers above 0.5, edge-triggered, beside `orbitInput()`, through a new `InputManager.garageShipStep(): -1 | 0 | 1`.
+    - Switching ships clears the preview, keeps the focus slot and re-poses.
+13. **The run-up (G2):** a pure timeline `runUp(slot, t)` → `{ throttle, boosting }`.
+    - ENGINE: throttle 1.
+    - BOOSTER: throttle 1, with a boost of 1.2 s every 3.0 s.
+    - Any other slot or no focus: idle (today's look).
+    - `ShipPreview` writes it into its display ship and sets status `'racing'` (and `speed: 0`) while running, so the flame and the flare are live.
+    - **Reduced motion:** the booster holds a steady boost flame instead of cycling.
+14. **The fit moment (G2):** a pure timeline `fitAnim(t)` over 0.55 s → `{ offset, flash, push }`.
+    - The new part starts 0.6 m out from its socket, along the socket's outward x (away from the hull's centre line) and 0.2 m up, and eases out (cubic) onto it.
+    - The flash takes its glow from 2.5× back to 1×.
+    - The camera pushes in by +0.06 zoom and back.
+    - The old part is gone from the first frame (the new model replaces it).
+    - It runs only after FIT or a confirmed BUY (`app.fitShipPreview(slot)` arms it before the loadout lands), never on a preview.
+    - **Reduced motion:** the flash only (0.3 s), no slide and no push.
+    - The sound is today's `ui.buy` / `ui.equip`.
+15. **Hangar staging (G2):** `graphics/HangarStage.ts`, owned by `ShipPreview`, garage only.
+    - **Backdrop:** a curved back wall of strip lights, **one** merged mesh, `MeshBasicMaterial`, `toneMapped: false`.
+    - **Floor:** replaces the disc. A larger `CircleGeometry` with `MeshStandardMaterial` (metalness 0.6, roughness 0.18) that reflects the scene's environment (no mirror pass, no reflection render). It keeps `receiveShadow`.
+    - **Pad pulse:** the ring's opacity moves 0.55–0.9 at 0.5 Hz (steady under reduced motion).
+    - **Spotlight cone:** **one** open cone mesh, `MeshBasicMaterial` with vertex-colour alpha fading downward, additive, `depthWrite: false`. No real `SpotLight` (light cost on every lit material).
+    - **At most +3 meshes, so at most +3 draw calls.**
+    - Their programs compile **before the garage opens**: `ShipPreview.prewarm(renderer)` calls `renderer.compileAsync(previewScene, camera)` once while the main menu idles, so the first garage visit does not hitch.
+16. **Accent lines (G3):** shader masks in `livery_primary`'s existing decal hook (key `mz-livery-decal`, **the same program for every level**).
+    - **Uniforms:** `uAccent` (int 0..3) and `uAccentColor` (the livery glow). The mask's colour adds to `totalEmissiveRadiance` at intensity 1.6.
+    - **Masks in body coordinates**, each level adding to the one before:
+      - Level 1: a chine pinline on both sides (w 0.48–0.52, u 0.12–0.88).
+      - Level 2: a spine pinline (|v| < 0.02, w > 0.85, u 0.15–0.9).
+      - Level 3: two nose chevrons (u 0.8–0.92) and a tail band (u 0.06–0.1).
+    - **Every mask is 0 at `NO_DECAL_BODY` (u = 0)**, so merged rival parts never glow.
+    - The numbers start here and are tuned by screenshot on the six chassis. A TS twin `accentMask(u, v, w, level)` in `graphics/shipAccents.ts` is the tested truth, and the GLSL mirrors it (a comment points both ways).
+    - **Level:** `accentLevel(loadout)` from the sum of the five slots' tiers: 0–1 → 0, 2–5 → 1, 6–10 → 2, ≥ 11 → 3. With `expansion` off (four slots, max 12) every step is reachable. Rookie rivals (all Stock) stay at 0.
+    - **Wiring:**
+      - `AssembledShip.setAccent(level)` sets the uniform; the colour follows `setLivery`.
+      - `GraphicsSystem.addShip` sets every ship's level from its loadout when `hangar` is on, else 0.
+      - `ShipPreview` sets it from the **shown** loadout, so a preview shows the next step.
+      - Merged rivals keep it: their `livery_primary` holds the uniform.
+      - Rivals on Low keep it: one uniform branch.
+17. **Garage perf readout (G1):** App records frames into `FrameStats` while the route is `garage` as well (a garage window, kept apart from the race's). On leaving the garage, the perf panel keeps "last garage: p50 / p95 / p99, calls, tris" until the next visit, as it does for races. Dynamic resolution stays race-only.
+18. **No save, economy, stat or asset change.** `public/game` does not grow: staging and accents are procedural.
+
+**Layout** (all in em of `--u`, so HUD SIZE scales it):
+
+| Size | Rule | Layout |
+|---|---|---|
+| **Wide** | width ≥ 900 px and height > 520 px | The prototype: header; hero (≈ 66% wide) with chips and lines; performance panel (≈ 34%); bottom panel ≈ 32% of the height (UPGRADES) or 48% (PAINT, ITEMS); four path columns in a grid |
+| **Compact** | height ≤ 520 px (the iPhone landscape, ≈ 956 × 440 inside the safe areas; or HUD SIZE XL on the iPad) | Header in one 44-pt row (‹ MENU · ‹ SHIP › · credits); a chip column (slot and pips, 44 pt each) left of the stage; a narrow bars column (≥ 9 em) right of it; the bottom panel ≈ 38% (UPGRADES) or 55% (PAINT, ITEMS); **the path scrolls sideways** (`overflow-x: auto`, `scroll-snap-type: x`, columns ≥ 11 em, `touch-action: pan-x`); paddings follow `env(safe-area-inset-*)` |
+| **Narrow** | width ≤ 760 px or portrait (desktop windows; touch is landscape-only) | Stacked: header; stage with chips in a row under it; bars; bottom panel |
+
+**Files:**
+
+| File | Change | PR |
+|---|---|---|
+| `src/core/features.ts` (+ test) | `hangar` flag, default off | G1 (G3 on, then removed) |
+| `src/ui/UI.tsx` | route `garage` → `Hangar` when `hangar` is on | G1 (G3 removes the branch) |
+| `src/ui/screens/garageShared.tsx` (new) | `PaintTab`, `ItemsTab`, `ConfirmBuy`, `Credits`, `effectText`, `withPart` moved out of `Garage.tsx` unchanged | G1 |
+| `src/ui/hangarModel.ts` (new, + `__tests__/hangarModel.test.ts`) | pure: `chipsFor`, `upgradePath`, `actionFor`, `statDeltas`, `shipSwitch` | G1 |
+| `src/ui/screens/hangar/Hangar.tsx` (new) | the screen: state (tab, slot, focus, preview, buying), the Ⓑ chain, the action flow | G1 |
+| `src/ui/screens/hangar/Callouts.tsx` (new) | chips and the SVG overlay, updated imperatively | G1 |
+| `src/ui/screens/hangar/UpgradePath.tsx`, `Performance.tsx`, `ShipSwitcher.tsx` (new) | the panels | G1 |
+| `src/ui/hangar.css` (new, imported by `UI.tsx`) | the three layouts | G1 |
+| `src/graphics/previewMotion.ts` (new, + tests) | pure: `POSES`, `approachAngle`, `glide`, `projectToRect`, `nearerSide`; G2 adds `runUp`, `fitAnim` | G1, G2 |
+| `src/graphics/ShipAssembly.ts` (+ tests) | `AssembledShip.parts: Record<PartSlot, Object3D[]>`, `anchors: Record<PartSlot, Vector3[]>`; G3: accent uniforms and `setAccent` | G1, G3 |
+| `src/graphics/ShipPreview.ts` (+ tests with a stub renderer) | focus and poses, anchors out, highlight, no per-frame allocation; G2: run-up, fit moment, staging, `prewarm` | G1, G2 |
+| `src/graphics/HangarStage.ts` (new) | backdrop, floor, cone, ring pulse | G2 |
+| `src/graphics/shipAccents.ts` (new, + tests) | `accentLevel`, `accentMask` (the TS twin), the GLSL string | G3 |
+| `src/graphics/GraphicsSystem.ts` | `setPreviewFocus`, `onPreviewFrame`, `animatePreviewFit`, `prewarmPreview`; G3: accents in `addShip` | G1–G3 |
+| `src/app/App.ts` | wrappers; LT/RT in the garage branch; garage frame stats; prewarm on the menu | G1, G2 |
+| `src/physics/InputManager.ts` | `garageShipStep()` | G1 |
+| `src/graphics/PerfOverlay.ts`, `src/core/FrameStats.ts` | the garage window and "last garage" | G1 |
+| `scripts/perf-desktop.mjs` | `--garage`: open the garage, focus ENGINE, sample 15 s (fps, p95, calls, triangles, programs) | G1 |
+| `scripts/check-size.mjs` | a `G` line like M6's: `PRE_G_APP_GZIP = 440.9 KB`, `G_BUDGET` | G1 |
+| `e2e/hangar.spec.ts` (new), `e2e/helpers/pad.ts` (new: the pad mock, one copy) | the new screen by mouse, keyboard, pad and touch | G1–G3 |
+| `src/ui/screens/Garage.tsx`, its CSS, `e2e/garage.spec.ts`, the garage parts of `touch.spec.ts` and `items.spec.ts` | untouched until G3's last commit; then deleted (old screen) or ported to the new screen without loosening (the e2e) | G3 |
+
+**Rules for every G PR** (in addition to §0):
+- **Budgets:**
+  - **App JS:** ≤ 600 KB gzip in total. G adds **≤ 12 KB** gzip while both garages ship, and **≤ 8 KB** once G3 deletes the old one (both over 440.9 KB; `check-size`'s `G` line enforces them).
+  - **`public/game`:** does not grow.
+  - **Garage frame:**
+    - Draw calls: G1 +0 (the same ship), G2 ≤ +3.
+    - Triangles: ≤ +3k.
+    - Shader programs: G1 +0, G2 ≤ +3, all compiled before the garage opens.
+  - **Race frame (G3):** draw calls +0 and programs +0 (the smoke test's `programs()` mid-race is unchanged).
+  - **No new per-frame allocation** in the preview, callouts, run-up, fit moment or staging (and G1 removes today's four).
+  - **fps:** 60 on both devices, p95 ≤ baseline + 1 ms (the gates below).
+  - **Layout:** at 956 × 440, 1180 × 820 and 1280 × 800, nothing scrolls the page sideways (`scrollWidth ≤ innerWidth`), and every target is ≥ 44 × 44 points.
+- **Tests first; never loosen an assertion.** The model, the motion timelines, the projection, the accent masks and the levels are pure and tested in Node. `ShipPreview` is tested with a stub renderer. The screen is tested with Playwright.
+- **With `hangar` off, nothing changes:** the old garage's e2e (`garage`, `touch`, `items`) and every race spec pass unchanged at every commit until G3's last.
+- **Every PR's hand-off:**
+  - The preview URL with `?features=hangar,expansion` (and once with `?features=hangar` alone).
+  - The iOS command `VITE_FEATURES=hangar,expansion npm run ios:sync` (then §0's Xcode steps).
+  - What the owner looks at and measures (below).
+  - Shots in `docs/v2/shots/g1|g2|g3/` at the three sizes.
+- **Library facts** (three.js materials and `compileAsync`, SVG `baseVal` writes on WebKit, Preact refs and layout effects, Playwright touch and gamepad emulation): confirm with Context7 before relying on them (web search or a run in the browser if Context7 is not available, and say which), and record what was checked in the PR.
+- **The device baseline** comes from **the same build with `hangar` off** wherever possible: one install, two flags (`?features=` on the web; on iOS, two builds from one commit). This avoids chasing an old build.
+
+---
+
+### G1 — The Hangar Bay screen — 🟡 BUILT, waiting on the owner's device gates (branch `v2/g1-hangar-layout`)
+
+**Build steps** (tests first, one commit per step; push after step 7 so a stop loses little):
+
+0. **Setup and baseline.** Branch `v2/g1-hangar-layout` from `main`. Run the §0 gates. Record `npm run size`.
+1. **Tooling.**
+   - The garage frame window in `FrameStats` and App (decision 17), with a unit test that garage frames count and race frames are untouched.
+   - "last garage" in `PerfOverlay`.
+   - `perf-desktop --garage`; the `G` size line.
+   - `ShipPreview.render` without allocation: a unit test with a stub renderer counts `Vector3`, `Vector2` and `Color` constructions over 100 frames and expects 0.
+   - **Desktop baseline of the old garage** (High, COMET with Prototype B + Aero, and COMET Stock) into the as-built notes.
+2. **Flag and the move.** `hangar` in `features.ts` (+ test). `UI.tsx` routes the garage to a placeholder `Hangar` when it is on. Move the shared pieces to `garageShared.tsx` (no behaviour change: the old garage e2e must pass untouched).
+3. **`hangarModel.ts`, tests first.**
+   - `chipsFor(loadout, expansion)`: 4 or 5 chips; pips = tier + 1 filled; the variant; the part name.
+   - `upgradePath(profile, slot, expansion)`:
+     - Four columns with "FREE" / "600" / "1,500" / "3,200".
+     - Cards per column: one, or A and B; Aero and `expansion` off give one.
+     - Each card's name, effect text and state (`fitted | owned | buy | short`, with the shortfall).
+   - `actionFor(profile, slot, preview)`: `none | fit | buy | short`, with the label and the price.
+   - `statDeltas(fitted, preview)`: rounded bar points, sign and direction.
+   - `shipSwitch(chassisId, dir)`: wrapping, with the "BALANCED · 3 OF 6" label.
+4. **`previewMotion.ts`, tests first.**
+   - `approachAngle` (the shortest way round, including ±π).
+   - `glide` (converges within 0.05 rad in 0.8 s at 60 fps and at 30 fps; reduced motion converges in one step).
+   - `projectToRect` with a real `PerspectiveCamera`: the centre maps to the rect's centre, a point behind the camera is hidden, the output goes into a passed `Float32Array`.
+   - `nearerSide`.
+5. **Assembly anchors.** `AssembledShip.parts` and `anchors`. A unit test over every chassis × tier × variant (the GLBs load in Node, as the merge test does):
+   - every slot with a part has an anchor inside the hull's bounds ± 1 m;
+   - the booster has two anchors mirrored in x;
+   - with `merge: true` the fields are empty (rivals never need them).
+6. **Preview focus, poses, anchors and highlight.** `ShipPreview` and `GraphicsSystem`: `setPreviewFocus(slot | null)`, `onPreviewFrame(cb)`, the highlight swap (decision 2). Unit tests with the stub renderer:
+   - yaw reaches the pose;
+   - an orbit input holds 1.6 s, then it glides back to the pose (not into the spin);
+   - with no focus it spins as today;
+   - the highlight material keeps the program key and restores on focus change.
+7. **The screen (wide layout).** `Hangar.tsx` and its parts, with the preview-then-fit flow, the Ⓑ chain and `ConfirmBuy` reused. `e2e/hangar.spec.ts` (`?features=hangar` and `?features=hangar,expansion`) **ports every check of `garage.spec.ts`'s first test**:
+   - The dialog shows 1,500 and its BUY is focused.
+   - Escape cancels the dialog (the preview stays), then the preview, then leaves.
+   - The credits go 2,000 → 500.
+   - The fitted card and FITTED state; Prototype shows NEED 2,700 MORE.
+   - Refitting Stock is free and opens no dialog; Mk III stays owned.
+   - The ship switcher to BASTION; paint and the BOLT decal live.
+   - The preview stops drawing on the way out; everything persists across a reload; the race uses it.
+   - New checks:
+     - 4 chips without `expansion` and 5 with it; no B cards without it.
+     - The five line end points lie inside the stage rect and move when the yaw changes.
+     - After a chip pick the yaw converges to the pose.
+     - No console errors.
+8. **Compact and narrow layouts, touch.** In `hangar.spec.ts`, at 956 × 440 and 1180 × 820 with `hasTouch`:
+   - Every tab's targets ≥ 44 points (the `tooSmall` helper of `touch.spec.ts`).
+   - No horizontal page scroll.
+   - The path scrolls sideways to PROTOTYPE by a drag.
+   - A purchase and a livery change by taps alone.
+   - Drag turns the ship and pinch zooms it, starting off the chips.
+   - A tap on a chip does not orbit.
+9. **Pad and keyboard.** With the pad mock in `e2e/helpers/pad.ts`:
+   - The d-pad walks chips, tabs, cards and buttons.
+   - Ⓐ on a card previews it and focuses the action; Ⓐ Ⓐ fits an owned part; Ⓐ Ⓐ Ⓐ buys through the dialog.
+   - The Ⓑ chain works.
+   - LT / RT switch the ship (wrapping).
+   - The keyboard does the same with Enter and Escape.
+   - ITEMS by pad (the `items.spec.ts` flow under the flag).
+10. **Comfort.**
+    - Reduced motion: the pose is reached on the next frame after a pick.
+    - Colour-blind mode: the deltas use `--mz-good/--mz-bad` with ▲ / ▼, and the B pips carry the stripe class.
+    - HUD SIZE XL at 1180 × 820 switches to the compact layout with no overlap: chip and button rects do not intersect.
+11. **The render matrix.** Extend the existing chassis × tier × variant loop on Low, Med and High to `?features=hangar,expansion`:
+    - Each fit renders, with anchors on every slot and the highlight on.
+    - `programs()` does not rise while cycling focus and highlights.
+    - The GPU-memory test passes with the new screen.
+12. **Hand-off.**
+    - Shots `docs/v2/shots/g1/` at the three sizes (UPGRADES with a preview, PAINT, ITEMS, each chassis in its Engine and Aero poses).
+    - The desktop before/after table (`perf-desktop --garage`).
+    - The pose table as tuned.
+    - IMPLEMENTATION's as-built notes and NEXT_SESSION. The PR.
+
+**G1 done when:**
+- [ ] Every step's tests pass, the old garage's e2e pass untouched with `hangar` off, and CI is green.
+- [x] Garage draw calls on desktop equal the old garage's for the same loadout. Programs +0. App JS within the `G` line.
+- [x] The callout lines track on all six chassis at every tier and variant (e2e), and the poses are tuned by screenshot.
+- [ ] **The owner approves the layout's look** on the iPhone 18 Pro Max and the iPad Air 11".
+- [ ] **The owner uses the garage by pad only and by touch only** on both devices: buy, fit, refit, cancel, switch ship, paint, items, and leave.
+- [ ] **Garage fps, both devices:** Settings → Graphics → PERFORMANCE PANEL; with `hangar` off, open the garage, wait 20 s, leave and screenshot "last garage" (**the baseline**); then the same with `hangar` on, with ENGINE picked. Both readings must be 60 fps, and the new p95 must be ≤ the baseline + 1 ms.
+- [ ] **WebKit check:** the callout lines move on the iPhone (the `baseVal` write). If they do not, fall back to `setAttribute` with numbers formatted into a reused buffer, and record it.
+
+**G1 as built (2026-12-07):**
+
+- **Branch and base.** `v2/g1-hangar-layout`, one commit per step (0–12). The spec branch `claude/zen-knuth-uw6y2i` was **not merged** into `main` when G1 started, so G1 is **branched from it**; the PR into `main` carries the spec's commit too.
+- **What is on screen** (with `?features=hangar`): the header (‹ MENU, HANGAR BAY / GARAGE, ‹ SHIP ›, credits); the hero stage with four or five chips and their leader lines; the performance panel (five bars, deltas, "Preview: …" / "As fitted"); the bottom panel with UPGRADES · PAINT · ITEMS, CANCEL and the one action button; the upgrade path (four columns, A/B forks with `expansion`).
+- **Files:** `ui/screens/hangar/{Hangar,Callouts,UpgradePath,Performance,ShipSwitcher}.tsx`, `ui/hangar.css`, `ui/hangarModel.ts`, `graphics/previewMotion.ts`, `core/GaragePerf.ts`, `e2e/hangar.spec.ts`, `e2e/helpers/pad.ts`; changes in `ShipPreview`, `ShipAssembly`, `GraphicsSystem`, `App`, `InputManager`, `PerfOverlay`, `FrameStats`, `features`, `UI.tsx`, `check-size`, `perf-desktop`. The old `Garage.tsx` only lost the pieces moved to `garageShared.tsx` (unchanged).
+- **The poses as tuned** (screenshots of all six chassis at 1280 × 800: `docs/v2/shots/g1/poses-engine.jpg`, `poses-aero.jpg`). The heavy ships already fill the stage, so the zoom bumps stay small:
+
+  | Slot | yaw | pitch | zoom | Change from the starting table |
+  |---|---|---|---|---|
+  | Engine | 0.45 | 0.12 | 0.15 | zoom 0.1 → 0.15 |
+  | Booster | 0.95 | 0.08 | 0.05 | yaw 1.05 → 0.95, pitch 0.05 → 0.08, zoom 0 → 0.05 (more of the pod, three-quarter) |
+  | Stabilizer | 0.6 | 0.4 | 0 | — |
+  | Hull | 1.57 | 0.2 | 0 | — |
+  | Aero | 2.55 | 0.25 | 0.15 | zoom 0.1 → 0.15 |
+
+- **Desktop garage, before and after** (`perf-desktop --garage --quality high --seconds 15`, this container's SwiftShader; its fps is CPU-bound and says nothing about a device, so the counts are the check):
+
+  | Loadout (COMET) | Garage | fps | p95 ms | draw calls | triangles | programs (menu → garage) |
+  |---|---|---|---|---|---|---|
+  | Prototype B + Aero | old (`expansion`) | 12.2 | 83.4 | 46 | 14.1k | 45 → 56 |
+  | Prototype B + Aero | hangar, ENGINE picked | 9.7 | 100.1 | **46** | **14.1k** | **45 → 56** |
+  | Stock | old (`expansion`) | 12.8 | 83.4 | 45 | 12.6k | 45 → 56 |
+  | Stock | hangar, ENGINE picked | 10.9 | 99.9 | **45** | **12.6k** | **45 → 56** |
+
+  Draw calls, triangles and programs are **+0**. The lower SwiftShader fps follows the larger stage (the hero view is about two-thirds of the screen, today's turntable about half) filled on the CPU; the device readings are the gate.
+- **Sizes** (`npm run size` at the hand-off): app JS **446.9 KB** gzip (422.4 KB in play, 24.5 KB on demand), from 440.9 KB on `b930745`; **G so far +6.0 KB of +12.0 KB**; M6 frozen at +41.4 of 45 KB; Rapier 1,605.7 KB (unchanged); `public/game` 1,577.4 KB (unchanged).
+- **Deviations from the plan (all small, recorded here):**
+  - `GLIDE_RATE` is **5.5/s**, not 4/s: at 4/s a half turn takes 1.06 s to come within 0.05 rad; 5.5/s meets the spec's "within 0.05 rad in about 0.8 s".
+  - The no-allocation test is a **source check** of `render()`, `pulseHighlight()` and `projectAnchors()` (no `new`, no `.clone()`, no closures), with a stub-renderer run beside it, instead of counting constructions.
+  - `GaragePerf` skips the first 500 ms of a visit (the model build and the first compile), so "last garage" reads the steady state.
+  - `check-size`'s M6 line is **frozen** at the build before G (G's growth is subtracted), so G's 12 KB does not eat M6's finished 45 KB budget.
+  - The highlight copies get **the original's own `onBeforeCompile` and `customProgramCacheKey`** (the same hook and key as re-hooking through `withVertexAO`, without exporting it). Reduced motion holds the highlight steady at 70 % instead of pulsing (the spec was silent).
+  - A card for a part you cannot afford shows its **price**; the action button says NEED n MORE (a card has no room for both).
+  - The layout is chosen in JS (`hangarLayout(width, height, hudXl)`, unit-tested), because HUD SIZE is a class on `<html>` that a media query cannot see. Compact's bottom panel is 37 % (UPGRADES) and 55 % (PAINT, ITEMS); with the 55 % panel the chip column scrolls, and a chip scrolled out of view hides its line.
+  - Focus after a pick or a fit moves in a **layout effect**, and the request waits until its target can take focus: Preact flushes a render's pending plain effects at the start of the next render, so a quick Enter on a chip then a card lost the move (found by step 9's keyboard test).
+  - In the wide layout the hull chip's d-pad down goes to the selected tab (`data-nav-down`): the cards sit right below it, so spatial navigation skipped the tabs.
+  - `perf-desktop` now stops vite with its `npx` wrapper (a process group); before, the port stayed taken after a run (also in race mode, on `main`).
+- **Library facts checked** (Context7 is not available in this container): Preact's effect flush, by running it in Chromium (above); `line.x2.baseVal.value = n` in Chromium 153 through Playwright (**WebKit not checked: the owner's iPhone run is the check**); Playwright touch through CDP `Input.dispatchTouchEvent` (one and two fingers, as `touch.spec` does) and the pad through a mocked `navigator.getGamepads` (`e2e/helpers/pad.ts`); three.js r186 `Material.copy` and `customProgramCacheKey` read in `node_modules/three/src` (the design session) and confirmed by the render matrix (programs do not rise).
+- **Tests:** unit (`hangarModel`, `previewMotion`, `ShipAssembly` anchors, `ShipPreview` focus / poses / anchors / highlight with a stub renderer, `GaragePerf`, `garageShipStep`, `hangarLayout`, `features`); e2e `hangar.spec.ts` (the port of garage.spec's first test; chips, lines and poses; touch at 956 × 440 and 1180 × 820; pad and keyboard; ITEMS by pad; reduced motion, colour-blind, HUD XL; the render matrix on Low, Med and High; GPU memory). The old garage's e2e (`garage`, `touch`, `items`) and every race spec pass untouched with `hangar` off.
+- **Shots:** `docs/v2/shots/g1/` — UPGRADES with a preview, PAINT and ITEMS at 956 × 440 (`iphone-`), 1180 × 820 (`ipad-`) and 1280 × 800 (`desktop-`), and the two pose sheets.
+- **Owner's gates, still open:** the look on the iPhone and the iPad; garage use by pad only and by touch only; the garage fps readings (old garage first as the baseline, then the hangar with ENGINE picked; p95 ≤ baseline + 1 ms, 60 fps); the WebKit check of the lines.
+
+### G2 — The extras: hangar staging, run-up, the fit moment — 🔲 TO BUILD (stacked on G1)
+
+**Build steps** (tests first, one commit per step):
+
+1. **Run-up.**
+   - `runUp(slot, t)` tests: ENGINE throttle 1; BOOSTER boosting for 1.2 s of every 3.0 s; others idle; reduced motion holds a steady boost.
+   - `ShipPreview` drives its display ship.
+   - e2e (debug hook): with ENGINE focused the flame's `uLen` exceeds idle; with BOOSTER, `boosting` toggles and `uFlare` > 0 at a boost start; with HULL it idles.
+2. **The fit moment.**
+   - `fitAnim(t)` tests: offset 1 → 0 by 0.55 s, monotonic; flash 2.5 → 1; push returns to 0; reduced motion has no offset or push.
+   - `GraphicsSystem.animatePreviewFit(slot)`; App calls it before `equipPart` / `buyPart` lands.
+   - e2e:
+     - After FIT, the part's offset is non-zero on the next frame and 0 within 0.7 s.
+     - A preview never animates.
+     - With reduced motion, no offset.
+     - The GPU-memory test passes with fits in the cycle.
+3. **Hangar staging.**
+   - `HangarStage.ts` (decision 15) replaces the disc. `ShipPreview.prewarm` runs from App when the main menu shows.
+   - e2e: garage draw calls ≤ G1's + 3 and triangles ≤ + 3k (debug hook, same loadout); `programs()` after the menu prewarm equals `programs()` after the first garage frame; reduced motion keeps the ring's opacity steady.
+4. **Hand-off.**
+   - Shots `docs/v2/shots/g2/` (each chassis staged, an ENGINE run-up, a boost, a fit mid-slide).
+   - `perf-desktop --garage` before (G1) and after.
+   - The as-built notes; the PR, stacked on G1.
+
+**G2 done when:**
+- [ ] Tests green and CI green. Draw calls ≤ +3, programs ≤ +3 and compiled before the garage opens. No per-frame allocation (stub-renderer test over the run-up and the fit).
+- [ ] **The owner approves the look of the staging, the run-up and the fit moment** on both devices.
+- [ ] **Garage fps, both devices:** the G1 method, with ENGINE picked for 20 s and then BOOSTER for 20 s. 60 fps, and p95 ≤ the G1 baseline (the old garage) + 1 ms.
+
+### G3 — Accent lines; `hangar` on; the old garage removed — 🔲 TO BUILD (stacked on G2)
+
+**Build steps** (tests first, one commit per step):
+
+1. **Levels and masks.**
+   - `accentLevel` tests:
+     - Every threshold.
+     - Stock is 0; four Mk III is 2; four Prototype is 3; Mk III ×4 + Aero Mk III is 3.
+     - The `RIVAL_FITS` table gives Rookie 0 and Legend ≥ 2.
+   - `accentMask` tests:
+     - 0 at `NO_DECAL_BODY` at every level.
+     - Each level's lit set contains the one before's.
+     - Each level adds lit samples on a 64³ grid.
+     - Symmetric in v.
+2. **The shader.**
+   - The masks join the decal hook; `uAccent` and `uAccentColor`; `setAccent`.
+   - Unit tests:
+     - The material's program key is unchanged.
+     - `setLivery` moves the accent colour.
+     - A merged rival keeps its accent uniform.
+3. **Wiring behind `hangar`.**
+   - `addShip` sets each ship's level when `hangar` is on, else 0.
+   - The preview shows the shown loadout's level.
+   - e2e: a Legend race with `hangar` on has rivals at level ≥ 2 and the player's level matching `accentLevel`; with `hangar` off every level is 0; `programs()` mid-race is unchanged from the start.
+4. **Checks.**
+   - `perf-desktop --audit`, 8-ship Neon Bay, with `hangar` off and on: draw calls equal, p95 within noise.
+   - Shots `docs/v2/shots/g3/`: each chassis at levels 0–3 in the garage and in the race chase camera at Med and Low.
+   - The PR, stacked on G2. **Stop here for the owner's approvals.**
+5. **After the owner approves** (G1's and G2's looks and garage gates; G3's race look and race gate):
+   - **Commit "hangar on":** `FEATURE_DEFAULTS.hangar = true`. Update the URLs in the specs that name it.
+   - **Commit "remove the hangar flag and the old garage":**
+     - Delete `Garage.tsx`'s screen and its CSS block.
+     - Delete the `UI.tsx` branch; `hangar` leaves `FEATURE_NAMES`.
+     - Port `garage.spec.ts`, the garage half of `touch.spec.ts` and `items.spec.ts` to the new screen with the same intent, keeping every assertion. Tabs become UPGRADES · PAINT · ITEMS; the ENGINE tab becomes the ENGINE chip; the SHIP tab becomes the switcher. Write down each mapping in the PR.
+     - `check-size`: the `G` line's limit becomes 8 KB.
+   - `npm run codebase`. Mark §G ✅ in this file and in NEXT_SESSION.
+
+**G3 done when:**
+- [ ] Tests green and CI green. Race draw calls and programs unchanged with `hangar` on.
+- [ ] **The owner approves the accent lines' look in races** (every chassis; a race against Legend rivals).
+- [ ] **Race fps, both devices:** 8-ship Neon Bay with every chassis in the field. `hangar` off (the baseline) and on, same build. 60 fps, and p95 ≤ the baseline + 1 ms.
+- [ ] `hangar` on, then removed with the old garage. The ported e2e are green with nothing loosened. App JS ≤ 440.9 + 8 KB.
+
+**Milestone G done when** SPEC §13.7 holds.
+
+**Risks:**
+- **Lines crossing the hull** when the ship turns freely. The poses keep the focused part toward the camera; the other lines stay faint.
+- **A larger WebGL viewport on the iPhone** costs pixels. If the garage gate fails, cap the preview's pixel ratio at 2 (garage only) and record it.
+- **Accent masks in body coordinates** sit differently on each chassis (as the decals do). They are tuned by screenshot. If the owner rejects a level on one chassis, add a per-chassis mask scale before G3 merges.
+- **WebKit SVG writes:** G1's device check, with the fallback above.
 
 ---
 

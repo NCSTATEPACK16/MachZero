@@ -23,7 +23,10 @@ import { localRecordStore, type RecordStore } from '../game';
 import { cupGridOrder, cupWorld, newCup, type CupAward, type CupState } from '../game/modes/GrandPrix';
 import { Rumble } from '../game/Rumble';
 import { GraphicsSystem } from '../graphics';
-import { PerfOverlay, formatSummary } from '../graphics/PerfOverlay';
+import { PerfOverlay, formatGarage, formatSummary } from '../graphics/PerfOverlay';
+import { shipSwitch } from '../ui/hangarModel';
+import type { PreviewFrame } from '../graphics/ShipPreview';
+import { GaragePerf } from '../core/GaragePerf';
 import { AssetLoader } from '../assets/AssetLoader';
 import { TRACK_DEFS } from '../content/tracks';
 import { WORLDS, worldById, worldsFor, type WorldDef, type WorldId } from '../content/worlds';
@@ -166,6 +169,8 @@ export class App {
   private toastId = 0;
   private bench: QualityBenchmark | null = null;
   private readonly frameStats = new FrameStats();
+  /** Garage frames (IMPLEMENTATION §G decision 17): the perf panel's "last garage" reading. */
+  private readonly garagePerf = new GaragePerf();
   private perf: PerfOverlay | null = null;
   /** Dynamic resolution, learnt across races (null with ?dynres=0). */
   private readonly dynres: DynamicResolution | null;
@@ -298,6 +303,8 @@ export class App {
         programs: () => app.graphics.programCount,
         /** Frame stats of the current race (perf checks). */
         perf: () => app.frameStats.summary(),
+        /** The garage's frame stats (§G decision 17): the visit in progress and the last finished one. */
+        garagePerf: () => ({ live: app.garagePerf.live ? app.garagePerf.stats.summary() : null, last: app.garagePerf.last }),
         /** Step the race `seconds` with nobody driving: the player's AI drives (cup e2e). */
         simulate: async (seconds: number) => {
           app.endIntro();
@@ -741,6 +748,16 @@ export class App {
     this.graphics.showPreview(el, loadout);
   }
 
+  /** Hangar Bay: pose the turntable on `slot` and highlight its part (null: the spin). */
+  setShipPreviewFocus(slot: PartSlot | null): void {
+    this.graphics.setPreviewFocus(slot);
+  }
+
+  /** Hangar Bay: the callout overlay's per-frame hook (anchors on the stage), or null. */
+  onShipPreviewFrame(cb: PreviewFrame | null): void {
+    this.graphics.onPreviewFrame(cb);
+  }
+
   nudgeShipPreview(radians: number): void {
     this.graphics.nudgePreview(radians);
   }
@@ -901,6 +918,12 @@ export class App {
     if (r.name === 'garage') {
       const o = input.orbitInput();
       if (o.x !== 0 || o.y !== 0 || o.zoom !== 0) this.graphics.orbitPreview(o.x * 2.4 * dt, o.y * 1.2 * dt, o.zoom * 1.5 * dt);
+      // Hangar Bay: LT / RT switch the ship (§G decision 12; the screen drops its preview when the chassis changes).
+      if (this.features.hangar) {
+        const step = input.garageShipStep();
+        const p = this.activeProfile.value;
+        if (step !== 0 && p) this.selectChassis(shipSwitch(p.loadout.chassisId, step).id);
+      }
     }
     // Settings → Controls is capturing a pad button: the first new press is the answer; menus wait.
     const cap = this.padCapture;
@@ -1013,6 +1036,12 @@ export class App {
     const s = this.session;
     const racing = this.route.value.name === 'race' && s !== null && (s.state === 'racing' || s.state === 'countdown');
     if (racing) this.frameStats.push({ frameMs, simMs: this.simMs, updateMs, renderMs, audioMs: this.audio.audioMs });
+    const rs = this.graphics.renderStats;
+    const visit = this.garagePerf.frame(this.route.value.name === 'garage', { frameMs, simMs: this.simMs, updateMs, renderMs }, rs.calls, rs.triangles);
+    if (visit) {
+      this.perf?.setGarageSummary(visit);
+      if (this.perf) console.info(`[perf] garage ${this.qualityLevel.value}: ${formatGarage(visit).replace('\n', '; ')}`);
+    }
     this.simMs = 0;
     if (this.dynres) {
       if (racing && !this.bench) {
@@ -1022,7 +1051,7 @@ export class App {
       this.dynresFeeding = racing;
     }
     if (this.perf) {
-      const r = this.graphics.renderStats;
+      const r = rs;
       this.perf.update(frameMs / 1000, {
         preset: this.qualityLevel.value,
         pixelRatio: this.graphics.renderPixelRatio,
@@ -1418,7 +1447,7 @@ export class App {
     this.applyQuality(s);
     const perf = this.flags.perf || s.perfPanel;
     if (perf && !this.perf) {
-      this.perf = new PerfOverlay(document.body, this.frameStats);
+      this.perf = new PerfOverlay(document.body, this.frameStats, this.garagePerf);
       this.audio.startMeter();
     }
     else if (!perf && this.perf) {

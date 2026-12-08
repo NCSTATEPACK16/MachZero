@@ -1,0 +1,754 @@
+/* The Hangar Bay garage (SPEC §13, IMPLEMENTATION §G), behind the `hangar` flag. Three layouts, chosen in Hangar.tsx
+   (data-layout): wide, compact (≤ 520 px high, or HUD SIZE XL) and narrow (≤ 760 px wide, or portrait). Sizes are in
+   em of --u, so HUD SIZE scales them; every target is at least 44 × 44 points whatever the unit. */
+
+/* The hangar fills the screen: only the safe areas pad it. */
+.mzu-layer.bare:has(> .mzh) {
+  padding: max(0.4em, env(safe-area-inset-top)) max(0.6em, env(safe-area-inset-right)) max(0.4em, env(safe-area-inset-bottom))
+    max(0.6em, env(safe-area-inset-left));
+  background: radial-gradient(ellipse 70% 60% at 36% 42%, rgba(27, 20, 80, 0.55), rgba(10, 7, 34, 0.2) 55%, transparent 100%);
+}
+
+.mzh {
+  --mzh-a: var(--cyan);
+  --mzh-b: var(--magenta);
+  --mzh-line: rgba(244, 247, 255, 0.14);
+  position: relative;
+  width: min(100em, 100%);
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) 34%;
+  gap: 0.7em;
+  animation: mzu-in 0.22s ease-out;
+}
+.mzh[data-tab='paint'],
+.mzh[data-tab='items'] {
+  grid-template-rows: auto minmax(0, 1fr) 48%;
+}
+.mz-reduced-motion .mzh {
+  animation: none;
+}
+.mzh-h {
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.03em;
+}
+.mzh button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* ---------- header ---------- */
+.mzh-head {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  min-width: 0;
+}
+.mzh-titles {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.mzh-kicker {
+  font-size: 0.75em;
+  font-weight: 800;
+  letter-spacing: 0.3em;
+  color: var(--magenta);
+}
+.mzh-title {
+  margin: 0;
+  font-size: 2.1em;
+  line-height: 1;
+  text-shadow: 0 0 0.5em rgba(25, 240, 255, 0.55);
+}
+.mzh-head .mzu-credits {
+  flex: 1 1 0;
+  justify-content: flex-end;
+  border: none;
+  background: none;
+}
+.mzh-head .mzu-credits > svg {
+  flex: none;
+}
+.mzh-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  flex: none;
+}
+.mzh-switch-btn {
+  width: 2.8em;
+  height: 2.8em;
+  border: 1px solid rgba(244, 247, 255, 0.35);
+  background: rgba(8, 6, 26, 0.6);
+  font-size: 1em;
+  font-weight: 900;
+}
+.mzh-switch-btn:hover {
+  border-color: var(--cyan);
+}
+.mzh-switch-name {
+  min-width: 11em;
+  text-align: center;
+}
+.mzh-switch-name .mzh-h {
+  font-size: 1.6em;
+  line-height: 1;
+}
+.mzh-switch-label {
+  font-size: 0.75em;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  color: var(--cyan);
+}
+
+/* ---------- the hero stage: the WebGL view, the leader lines and the chips ---------- */
+.mzh-main {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(16em, 1fr);
+  gap: 1.2em;
+  min-height: 0;
+}
+.mzh-stage {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  cursor: grab;
+  touch-action: none;
+}
+.mzh-stage:active {
+  cursor: grabbing;
+}
+/* The view is the turntable's viewport (GraphicsSystem scissors to its rect); transparent. */
+.mzh-view {
+  position: absolute;
+  inset: 0;
+}
+.mzh-lines {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+}
+.mzh-line line {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  opacity: 0.55;
+}
+.mzh-line circle {
+  fill: currentColor;
+}
+.mzh-line.on line {
+  stroke-width: 2;
+  opacity: 1;
+}
+.mzh-line.a {
+  color: var(--mzh-a);
+}
+.mzh-line.b {
+  color: var(--mzh-b);
+}
+.mzh-line.plain {
+  color: var(--white);
+}
+.mzh-chips {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.mzh-chip {
+  position: absolute;
+  width: 11em;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15em;
+  padding: 0.45em 0.75em;
+  border: 1px solid rgba(25, 240, 255, 0.35);
+  border-radius: 0.35em;
+  background: rgba(10, 8, 32, 0.88);
+  text-align: left;
+  pointer-events: auto;
+}
+.mzh-chip:hover {
+  border-color: var(--cyan);
+}
+.mzh-chip.on {
+  border-color: var(--cyan);
+  background: rgba(16, 40, 70, 0.92);
+  box-shadow: 0 0 0 1px var(--cyan), 0 0 1.4em rgba(25, 240, 255, 0.35);
+}
+.mzh-chip-slot {
+  font-size: 0.72em;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  color: var(--cyan);
+}
+.mzh-chip-part {
+  font-size: 1.02em;
+  font-weight: 900;
+  font-style: italic;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.mzh-pips {
+  display: flex;
+  gap: 0.25em;
+  margin-top: 0.2em;
+}
+.mzh-pip {
+  width: 1.35em;
+  height: 0.32em;
+  border-radius: 0.12em;
+  background: rgba(244, 247, 255, 0.16);
+}
+.mzh-pip.a {
+  background: var(--mzh-a);
+}
+.mzh-pip.b {
+  background: var(--mzh-b);
+}
+/* B is told by a stripe as well as by colour (colour-blind mode keeps the meaning). */
+.mzh-pip.striped {
+  background: repeating-linear-gradient(-55deg, var(--mzh-b) 0 0.22em, rgba(5, 3, 15, 0.75) 0.22em 0.36em);
+}
+/* Wide: the prototype's spots around the ship. */
+.mzh-wide .at-stabilizer,
+.mzh-narrow .at-stabilizer {
+  left: 0;
+  top: 8%;
+}
+.mzh-wide .at-engine {
+  left: 0;
+  top: 40%;
+}
+.mzh-wide .at-booster {
+  left: 2.5em;
+  bottom: 6%;
+}
+.mzh-wide .at-hull {
+  left: 46%;
+  bottom: 0;
+}
+.mzh-wide .at-aero {
+  right: 0;
+  top: 12%;
+}
+
+/* ---------- performance ---------- */
+.mzh-perf {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75em;
+  min-height: 0;
+  overflow: hidden;
+  padding: 1em 1.2em;
+  border: 1px solid rgba(25, 240, 255, 0.35);
+  border-radius: 0.5em;
+  background: var(--panel-bg);
+}
+.mzh-perf-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.6em;
+}
+.mzh-perf-head .mzh-h {
+  font-size: 1.3em;
+}
+.mzh-perf-label {
+  font-size: 0.75em;
+  color: rgba(244, 247, 255, 0.72);
+  text-align: right;
+}
+.mzh-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3em;
+}
+.mzh-stat-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85em;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+.mzh-delta {
+  font-variant-numeric: tabular-nums;
+}
+.mzh-stat.up .mzh-delta {
+  color: var(--mz-good);
+}
+.mzh-stat.down .mzh-delta {
+  color: var(--mz-bad);
+}
+.mzh-bar {
+  position: relative;
+  display: block;
+  height: 0.6em;
+  border-radius: 0.2em;
+  background: rgba(244, 247, 255, 0.1);
+  overflow: hidden;
+}
+.mzh-bar-base,
+.mzh-bar-diff {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  transition:
+    width 0.18s ease-out,
+    left 0.18s ease-out;
+}
+.mzh-bar-base {
+  left: 0;
+  background: linear-gradient(90deg, #1f6bff, var(--cyan));
+}
+.mzh-stat.up .mzh-bar-diff {
+  background: var(--mz-good);
+}
+.mzh-stat.down .mzh-bar-diff {
+  background: var(--mz-bad);
+}
+.mz-reduced-motion .mzh-bar-base,
+.mz-reduced-motion .mzh-bar-diff {
+  transition: none;
+}
+.mzh-legend {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em 0.9em;
+  font-size: 0.72em;
+  color: rgba(244, 247, 255, 0.72);
+}
+.mzh-legend span {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+.mzh-legend i {
+  width: 1em;
+  height: 0.3em;
+  border-radius: 0.15em;
+  background: var(--mzh-a);
+}
+.mzh-legend i.b {
+  background: repeating-linear-gradient(-55deg, var(--mzh-b) 0 0.22em, rgba(5, 3, 15, 0.75) 0.22em 0.36em);
+}
+
+/* ---------- the bottom panel: tabs, the action, the upgrade path ---------- */
+.mzh-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+  min-height: 0;
+  padding: 0.8em 1.1em;
+  border: 1px solid rgba(25, 240, 255, 0.35);
+  border-radius: 0.5em;
+  background: linear-gradient(180deg, rgba(14, 10, 40, 0.9), rgba(8, 6, 26, 0.8));
+}
+.mzh-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  min-width: 0;
+}
+.mzh-tabs {
+  margin: 0;
+  flex-wrap: nowrap;
+}
+.mzh-tabs button {
+  flex: none;
+  padding: 0 1em;
+  font-size: 0.85em;
+}
+.mzh-actions {
+  display: flex;
+  gap: 0.6em;
+  margin-left: auto;
+  min-width: 0;
+}
+.mzh-btn {
+  padding: 0 1.3em;
+  border: 1px solid var(--cyan);
+  border-radius: 0.35em;
+  background: var(--cyan);
+  color: var(--night) !important;
+  font-size: 1em;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.mzh-btn.ghost {
+  background: transparent;
+  color: var(--white) !important;
+  border-color: rgba(244, 247, 255, 0.35);
+}
+.mzh-btn:disabled,
+.mzh-btn[aria-disabled='true'] {
+  background: rgba(244, 247, 255, 0.1);
+  border-color: rgba(244, 247, 255, 0.2);
+  color: rgba(244, 247, 255, 0.6) !important;
+  cursor: not-allowed;
+}
+.mzh-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(25, 240, 255, 0.4) transparent;
+}
+.mzh-path-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+  height: 100%;
+}
+.mzh-path-title {
+  display: flex;
+  align-items: baseline;
+  gap: 1em;
+  min-width: 0;
+}
+.mzh-path-title .mzh-h {
+  font-size: 1.25em;
+  white-space: nowrap;
+}
+.mzh-path-blurb {
+  font-size: 0.85em;
+  color: rgba(244, 247, 255, 0.75);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mzh-path {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.8em;
+}
+.mzh-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4em;
+  min-width: 0;
+}
+.mzh-col-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.78em;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: rgba(244, 247, 255, 0.75);
+}
+.mzh-price {
+  color: var(--amber);
+}
+.mzh-arrow {
+  position: absolute;
+  right: -1.55em;
+  top: 2.6em;
+  width: 1.3em;
+  height: 1.3em;
+  color: rgba(25, 240, 255, 0.6);
+}
+.mzh-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+  width: 100%;
+  padding: 0.45em 0.65em;
+  border: 1px solid rgba(244, 247, 255, 0.14);
+  border-radius: 0.35em;
+  background: rgba(14, 10, 40, 0.8);
+  text-align: left;
+}
+.mzh-card:hover,
+.mzh-card:focus-visible {
+  border-color: rgba(25, 240, 255, 0.6);
+}
+.mzh-card.fitted {
+  border-color: rgba(125, 255, 58, 0.7);
+}
+.mzh-card.sel {
+  border-color: var(--cyan);
+  background: rgba(16, 40, 70, 0.92);
+  box-shadow: 0 0 0 1px var(--cyan), 0 0 1.1em rgba(25, 240, 255, 0.3);
+}
+.mzh-card.b.sel {
+  border-color: var(--magenta);
+  background: rgba(50, 14, 60, 0.9);
+  box-shadow: 0 0 0 1px var(--magenta), 0 0 1.1em rgba(255, 43, 214, 0.3);
+}
+.mzh-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5em;
+  width: 100%;
+  min-width: 0;
+}
+.mzh-card-name {
+  font-size: 1em;
+  font-weight: 900;
+  font-style: italic;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mzh-card.b .mzh-card-name {
+  color: #ff7be6;
+}
+.mzh-card-state {
+  flex: none;
+  font-size: 0.72em;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--amber);
+}
+.mzh-card.fitted .mzh-card-state {
+  color: var(--mz-good);
+}
+.mzh-card.owned .mzh-card-state {
+  color: var(--cyan);
+}
+.mzh-card.short .mzh-card-state {
+  color: rgba(244, 247, 255, 0.6);
+}
+.mzh-card-effect {
+  font-size: 0.8em;
+  color: rgba(244, 247, 255, 0.82);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+/* PAINT and ITEMS reuse today's tabs; their own grid stays. */
+.mzh-body .mzu-choices {
+  margin-top: 0.2em;
+}
+
+/* ---------- compact: the iPhone in landscape (≈ 956 × 440), or HUD SIZE XL ---------- */
+.mzh-compact {
+  grid-template-rows: 44px minmax(0, 1fr) minmax(0, 37%);
+  gap: 0.4em;
+}
+.mzh-compact[data-tab='paint'],
+.mzh-compact[data-tab='items'] {
+  grid-template-rows: 44px minmax(0, 1fr) minmax(0, 55%);
+}
+.mzh-compact .mzh-head {
+  gap: 0.6em;
+}
+.mzh-compact .mzh-head .mzu-back {
+  min-height: 44px;
+}
+.mzh-compact .mzh-titles {
+  display: none;
+}
+.mzh-compact .mzh-switch {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+.mzh-compact .mzh-switch-btn {
+  width: 44px;
+  height: 44px;
+}
+.mzh-compact .mzh-switch-name {
+  min-width: 9em;
+}
+.mzh-compact .mzh-switch-name .mzh-h {
+  font-size: 1.3em;
+}
+.mzh-compact .mzh-head .mzu-credits {
+  flex: none;
+}
+.mzh-compact .mzh-main {
+  grid-template-columns: minmax(0, 1fr) minmax(9.5em, 24%);
+  gap: 0.6em;
+}
+.mzh-compact .mzh-stage {
+  display: grid;
+  grid-template-columns: 9.5em minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.mzh-compact .mzh-view {
+  position: relative;
+  inset: auto;
+  grid-column: 2;
+  grid-row: 1;
+}
+.mzh-compact .mzh-chips {
+  position: relative;
+  inset: auto;
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: 1px;
+  min-height: 0;
+  /* With PAINT or ITEMS open the row is shorter than five 44-point chips: the column scrolls. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.mzh-compact .mzh-chip {
+  position: static;
+  width: 100%;
+  min-height: 44px;
+  flex: 0 0 44px;
+  justify-content: center;
+  padding: 0.2em 0.6em;
+}
+.mzh-compact .mzh-chip-part {
+  display: none;
+}
+.mzh-compact .mzh-perf {
+  gap: 0.35em;
+  padding: 0.5em 0.7em;
+}
+.mzh-compact .mzh-perf-head .mzh-h {
+  font-size: 1em;
+}
+.mzh-compact .mzh-perf-label,
+.mzh-compact .mzh-legend {
+  display: none;
+}
+.mzh-compact .mzh-stat {
+  gap: 0.15em;
+}
+.mzh-compact .mzh-stat-row {
+  font-size: 0.75em;
+  letter-spacing: 0.08em;
+}
+.mzh-compact .mzh-bar {
+  height: 0.5em;
+}
+.mzh-compact .mzh-panel {
+  gap: 0.35em;
+  padding: 0.35em 0.6em;
+}
+.mzh-compact .mzh-tabs button {
+  min-height: 44px;
+  font-size: 0.8em;
+  padding: 0 0.8em;
+}
+.mzh-compact .mzh-btn {
+  font-size: 0.9em;
+  padding: 0 0.9em;
+}
+.mzh-compact .mzh-path-title {
+  display: none;
+}
+.mzh-compact .mzh-body {
+  overflow: hidden;
+}
+/* The path scrolls sideways (one column snaps at a time). */
+.mzh-compact .mzh-path-wrap {
+  gap: 0;
+}
+.mzh-compact .mzh-path {
+  display: flex;
+  gap: 1.4em;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+  scroll-snap-type: x mandatory;
+  touch-action: pan-x;
+  scrollbar-width: none;
+  padding-right: 0.4em;
+}
+.mzh-compact .mzh-col {
+  flex: 0 0 max(11em, calc((100% - 3 * 1.4em) / 3.4));
+  scroll-snap-align: start;
+  gap: 2px;
+}
+.mzh-compact .mzh-col-head {
+  font-size: 0.7em;
+  line-height: 1.2;
+}
+.mzh-compact .mzh-arrow {
+  right: -1.25em;
+  top: 2.2em;
+  width: 1.1em;
+}
+.mzh-compact .mzh-card {
+  min-height: 44px;
+  justify-content: center;
+  gap: 0;
+  padding: 0.15em 0.55em;
+}
+.mzh-compact .mzh-card-effect {
+  font-size: 0.75em;
+}
+/* PAINT and ITEMS scroll down inside the panel. */
+.mzh-compact[data-tab='paint'] .mzh-body,
+.mzh-compact[data-tab='items'] .mzh-body {
+  overflow-y: auto;
+}
+
+/* ---------- narrow: small desktop windows (touch is landscape-only) ---------- */
+.mzh-narrow {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.mzh-narrow .mzh-head {
+  flex-wrap: wrap;
+}
+.mzh-narrow .mzh-titles {
+  display: none;
+}
+.mzh-narrow .mzh-main {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+}
+.mzh-narrow .mzh-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4em;
+}
+.mzh-narrow .mzh-view {
+  position: relative;
+  inset: auto;
+  height: 16em;
+}
+.mzh-narrow .mzh-chips {
+  position: static;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em;
+}
+.mzh-narrow .mzh-chip {
+  position: static;
+  width: auto;
+  flex: 1 1 8em;
+}
+.mzh-narrow .mzh-panel {
+  flex: none;
+  min-height: 20em;
+}
+.mzh-narrow .mzh-panel-head {
+  flex-wrap: wrap;
+}
+.mzh-narrow .mzh-path {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.mzh-narrow .mzh-arrow {
+  display: none;
+}

@@ -17,7 +17,8 @@ import { createFogUniforms, type FogUniforms } from './shaders/fog';
 import { QUALITY_PROFILES, type QualityProfile } from '../settings/QualityManager';
 import type { ShipAssets } from '../assets/AssetLoader';
 import { assembleShip } from './ShipAssembly';
-import { ShipPreview } from './ShipPreview';
+import { ShipPreview, type PreviewFrame } from './ShipPreview';
+import type { PartSlot } from '../core/contracts';
 import type { Loadout } from '../core/contracts';
 import { worldById } from '../content/worlds';
 import { EnvFx } from './envfx/EnvFx';
@@ -136,6 +137,8 @@ export class GraphicsSystem implements IGraphicsSystem {
   private preview: ShipPreview | null = null;
   /** The garage element the turntable is drawn into (null = no preview). */
   private previewEl: HTMLElement | null = null;
+  /** The Hangar Bay's callout overlay, called after each turntable frame (IMPLEMENTATION §G decision 10). */
+  private previewFrame: PreviewFrame | null = null;
 
   private playerId: ShipId = 0;
   private width: number;
@@ -522,6 +525,7 @@ export class GraphicsSystem implements IGraphicsSystem {
     this.chase.reducedMotion = opts.reducedMotion;
     this.post.reducedMotion = opts.reducedMotion;
     this.speedLines.disabled = opts.reducedMotion;
+    if (this.preview) this.preview.reducedMotion = opts.reducedMotion;
   }
 
   /** Renderer memory counters (leak checks). */
@@ -554,9 +558,27 @@ export class GraphicsSystem implements IGraphicsSystem {
       this.preview?.hide();
       return;
     }
-    this.preview ??= new ShipPreview(this.envTarget.texture);
+    this.preview ??= this.makePreview();
     this.preview.setLoadout(loadout, this.shipAssets);
     this.previewEl = el;
+  }
+
+  private makePreview(): ShipPreview {
+    const p = new ShipPreview(this.envTarget.texture);
+    p.reducedMotion = this.reducedMotion;
+    p.onFrame = this.previewFrame;
+    return p;
+  }
+
+  /** Pose the turntable on a slot and highlight its part, or back to the spin with null (§G decisions 1 and 2). */
+  setPreviewFocus(slot: PartSlot | null): void {
+    this.preview?.setFocus(slot);
+  }
+
+  /** The callout overlay's per-frame hook: the anchors on the stage after each turntable frame (null to stop). */
+  onPreviewFrame(cb: PreviewFrame | null): void {
+    this.previewFrame = cb;
+    if (this.preview) this.preview.onFrame = cb;
   }
 
   nudgePreview(radians: number): void {
