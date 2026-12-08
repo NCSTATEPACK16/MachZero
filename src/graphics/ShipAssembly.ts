@@ -34,6 +34,8 @@ export interface AssembledShip {
   setLivery(livery: Loadout['livery']): void;
   /** The accent lines' level on the chassis (§G decision 16): a uniform, the same program at every level. */
   setAccent(level: AccentLevel): void;
+  /** The level set (0 until set). */
+  readonly accent: AccentLevel;
   dispose(): void;
 }
 
@@ -427,6 +429,9 @@ export function assembleShip(assets: ShipAssets, loadout: Loadout, lod: 0 | 1, o
     },
     setAccent: (level) => {
       mats.accent.value = level;
+    },
+    get accent() {
+      return mats.accent.value;
     },
     dispose: () => {
       owned.forEach((m) => m.dispose());

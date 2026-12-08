@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { POSES, wrapAngle } from '../src/graphics/previewMotion';
 import { PAD, installPad, padPress } from './helpers/pad';
+import { accentLevel } from '../src/graphics/shipAccents';
+import type { Loadout } from '../src/core/contracts';
 
 /**
  * The Hangar Bay garage (SPEC §13, IMPLEMENTATION §G), behind the `hangar` flag. The first test ports every check of
@@ -835,4 +837,71 @@ test.describe('G2 extras (1280 × 800)', () => {
     expect(new Set(steady).size).toBe(1);
     expect(errors, errors.join('\n')).toEqual([]);
   });
+});
+
+// ---- G3: accent lines in the race (IMPLEMENTATION §G decision 16) ----
+
+interface AccentDebug {
+  app: {
+    createProfile(name: string, badge: number, preset: 'rookie' | 'classic'): void;
+    setAiTier(tier: string): void;
+    buyPart(slot: string, tier: number, variant?: string): string;
+    activeProfile: { value: { loadout: { parts: Record<string, number> } } | null };
+  };
+  grantCredits(n: number): void;
+  startRace(): Promise<void>;
+  race?: { state: string };
+  accents(): { id: number; player: boolean; level: number | null }[];
+  programs(): number;
+}
+
+/** A Classic pilot at Legend with Mk II engine and booster and a Mk I hull (sum 5 → level 1), into a World Tour race. */
+async function legendRace(page: Page, features: string): Promise<{ parts: Record<string, number>; atGo: number }> {
+  await page.goto(URL(features));
+  await expect(screen(page)).toHaveAttribute('data-screen', 'create', { timeout: 60_000 });
+  const parts = await page.evaluate(() => {
+    const d = (window as unknown as { __machzero: AccentDebug }).__machzero;
+    d.app.createProfile('ACCENT', 2, 'classic');
+    d.app.setAiTier('legend');
+    d.grantCredits(50_000);
+    for (const [slot, tier] of [['engine', 2], ['booster', 2], ['hull', 1]] as const) if (d.app.buyPart(slot, tier) !== 'bought') throw new Error(`buy ${slot}`);
+    return { ...d.app.activeProfile.value!.loadout.parts };
+  });
+  await page.evaluate(() => void (window as unknown as { __machzero: AccentDebug }).__machzero.startRace());
+  await page.waitForFunction(() => (window as unknown as { __machzero: AccentDebug }).__machzero.race?.state === 'racing', undefined, { timeout: 90_000 });
+  const atGo = await page.evaluate(() => (window as unknown as { __machzero: AccentDebug }).__machzero.programs());
+  return { parts, atGo };
+}
+
+const accents = (page: Page) => page.evaluate(() => (window as unknown as { __machzero: AccentDebug }).__machzero.accents());
+
+test('accent lines: with hangar on, Legend rivals show level ≥ 2, the player its fit\'s level, and nothing compiles mid-race', async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = collectErrors(page);
+  const { parts, atGo } = await legendRace(page, 'hangar');
+  expect(accentLevel({ parts: parts as Loadout['parts'] })).toBe(1);
+  const levels = await accents(page);
+  const rivals = levels.filter((l) => !l.player);
+  expect(rivals.length).toBeGreaterThan(0);
+  for (const r of rivals) expect(r.level, `rival ${r.id}`).toBeGreaterThanOrEqual(2);
+  expect(levels.find((l) => l.player)!.level).toBe(accentLevel({ parts: parts as Loadout['parts'] }));
+  // Run a few seconds of the race: the levels hold and no program compiles.
+  const t0 = Date.now();
+  while (Date.now() - t0 < 4000) await frames(page);
+  expect(await page.evaluate(() => (window as unknown as { __machzero: AccentDebug }).__machzero.programs()), 'shader programs compiled mid-race').toBe(atGo);
+  expect(await accents(page)).toEqual(levels);
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+test('accent lines: with hangar off, every ship is at level 0', async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = collectErrors(page);
+  const { atGo } = await legendRace(page, '');
+  const levels = await accents(page);
+  expect(levels.length).toBeGreaterThan(1);
+  for (const l of levels) expect(l.level, `ship ${l.id}`).toBe(0);
+  const t0 = Date.now();
+  while (Date.now() - t0 < 4000) await frames(page);
+  expect(await page.evaluate(() => (window as unknown as { __machzero: AccentDebug }).__machzero.programs()), 'shader programs compiled mid-race').toBe(atGo);
+  expect(errors, errors.join('\n')).toEqual([]);
 });

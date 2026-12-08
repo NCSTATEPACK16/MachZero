@@ -193,6 +193,7 @@ export class App {
 
     this.graphics = new GraphicsSystem(els.app);
     this.graphics.stagedPreview = this.features.hangar;
+    this.graphics.accentLines = this.features.hangar;
     // Audio (IMPLEMENTATION §M6a): the menu bus's sounds, and a hidden page pauses a running race.
     this.audio.bindMenus(this.events);
     for (const root of [els.ui, els.hud]) bindUiSounds(root, (kind, value) => this.audio.uiSound(kind, value));
@@ -323,6 +324,8 @@ export class App {
         audio: () => app.audio.debug(),
         /** Ghost meshes drawn in the last frame (one draw call each). */
         ghostsDrawn: () => app.graphics.ghostsDrawn,
+        /** Each ship's accent level in the race (§G decision 16). */
+        accents: () => app.graphics.accentLevels(),
         /** Add credits to the active profile (tests). */
         grantCredits: (n: number) => app.updateProfile((p) => (p.credits += n)),
         /** Dispose the current race and build a fresh one (leak checks). */

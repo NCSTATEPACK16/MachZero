@@ -23,6 +23,7 @@ import { resolveStats } from '../physics/ShipStatsResolver';
 import type { ShipAssets } from '../assets/AssetLoader';
 import { assembleShip, type AssembledShip } from './ShipAssembly';
 import { HangarStage } from './HangarStage';
+import { accentLevel } from './shipAccents';
 import { ShipModel } from './ShipModel';
 import { FIT_OUT, FIT_UP, POSES, fitAnim, glide, nearerSide, projectToRect, runUp, type FitFrame, type RunUp, type View } from './previewMotion';
 
@@ -133,8 +134,11 @@ export class ShipPreview {
   private readonly tmpB = new THREE.Vector3();
   /** The hangar set (null: today's ring and disc, for the old garage). */
   readonly stage: HangarStage | null;
+  /** The accent lines (§G decision 16): the shown loadout's level, so a preview shows the next step. */
+  private readonly accents: boolean;
 
-  constructor(environment: THREE.Texture, opts: { staged?: boolean } = {}) {
+  constructor(environment: THREE.Texture, opts: { staged?: boolean; accents?: boolean } = {}) {
+    this.accents = opts.accents === true;
     this.scene.environment = environment;
     this.scene.environmentIntensity = 0.9;
     this.scene.add(new THREE.HemisphereLight(0x8fb4ff, 0x1a0a38, 0.6));
@@ -214,6 +218,7 @@ export class ShipPreview {
       this.model.setLivery(loadout.livery);
       return;
     }
+    // (A rebuild follows: the key holds the parts, and the accent level depends on nothing else.)
     if (this.model) {
       this.clearHighlight(this.retiredCopies);
       this.turntable.remove(this.model.root);
@@ -221,6 +226,7 @@ export class ShipPreview {
     }
     this.key = key;
     const assembled = assets ? assembleShip(assets, loadout, 0) : null;
+    assembled?.setAccent(this.accents ? accentLevel(loadout) : 0);
     this.assembled = assembled;
     this.model = new ShipModel(displayShip(loadout), assembled);
     this.turntable.add(this.model.root);

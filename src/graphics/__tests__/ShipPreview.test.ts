@@ -560,3 +560,33 @@ describe('ShipPreview fit moment (decision 14)', () => {
     p.dispose();
   });
 });
+
+// ---- G3 step 3: accent lines in the preview (IMPLEMENTATION §G decision 16) ----
+
+import { accentLevel } from '../shipAccents';
+
+describe('ShipPreview accent lines (decision 16)', () => {
+  it('with accents on, the shown loadout sets the level, and a preview of another fit moves it', async () => {
+    const p = new ShipPreview(new THREE.Texture(), { staged: true, accents: true });
+    const assets = await shipAssets();
+    p.setLoadout(fit(), assets);
+    expect(p.assembled!.accent).toBe(0);
+    const ace = fit({ engine: 2, booster: 2, stabilizer: 2, hull: 1 });
+    p.setLoadout(ace, assets);
+    expect(p.assembled!.accent).toBe(accentLevel(ace));
+    expect(p.assembled!.accent).toBe(2);
+    const legend = fit({ engine: 3, booster: 3, stabilizer: 3, hull: 3 });
+    p.setLoadout(legend, assets);
+    expect(p.assembled!.accent).toBe(3);
+    p.setLoadout(fit(), assets);
+    expect(p.assembled!.accent).toBe(0);
+    p.dispose();
+  });
+
+  it('with accents off (the default), every fit shows level 0', async () => {
+    const p = new ShipPreview(new THREE.Texture(), { staged: true });
+    p.setLoadout(fit({ engine: 3, booster: 3, stabilizer: 3, hull: 3, aero: 3 }), await shipAssets());
+    expect(p.assembled!.accent).toBe(0);
+    p.dispose();
+  });
+});
