@@ -8,6 +8,12 @@
  * The Hangar Bay (IMPLEMENTATION §G decisions 1, 2 and 10): a focus slot poses the ship on that part (an orbit input
  * still turns it, then it glides back to the pose); the focused part pulses in its variant colour on preview-owned
  * material copies (same programs, same meshes); and each frame hands the callout overlay the parts' anchors on the stage.
+ *
+ * G2 (decision 13): with ENGINE or BOOSTER focused the display ship runs up (live, full throttle, BOOSTER boosting on a
+ * cycle), so the flame and the nozzle flare show what the part does; any other focus idles as today. After FIT or a
+ * confirmed BUY (decision 14) the new part slides onto its socket, its glow flashes and the camera pushes in and back.
+ * With `staged` (the Hangar Bay only) the ship stands in the hangar set (decision 15) instead of on today's disc, and
+ * `prewarm` compiles the whole scene while the main menu idles.
  */
 import * as THREE from 'three';
 import { CONFIG } from '../core/config';
@@ -16,8 +22,9 @@ import { PART_SLOTS, hasVariants, variantOf } from '../content/parts';
 import { resolveStats } from '../physics/ShipStatsResolver';
 import type { ShipAssets } from '../assets/AssetLoader';
 import { assembleShip, type AssembledShip } from './ShipAssembly';
+import { HangarStage } from './HangarStage';
 import { ShipModel } from './ShipModel';
-import { POSES, glide, nearerSide, projectToRect, type View } from './previewMotion';
+import { FIT_OUT, FIT_UP, POSES, fitAnim, glide, nearerSide, projectToRect, runUp, type FitFrame, type RunUp, type View } from './previewMotion';
 
 const BACKGROUND = 0x0b1024;
 const SPIN = 0.55; // rad/s
@@ -37,6 +44,12 @@ const PULSE_EMISSIVE = 0.25;
 const PULSE_GLOW = 0.6;
 /** Reduced motion: a steady highlight at this pulse level instead of the 1.2 Hz pulse. */
 const PULSE_STEADY = 0.7;
+/** Extra emissive on a lit highlight copy per unit of the fit flash over 1× (the glow copy is simply scaled). */
+const FLASH_EMISSIVE = 0.3;
+/** A part whose anchor is nearer the centre line than this (m) slides out along z instead of x. */
+const CENTRE_LINE = 0.15;
+/** The most parts a slot has (the booster's two pods). */
+const MAX_PARTS = 2;
 
 export function highlightColor(slot: PartSlot, tier: number, variant: PartVariant | undefined): THREE.Color {
   const t = tier as 0 | 1 | 2 | 3;
@@ -72,7 +85,8 @@ export class ShipPreview {
   private readonly camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
   private readonly turntable = new THREE.Group();
   private readonly owned: { dispose(): void }[] = [];
-  private model: ShipModel | null = null;
+  /** The ship on show (the e2e debug hook reads its flame). */
+  model: ShipModel | null = null;
   /**
    * Replaced models, disposed only after the new one has rendered: its materials then already hold the
    * shared shader programs, so switching ships never releases and recompiles them (a hitch per hover).
@@ -86,6 +100,16 @@ export class ShipPreview {
   private readonly v: View = { yaw: 0.6, pitch: 0, zoom: 0 };
   private held = 0;
   private focusSlot: PartSlot | null = null;
+  /** Seconds since the focus was set: the run-up's clock. */
+  private focusT = 0;
+  private readonly runState: RunUp = { throttle: 0, boosting: false };
+  /** The fit moment: its clock (< 0: none running), its slot, this frame's state and the parts' seats and paths. */
+  private fitT = -1;
+  private fitSlot: PartSlot | null = null;
+  private readonly fitFrame: FitFrame = { offset: 0, flash: 1, push: 0 };
+  private fitParts: THREE.Object3D[] | null = null;
+  private readonly fitBase = [new THREE.Vector3(), new THREE.Vector3()];
+  private readonly fitDir = [new THREE.Vector3(), new THREE.Vector3()];
   /** Reduced motion (comfort): poses cut instead of gliding, and the highlight holds steady. */
   reducedMotion = false;
   /** Called after each drawn frame with the anchors (the same array every frame). */
@@ -107,8 +131,10 @@ export class ShipPreview {
   private readonly tmpSize = new THREE.Vector2();
   private readonly tmpA = new THREE.Vector3();
   private readonly tmpB = new THREE.Vector3();
+  /** The hangar set (null: today's ring and disc, for the old garage). */
+  readonly stage: HangarStage | null;
 
-  constructor(environment: THREE.Texture) {
+  constructor(environment: THREE.Texture, opts: { staged?: boolean } = {}) {
     this.scene.environment = environment;
     this.scene.environmentIntensity = 0.9;
     this.scene.add(new THREE.HemisphereLight(0x8fb4ff, 0x1a0a38, 0.6));
@@ -126,6 +152,18 @@ export class ShipPreview {
     rim.position.set(-5, 2, -6);
     this.scene.add(key, rim);
 
+    this.stage = opts.staged ? new HangarStage() : null;
+    if (this.stage) {
+      this.scene.add(this.stage.group, this.turntable);
+      this.owned.push(this.stage);
+    } else this.addPlinth();
+
+    this.camera.position.set(0, 3.6, 11.5);
+    this.camera.lookAt(0, -0.35, 0);
+  }
+
+  /** Today's plinth (the old garage): a glowing ring and a disc under the ship. */
+  private addPlinth(): void {
     // Glowing plinth ring under the ship.
     const ringGeo = new THREE.RingGeometry(2.7, 2.9, 64);
     const ringMat = new THREE.MeshBasicMaterial({ color: 0x2bd9ff, toneMapped: false, transparent: true, opacity: 0.8, side: THREE.DoubleSide });
@@ -140,9 +178,32 @@ export class ShipPreview {
     disc.receiveShadow = true;
     this.scene.add(ring, disc, this.turntable);
     this.owned.push(ringGeo, ringMat, discGeo, discMat);
+  }
 
-    this.camera.position.set(0, 3.6, 11.5);
-    this.camera.lookAt(0, -0.35, 0);
+  /**
+   * Build `loadout`'s ship and compile every program the scene needs, off the critical path (`compileAsync`), so the
+   * first garage frame compiles nothing (decision 15). The ship stays: the garage opening on the same loadout reuses it.
+   */
+  async prewarm(renderer: THREE.WebGLRenderer, loadout: Loadout, assets: ShipAssets | null): Promise<void> {
+    this.setLoadout(loadout, assets);
+    // compileAsync walks hidden objects too (the respawn and item shields, which the garage never shows): lift them
+    // out for its synchronous part, so it compiles only what the garage draws, then put them back where they were.
+    const lifted: { obj: THREE.Object3D; at: number }[] = [];
+    this.scene.traverse((o) => {
+      if (!o.visible && o.parent) lifted.push({ obj: o, at: o.parent.children.indexOf(o) });
+    });
+    for (const l of lifted) l.obj.parent!.children.splice(l.obj.parent!.children.indexOf(l.obj), 1);
+    // Compile for the screen, where the preview draws (a program's key includes the output target's colour space).
+    const prev = renderer.getRenderTarget();
+    renderer.setRenderTarget(null);
+    let compiled: Promise<unknown>;
+    try {
+      compiled = renderer.compileAsync(this.scene, this.camera);
+    } finally {
+      renderer.setRenderTarget(prev);
+      for (let i = lifted.length - 1; i >= 0; i--) lifted[i].obj.parent!.children.splice(lifted[i].at, 0, lifted[i].obj);
+    }
+    await compiled;
   }
 
   setLoadout(loadout: Loadout, assets: ShipAssets | null): void {
@@ -164,6 +225,74 @@ export class ShipPreview {
     this.model = new ShipModel(displayShip(loadout), assembled);
     this.turntable.add(this.model.root);
     this.applyHighlight();
+    if (this.fitT >= 0) this.seatFit();
+  }
+
+  /**
+   * The fit moment (decision 14): after FIT or a confirmed BUY, `slot`'s part slides from 0.6 m out (and 0.2 m up) onto
+   * its socket over 0.55 s, its glow flashes 2.5× → 1× and the camera pushes in and back. Reduced motion: the flash only.
+   * Armed before the new loadout lands; if it rebuilds the ship, the new part takes over the slide.
+   */
+  animateFit(slot: PartSlot): void {
+    this.endFit();
+    this.fitSlot = slot;
+    this.fitT = 0;
+    fitAnim(0, this.reducedMotion, this.fitFrame);
+    this.seatFit();
+  }
+
+  /** How far out the fitting part still is (1 → 0; 0 when no fit is running). The e2e and unit tests read it. */
+  get fitOffset(): number {
+    return this.fitT >= 0 ? this.fitFrame.offset : 0;
+  }
+
+  /** The camera's zoom this frame: the view's, plus the fit push. */
+  get cameraZoom(): number {
+    return this.v.zoom + (this.fitT >= 0 ? this.fitFrame.push : 0);
+  }
+
+  /** Record the fitting slot's parts' seats and their way out: away from the centre line along x, else along z; and up. */
+  private seatFit(): void {
+    const asm = this.assembled;
+    const slot = this.fitSlot;
+    this.fitParts = null;
+    if (!asm || !slot) return;
+    const parts = asm.parts[slot];
+    const anchors = asm.anchors[slot];
+    const n = Math.min(parts.length, MAX_PARTS);
+    for (let i = 0; i < n; i++) {
+      const a = anchors[i];
+      this.fitBase[i].copy(parts[i].position);
+      if (a && Math.abs(a.x) >= CENTRE_LINE) this.fitDir[i].set(Math.sign(a.x) * FIT_OUT, FIT_UP, 0);
+      else this.fitDir[i].set(0, FIT_UP, (a && a.z < 0 ? -1 : 1) * FIT_OUT);
+    }
+    this.fitParts = parts;
+  }
+
+  /** Seat the parts and stop the fit moment. */
+  private endFit(): void {
+    const parts = this.fitParts;
+    if (parts) for (let i = 0; i < Math.min(parts.length, MAX_PARTS); i++) parts[i].position.copy(this.fitBase[i]);
+    this.fitParts = null;
+    this.fitT = -1;
+    this.fitSlot = null;
+    this.fitFrame.offset = 0;
+    this.fitFrame.flash = 1;
+    this.fitFrame.push = 0;
+  }
+
+  /** One frame of the fit moment (no allocation). */
+  private fitStep(dt: number): void {
+    if (this.fitT < 0) return;
+    this.fitT += dt;
+    if (!fitAnim(this.fitT, this.reducedMotion, this.fitFrame)) {
+      this.endFit();
+      return;
+    }
+    const parts = this.fitParts;
+    if (!parts) return;
+    const k = this.fitFrame.offset;
+    for (let i = 0; i < Math.min(parts.length, MAX_PARTS); i++) parts[i].position.copy(this.fitBase[i]).addScaledVector(this.fitDir[i], k);
   }
 
   /** The slot the ship is posed on and whose part is highlighted (null: the auto-spin, no highlight). */
@@ -176,6 +305,7 @@ export class ShipPreview {
     if (slot === this.focusSlot) return;
     this.clearHighlight(null);
     this.focusSlot = slot;
+    this.focusT = 0;
     this.held = 0;
     this.applyHighlight();
   }
@@ -226,12 +356,30 @@ export class ShipPreview {
     this.glowCopies.length = 0;
   }
 
+  /**
+   * One frame of the run-up (decision 13): write the timeline into the display ship. A running ship is live
+   * ('racing', at rest) so the flame and the flare follow it; otherwise it sits on the grid as today.
+   */
+  private runUp(dt: number): void {
+    const ship = this.model!.ship;
+    this.focusT += dt;
+    const r = runUp(this.focusSlot, this.focusT, this.reducedMotion, this.runState);
+    const running = r.throttle > 0;
+    ship.status = running ? 'racing' : 'grid';
+    if (running) ship.speed = 0;
+    ship.lastControls.throttle = r.throttle;
+    ship.lastControls.boost = r.boosting;
+    ship.boosting = r.boosting;
+  }
+
   /** One frame of the highlight pulse (no allocation). */
   private pulseHighlight(timeSec: number): void {
     if (this.swapped.length === 0) return;
     const k = this.reducedMotion ? PULSE_STEADY : 0.5 + 0.5 * Math.sin(timeSec * PULSE_HZ * Math.PI * 2);
-    for (const m of this.litCopies) m.emissive.copy(this.hiColor).multiplyScalar(PULSE_EMISSIVE * k);
-    for (const g of this.glowCopies) g.copy.color.copy(g.src.color).lerp(this.hiColor, PULSE_GLOW * k);
+    // The fit flash (1× when no fit is running) brightens the fitted part's copies on top of the pulse.
+    const flash = this.fitT >= 0 && this.fitSlot === this.focusSlot ? this.fitFrame.flash : 1;
+    for (const m of this.litCopies) m.emissive.copy(this.hiColor).multiplyScalar(PULSE_EMISSIVE * k + FLASH_EMISSIVE * (flash - 1));
+    for (const g of this.glowCopies) g.copy.color.copy(g.src.color).lerp(this.hiColor, PULSE_GLOW * k).multiplyScalar(flash);
   }
 
   /** Project each slot's anchor onto the w × h stage (the booster's pod nearer the camera). */
@@ -287,10 +435,13 @@ export class ShipPreview {
     // Tilt around the target, then move along the view line for zoom.
     const offset = this.tmpOffset.copy(this.baseCam).sub(this.target);
     offset.applyAxisAngle(X_AXIS, -v.pitch);
-    offset.multiplyScalar(Math.exp(-v.zoom));
+    this.fitStep(dt);
+    offset.multiplyScalar(Math.exp(-this.cameraZoom));
     this.camera.position.copy(this.target).add(offset);
     this.camera.lookAt(this.target);
+    this.runUp(dt);
     this.model.updateVisuals(dt, timeSec);
+    this.stage?.update(timeSec, this.reducedMotion);
     this.pulseHighlight(timeSec);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -322,6 +473,7 @@ export class ShipPreview {
   }
 
   private clearModel(): void {
+    this.endFit();
     this.clearHighlight(null);
     this.disposeRetired();
     this.anchors.fill(0);

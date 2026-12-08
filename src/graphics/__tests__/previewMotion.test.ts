@@ -114,3 +114,124 @@ describe('nearerSide (the booster callout points at the pod facing the camera)',
     expect(nearerSide(new THREE.Vector3(-1.2, 0, 1), new THREE.Vector3(1.2, 0, 1), camera)).toBe(1);
   });
 });
+
+// ---- G2 step 1: the run-up (IMPLEMENTATION §G decision 13) ----
+
+import { BOOST_CYCLE, BOOST_ON, runUp, type RunUp } from '../previewMotion';
+
+describe('runUp', () => {
+  const out: RunUp = { throttle: -1, boosting: true };
+
+  it('ENGINE runs at full throttle without boosting, all the time', () => {
+    for (const t of [0, 0.4, 1.9, 2.9, 7.3]) {
+      expect(runUp('engine', t, false, out)).toBe(out); // into the passed object
+      expect(out).toEqual({ throttle: 1, boosting: false });
+    }
+  });
+
+  it('BOOSTER runs at full throttle and boosts for 1.2 s of every 3.0 s', () => {
+    expect(BOOST_CYCLE).toBe(3.0);
+    expect(BOOST_ON).toBe(1.2);
+    let on = 0;
+    let starts = 0;
+    let was = false;
+    const dt = 1 / 600;
+    for (let t = 0; t < 9 - 1e-9; t += dt) {
+      runUp('booster', t, false, out);
+      expect(out.throttle).toBe(1);
+      if (out.boosting) on += dt;
+      if (out.boosting && !was) starts++;
+      was = out.boosting;
+    }
+    expect(on).toBeCloseTo(3 * 1.2, 1);
+    expect(starts).toBe(3); // one boost start per cycle: the flare kicks each time
+    // A run-up first, then the boost.
+    expect(runUp('booster', 0.1, false, out).boosting).toBe(false);
+    expect(runUp('booster', 2.5, false, out).boosting).toBe(true);
+  });
+
+  it('every other slot, and no focus, idles (today\'s look)', () => {
+    for (const slot of ['stabilizer', 'hull', 'aero', null] as const)
+      for (const t of [0, 2.5]) expect(runUp(slot, t, false, out)).toEqual({ throttle: 0, boosting: false });
+  });
+
+  it('reduced motion: the booster holds a steady boost instead of cycling; ENGINE and the rest are unchanged', () => {
+    for (const t of [0, 0.5, 1.7, 2.5, 4.1]) expect(runUp('booster', t, true, out)).toEqual({ throttle: 1, boosting: true });
+    expect(runUp('engine', 2.5, true, out)).toEqual({ throttle: 1, boosting: false });
+    expect(runUp('hull', 2.5, true, out)).toEqual({ throttle: 0, boosting: false });
+  });
+});
+
+// ---- G2 step 2: the fit moment (IMPLEMENTATION §G decision 14) ----
+
+import { FIT_FLASH_TIME, FIT_TIME, fitAnim, type FitFrame } from '../previewMotion';
+
+describe('fitAnim', () => {
+  const out: FitFrame = { offset: -1, flash: -1, push: -1 };
+
+  it('slides the part in over 0.55 s: offset 1 → 0, monotonic, easing out (fast first)', () => {
+    expect(FIT_TIME).toBe(0.55);
+    fitAnim(0, false, out);
+    expect(out.offset).toBe(1);
+    let prev = 1;
+    for (let t = 0.01; t <= 0.55 + 1e-9; t += 0.01) {
+      fitAnim(t, false, out);
+      expect(out.offset).toBeLessThanOrEqual(prev);
+      prev = out.offset;
+    }
+    expect(fitAnim(0.55, false, out)).toBe(false);
+    expect(out.offset).toBe(0);
+    // Cubic ease-out: more than half the way in by a third of the time.
+    fitAnim(0.55 / 3, false, out);
+    expect(out.offset).toBeLessThan(0.5);
+    expect(fitAnim(0.3, false, out)).toBe(true);
+  });
+
+  it('flashes the glow 2.5× → 1×', () => {
+    fitAnim(0, false, out);
+    expect(out.flash).toBeCloseTo(2.5);
+    let prev = out.flash;
+    for (let t = 0.05; t <= 0.55; t += 0.05) {
+      fitAnim(t, false, out);
+      expect(out.flash).toBeLessThanOrEqual(prev);
+      prev = out.flash;
+    }
+    fitAnim(0.55, false, out);
+    expect(out.flash).toBe(1);
+  });
+
+  it('pushes the camera in by 0.06 and back to 0', () => {
+    fitAnim(0, false, out);
+    expect(out.push).toBe(0);
+    fitAnim(0.275, false, out);
+    expect(out.push).toBeCloseTo(0.06, 5);
+    fitAnim(0.55, false, out);
+    expect(out.push).toBeCloseTo(0, 10);
+    for (let t = 0; t <= 0.55; t += 0.01) {
+      fitAnim(t, false, out);
+      expect(out.push).toBeGreaterThanOrEqual(0);
+      expect(out.push).toBeLessThanOrEqual(0.06 + 1e-9);
+    }
+  });
+
+  it('after it ends it rests at offset 0, flash 1, push 0', () => {
+    expect(fitAnim(2, false, out)).toBe(false);
+    expect(out.offset).toBe(0);
+    expect(out.flash).toBe(1);
+    expect(out.push).toBeCloseTo(0, 10);
+  });
+
+  it('reduced motion: the flash only (0.3 s), with no slide and no push', () => {
+    expect(FIT_FLASH_TIME).toBe(0.3);
+    for (let t = 0; t <= 0.4; t += 0.02) {
+      fitAnim(t, true, out);
+      expect(out.offset).toBe(0);
+      expect(out.push).toBe(0);
+    }
+    fitAnim(0, true, out);
+    expect(out.flash).toBeCloseTo(2.5);
+    expect(fitAnim(0.29, true, out)).toBe(true);
+    expect(fitAnim(0.3, true, out)).toBe(false);
+    expect(out.flash).toBe(1);
+  });
+});

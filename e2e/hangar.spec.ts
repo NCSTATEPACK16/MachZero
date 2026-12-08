@@ -607,15 +607,24 @@ for (const quality of ['low', 'med', 'high'] as const) {
   });
 }
 
-test('cycling ships in the hangar with a highlight on does not grow GPU memory', async ({ page }) => {
+test('cycling ships in the hangar with a highlight on and a fit moment on each does not grow GPU memory', async ({ page }) => {
   const errors = collectErrors(page);
   await toHangar(page, 'hangar,expansion');
+  await page.evaluate(() => (window as unknown as { __machzero: { app: { buyPart(s: string, t: number): string } } }).__machzero.app.buyPart('booster', 1));
   await page.locator('[data-chip="engine"]').click();
   await card(page, '2b').click(); // a preview, so the highlight follows the previewed part through the rebuilds
   const mem = () => dbg(page, (d) => d.memory());
+  // G2: each ship also gets a fit (the booster, Stock and Mk I in turn), the fit moment armed as the Hangar does it.
+  let tier = 0;
   const cycle = async () => {
     for (const id of ['dart', 'wisp', 'comet', 'arrow', 'titan', 'bastion']) {
       await page.evaluate((c) => (window as unknown as { __machzero: Debug }).__machzero.app.selectChassis(c), id);
+      await frames(page);
+      tier = 1 - tier;
+      await page.evaluate((t) => {
+        const a = (window as unknown as { __machzero: { app: { equipPart(s: string, t: number): boolean; fitShipPreview(s: string): void } } }).__machzero.app;
+        if (a.equipPart('booster', t)) a.fitShipPreview('booster');
+      }, tier);
       await frames(page);
       await expect(page.locator('[data-ship-name]')).toHaveText(id.toUpperCase());
     }
@@ -628,4 +637,202 @@ test('cycling ships in the hangar with a highlight on does not grow GPU memory',
   expect(after.geometries).toBeLessThanOrEqual(base.geometries + 2);
   expect(after.textures).toBeLessThanOrEqual(base.textures + 2);
   expect(errors, errors.join('\n')).toEqual([]);
+});
+
+// ---- G2: the extras (IMPLEMENTATION §G decisions 13–15) ----
+
+/**
+ * Sample the display ship and its flame once per animation frame, for `ms` or until `starts` boost starts have been
+ * seen (the preview's clock caps a frame at 0.1 s, so in a slow software renderer it runs behind the wall clock).
+ */
+const sampleRunUp = (page: Page, ms: number, starts = Infinity) =>
+  page.evaluate(([span, want]) => {
+    type Flame = { flameMat: { uniforms: { uLen: { value: number }; uFlare: { value: number } } }; ship: { status: string; boosting: boolean } };
+    const d = (window as unknown as { __machzero: { app: { graphics: { preview: { model: Flame } } } } }).__machzero;
+    const out: { status: string; boosting: boolean; uLen: number; uFlare: number }[] = [];
+    let seen = 0;
+    return new Promise<typeof out>((resolve) => {
+      const t0 = performance.now();
+      const tick = () => {
+        const m = d.app.graphics.preview.model;
+        const u = m.flameMat.uniforms;
+        const prev = out.at(-1);
+        out.push({ status: m.ship.status, boosting: m.ship.boosting, uLen: u.uLen.value, uFlare: u.uFlare.value });
+        if (prev && !prev.boosting && m.ship.boosting) seen++;
+        if (performance.now() - t0 < span && seen < want) requestAnimationFrame(tick);
+        else resolve(out);
+      };
+      requestAnimationFrame(tick);
+    });
+  }, [ms, starts] as const);
+
+test.describe('G2 extras (1280 × 800)', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('the run-up: ENGINE stretches the flame, BOOSTER boosts on a cycle with a flare at each start, HULL idles', async ({ page }) => {
+    test.setTimeout(120_000);
+    const errors = collectErrors(page);
+    await toHangar(page, 'hangar,expansion');
+    await expect.poll(() => dbg(page, (d) => Boolean(d.app.graphics.preview?.model))).toBe(true);
+    // No focus on entry: the ship idles on the grid as today.
+    const idle = await sampleRunUp(page, 600);
+    expect(idle.every((s) => s.status === 'grid' && !s.boosting)).toBe(true);
+    const idleLen = Math.max(...idle.map((s) => s.uLen));
+
+    await page.locator('[data-chip="engine"]').click();
+    await page.waitForTimeout(800); // the engine level eases up
+    const engine = await sampleRunUp(page, 600);
+    expect(engine.every((s) => s.status === 'racing' && !s.boosting)).toBe(true);
+    expect(Math.min(...engine.map((s) => s.uLen))).toBeGreaterThan(idleLen);
+
+    await page.locator('[data-chip="booster"]').click();
+    const booster = await sampleRunUp(page, 30_000, 2); // two boost starts (a cycle is 3 s of preview time)
+    expect(booster.some((s) => s.boosting)).toBe(true);
+    expect(booster.some((s) => !s.boosting)).toBe(true);
+    const starts = booster.map((s, i) => (s.boosting && i > 0 && !booster[i - 1].boosting ? i : -1)).filter((i) => i >= 0);
+    expect(starts.length).toBeGreaterThanOrEqual(2);
+    for (const i of starts) expect(booster[i].uFlare, `the flare at the boost start (frame ${i})`).toBeGreaterThan(0);
+
+    await page.locator('[data-chip="hull"]').click();
+    await page.waitForTimeout(800);
+    const hull = await sampleRunUp(page, 600);
+    expect(hull.every((s) => s.status === 'grid' && !s.boosting && s.uFlare === 0)).toBe(true);
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+
+  /** Sample the fit offset once per frame until it has been 0 for `rest` frames: [offset, the preview's dt]. */
+  const sampleFit = (page: Page, rest = 10, ms = 8000) =>
+    page.evaluate(
+      ([restFrames, span]) => {
+        const d = (window as unknown as { __machzero: { app: { graphics: { preview: { fitOffset: number } } } } }).__machzero;
+        const out: [number, number][] = [];
+        return new Promise<typeof out>((resolve) => {
+          const t0 = performance.now();
+          let last = t0;
+          let zeros = 0;
+          const tick = (now: number) => {
+            const off = d.app.graphics.preview.fitOffset;
+            out.push([off, Math.min(0.1, (now - last) / 1000)]); // the preview caps a frame at 0.1 s
+            last = now;
+            zeros = off === 0 ? zeros + 1 : 0;
+            if (zeros < restFrames && now - t0 < span) requestAnimationFrame(tick);
+            else resolve(out);
+          };
+          requestAnimationFrame(tick);
+        });
+      },
+      [rest, ms] as const,
+    );
+
+  test('the fit moment: FIT and BUY slide the part in (seated within 0.7 s of preview time); a preview never animates', async ({ page }) => {
+    const errors = collectErrors(page);
+    await toHangar(page, 'hangar,expansion', 5000);
+    await page.locator('[data-chip="engine"]').click();
+    // A preview alone never animates.
+    await card(page, '1a').click();
+    await expect(page.locator('[data-preview-label]')).toHaveText(/^Preview:/);
+    expect((await sampleFit(page, 20)).every(([o]) => o === 0)).toBe(true);
+    // BUY & FIT, confirmed: the part starts out on the next frame and is seated within 0.7 s.
+    await action(page).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: /BUY/ }).click();
+    let s = await sampleFit(page);
+    expect(s[0][0], 'out from its socket on the first frame after the buy').toBeGreaterThan(0);
+    let seatedAt = s.findIndex(([o]) => o === 0);
+    expect(seatedAt).toBeGreaterThan(0);
+    expect(s.slice(1, seatedAt + 1).reduce((t, [, dt]) => t + dt, 0)).toBeLessThanOrEqual(0.7);
+    // Refit Stock (owned): FIT plays it too.
+    await card(page, '0').click();
+    await expect(action(page)).toHaveAttribute('data-action', 'fit');
+    await action(page).click();
+    s = await sampleFit(page);
+    expect(s[0][0]).toBeGreaterThan(0);
+    seatedAt = s.findIndex(([o]) => o === 0);
+    expect(s.slice(1, seatedAt + 1).reduce((t, [, dt]) => t + dt, 0)).toBeLessThanOrEqual(0.7);
+    expect((await profile(page)).loadout.parts.engine).toBe(0);
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+
+  test('the fit moment under reduced motion: no slide', async ({ page }) => {
+    const errors = collectErrors(page);
+    await toHangar(page, 'hangar,expansion', 5000);
+    await dbg(page, (d) => ((d.app as unknown as { settings: { reducedMotion: { value: boolean } } }).settings.reducedMotion.value = true));
+    await page.locator('[data-chip="booster"]').click();
+    await card(page, '1a').click();
+    await action(page).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: /BUY/ }).click();
+    expect((await sampleFit(page, 20)).every(([o]) => o === 0)).toBe(true);
+    expect((await profile(page)).loadout.parts.booster).toBe(1);
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+
+  test('the staging costs at most 3 draw calls and 3k triangles, compiles nothing when the garage opens, and its ring breathes', async ({ page }) => {
+    test.setTimeout(120_000);
+    const errors = collectErrors(page);
+    await page.goto(URL('hangar,expansion', 'high'));
+    await expect(screen(page)).toHaveAttribute('data-screen', 'create', { timeout: 60_000 });
+    await page.evaluate(() => {
+      const d = (window as unknown as { __machzero: Debug }).__machzero;
+      d.app.createProfile('STAGE', 1, 'rookie');
+    });
+    await expect(screen(page)).toHaveAttribute('data-screen', 'menu');
+    // The main menu prewarms the turntable: its programs are compiled before the garage opens.
+    await expect.poll(() => dbg(page, (d) => (d.app.graphics as unknown as { previewWarmed: number }).previewWarmed), { timeout: 30_000 }).toBeGreaterThan(0);
+    await frames(page);
+    const warmed = await dbg(page, (d) => d.programs());
+    await page.getByRole('button', { name: /^GARAGE/ }).click();
+    await expect(page.locator('[data-hangar]')).toBeVisible();
+    await expect.poll(() => dbg(page, (d) => Boolean(d.app.graphics.preview?.model && d.app.graphics.previewEl))).toBe(true);
+    await frames(page);
+    await frames(page);
+    expect(await dbg(page, (d) => d.programs()), 'no program compiled by the first garage frames').toBe(warmed);
+
+    // The staging's cost: the same frame with and without its extras (the wall and the cone).
+    type Stats = { calls: number; triangles: number };
+    const stats = async (extras: boolean): Promise<Stats> => {
+      await page.evaluate((on) => {
+        const d = (window as unknown as { __machzero: { app: { graphics: { preview: { stage: { extras: { visible: boolean } } } } } } }).__machzero;
+        d.app.graphics.preview.stage.extras.visible = on;
+      }, extras);
+      await frames(page);
+      return dbg(page, (d) => {
+        const r = (d.app.graphics as unknown as { renderStats: { calls: number; triangles: number } }).renderStats;
+        return { calls: r.calls, triangles: r.triangles };
+      });
+    };
+    const without = await stats(false);
+    const staged = await stats(true);
+    expect(staged.calls - without.calls, `${JSON.stringify(without)} → ${JSON.stringify(staged)}`).toBeLessThanOrEqual(3);
+    expect(staged.calls - without.calls).toBeGreaterThan(0);
+    expect(staged.triangles - without.triangles).toBeLessThanOrEqual(3000);
+    expect(await dbg(page, (d) => d.programs()), 'the extras were compiled by the prewarm too').toBe(warmed);
+
+    // The ring breathes; under reduced motion it holds steady.
+    const ring = (n: number) =>
+      page.evaluate(
+        (count) =>
+          new Promise<number[]>((resolve) => {
+            const d = (window as unknown as { __machzero: { app: { graphics: { preview: { stage: { ring: { material: { opacity: number } } } } } } } }).__machzero;
+            const out: number[] = [];
+            const tick = () => {
+              out.push(d.app.graphics.preview.stage.ring.material.opacity);
+              if (out.length < count) requestAnimationFrame(tick);
+              else resolve(out);
+            };
+            requestAnimationFrame(tick);
+          }),
+        n,
+      );
+    await page.waitForTimeout(300);
+    const breathing = await ring(20);
+    expect(Math.max(...breathing) - Math.min(...breathing)).toBeGreaterThan(0.01);
+    for (const o of breathing) {
+      expect(o).toBeGreaterThanOrEqual(0.55 - 1e-6);
+      expect(o).toBeLessThanOrEqual(0.9 + 1e-6);
+    }
+    await dbg(page, (d) => ((d.app as unknown as { settings: { reducedMotion: { value: boolean } } }).settings.reducedMotion.value = true));
+    await frames(page);
+    const steady = await ring(20);
+    expect(new Set(steady).size).toBe(1);
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
 });

@@ -39,12 +39,15 @@ export function hangarLayout(width: number, height: number, hudXl: boolean): Han
 function useLayout(): HangarLayout {
   const read = () => hangarLayout(window.innerWidth, window.innerHeight, document.documentElement.classList.contains('mz-hud-xl'));
   const [layout, setLayout] = useState<HangarLayout>(read);
-  useEffect(() => {
+  // A layout effect, and a fresh read once listening: a plain effect waits for the next paint, and a resize or a HUD SIZE
+  // change landing between the first render and the listeners would otherwise be missed for good.
+  useLayoutEffect(() => {
     const on = () => setLayout(read());
     window.addEventListener('resize', on);
     // HUD SIZE changes a class on <html>.
     const mo = new MutationObserver(on);
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    on();
     return () => {
       window.removeEventListener('resize', on);
       mo.disconnect();
@@ -187,7 +190,8 @@ export function Hangar({ app }: { app: App }) {
   const act = () => {
     if (!preview) return;
     if (action.kind === 'fit') {
-      app.equipPart(slot, preview.tier, preview.variant);
+      // The fit moment (decision 14) plays on the fitted part; a preview never animates.
+      if (app.equipPart(slot, preview.tier, preview.variant)) app.fitShipPreview(slot);
       setPreview(null);
       pendingFocus.current = 'fitted';
     } else if (action.kind === 'buy') setBuying(true);
@@ -196,6 +200,7 @@ export function Hangar({ app }: { app: App }) {
   const confirmBuy = () => {
     if (!preview) return;
     const res = app.buyPart(slot, preview.tier, preview.variant);
+    if (res === 'bought') app.fitShipPreview(slot);
     if (res === 'bought') app.toast(`${partName(slot, preview.tier, preview.variant)} ${SLOT_NAMES[slot].toLowerCase()} fitted!`, 'good');
     else if (res === 'short') app.toast('Not enough credits yet.', 'warn');
     setBuying(false);
