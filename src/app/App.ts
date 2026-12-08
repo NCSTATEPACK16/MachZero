@@ -1125,7 +1125,7 @@ export class App {
   }
 
   private raceTier(p: Profile | null): AITier {
-    return p?.aiTier ?? 'rookie';
+    return this.flags.tier ?? p?.aiTier ?? 'rookie';
   }
 
   private raceSetup(): RaceSetup {
