@@ -3841,6 +3841,7 @@ SPEC §14 says what and why. This section is the how. The owner picked "more sce
   | Orbital Ring | 15 / 15 | 163 / 132 | 184k / 132k |
 
   The eight ships are about 117 of the calls on High. Jade Ruins is the heaviest frame.
+- **How it looks today:** `docs/v2/shots/s/<world>-med-design.jpg`, the chase camera 4 s into a race at Med (plus Neon Bay's corkscrew at 12 s). On every world the road's sides are empty past the barriers out to the skyline.
 - **Props today:** the world `props.glb` files are 35–78 KB (`check-assets` budget: 2.5 MB per world, 6,000 triangles per prop). The roles are `sandstone, chrome, dark, neon, foliage, ice, dust`; a theme maps each to a material, and `dark` falls through to its default. The props are built by `blender/props/build_props.py`. Blender here is the `bpy` module from PyPI through a small stand-in for the binary (as in X7). Rebuilt unchanged, the five files came out byte-identical then.
 
 **Design decisions (proposed; the owner's approval settles them):**
