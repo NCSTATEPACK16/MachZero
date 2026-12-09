@@ -452,7 +452,8 @@ export class ShipModel {
   private readonly glowMat: THREE.MeshBasicMaterial;
   /** GLB ship: glow tint (the procedural ship tints glow through vertex colours instead). */
   private readonly glowBase: THREE.Color | null;
-  private readonly assembled: AssembledShip | null;
+  /** The GLB assembly (null: the procedural fallback). §G: the e2e reads the accent level through it. */
+  readonly assembled: AssembledShip | null;
   private readonly layout: ShipLayout;
   private readonly flameMat: THREE.ShaderMaterial;
   private readonly poolMat: THREE.ShaderMaterial;

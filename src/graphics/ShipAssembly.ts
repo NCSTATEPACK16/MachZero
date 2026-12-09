@@ -8,6 +8,7 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { Loadout, PartSlot, PartTier, PartVariant } from '../core/contracts';
 import { variantOf } from '../content/parts';
 import type { ShipAssets, TrimMaps } from '../assets/AssetLoader';
+import { ACCENT_GLSL, ACCENT_INTENSITY, type AccentLevel } from './shipAccents';
 
 /** Where v1's procedural effects attach, measured from the GLB sockets (ship-local, unscaled). */
 export interface ShipLayout {
@@ -29,8 +30,12 @@ export interface AssembledShip {
   parts: Record<PartSlot, THREE.Object3D[]>;
   /** Each part's bounding-box centre, ship-local, in the order of `parts` (§G: the callout lines point at them). */
   anchors: Record<PartSlot, THREE.Vector3[]>;
-  /** Recolour in place (livery editor); the decal pattern included. */
+  /** Recolour in place (livery editor); the decal pattern included. The accent lines follow the glow. */
   setLivery(livery: Loadout['livery']): void;
+  /** The accent lines' level on the chassis (§G decision 16): a uniform, the same program at every level. */
+  setAccent(level: AccentLevel): void;
+  /** The level set (0 until set). */
+  readonly accent: AccentLevel;
   dispose(): void;
 }
 
@@ -120,12 +125,19 @@ function makeMaterials(livery: Loadout['livery'], trim: TrimMaps | null, lite: b
   // Shared with the compiled shader, so the livery editor can change them without a rebuild.
   const decal = { value: decalIndex(livery.decal) };
   const decalColor = { value: new THREE.Color(livery.secondary) };
+  // The accent lines (§G decision 16) ride in the same hook: a level uniform (0 = none) and the glow colour, added to
+  // the emissive. The program key stays 'mz-livery-decal' at every level.
+  const accent = { value: 0 as AccentLevel };
+  const accentColor = { value: new THREE.Color(livery.glow) };
   withVertexAO(primary, 'mz-livery-decal', (shader) => {
     shader.uniforms.uDecal = decal;
     shader.uniforms.uDecalColor = decalColor;
+    shader.uniforms.uAccent = accent;
+    shader.uniforms.uAccentColor = accentColor;
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${DECAL_GLSL}`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, uDecalColor, mzDecal(vBody));');
+      .replace('#include <common>', `#include <common>\n${DECAL_GLSL}\n${ACCENT_GLSL}`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, uDecalColor, mzDecal(vBody));')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += uAccentColor * ${ACCENT_INTENSITY.toFixed(1)} * mzAccent(vBody);`);
   });
   const glowColor = new THREE.Color(livery.glow);
   const secondary = new THREE.MeshPhysicalMaterial({ color: livery.secondary, metalness: 0.45, roughness: 0.4, clearcoat: 0.3, envMapIntensity: 1.3 });
@@ -149,6 +161,8 @@ function makeMaterials(livery: Loadout['livery'], trim: TrimMaps | null, lite: b
     glowColor,
     decal,
     decalColor,
+    accent,
+    accentColor,
   };
 }
 
@@ -411,6 +425,13 @@ export function assembleShip(assets: ShipAssets, loadout: Loadout, lod: 0 | 1, o
       mats.glowColor.set(l.glow);
       mats.glow.color.set(l.glow);
       mats.glass.emissive.set(l.glow);
+      mats.accentColor.value.set(l.glow);
+    },
+    setAccent: (level) => {
+      mats.accent.value = level;
+    },
+    get accent() {
+      return mats.accent.value;
     },
     dispose: () => {
       owned.forEach((m) => m.dispose());

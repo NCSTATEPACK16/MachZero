@@ -134,3 +134,74 @@ describe('ShipAssembly parts and anchors (IMPLEMENTATION §G G1 step 5: the call
     ship.dispose();
   });
 });
+
+// ---- G3 step 2: the accent lines in the decal hook (IMPLEMENTATION §G decision 16) ----
+
+/** The chassis primary (the decal material): the one material keyed 'mz-livery-decal'. */
+function decalMaterial(root: THREE.Object3D): THREE.MeshPhysicalMaterial {
+  const found = new Set<THREE.MeshPhysicalMaterial>();
+  root.traverse((o) => {
+    const m = (o as THREE.Mesh).material;
+    for (const mat of m ? (Array.isArray(m) ? m : [m]) : []) if (mat.customProgramCacheKey() === 'mz-livery-decal') found.add(mat as THREE.MeshPhysicalMaterial);
+  });
+  expect(found.size).toBe(1);
+  return [...found][0];
+}
+
+/** Run a material's onBeforeCompile on three's own physical shader source, as the renderer would. */
+function compiled(mat: THREE.Material): { uniforms: Record<string, THREE.IUniform>; fragmentShader: string } {
+  const shader = {
+    uniforms: {} as Record<string, THREE.IUniform>,
+    vertexShader: THREE.ShaderLib.physical.vertexShader,
+    fragmentShader: THREE.ShaderLib.physical.fragmentShader,
+  };
+  mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+  return shader;
+}
+
+describe('ShipAssembly accent lines (IMPLEMENTATION §G G3 step 2)', () => {
+  it('the decal material gains uAccent and uAccentColor and adds the mask to the emissive; its program key is unchanged at every level', async () => {
+    const ship = assembleShip(await assets(), loadout('comet', 2), 0)!;
+    const mat = decalMaterial(ship.root);
+    const s = compiled(mat);
+    expect(s.uniforms.uAccent.value).toBe(0); // off until set
+    expect((s.uniforms.uAccentColor.value as THREE.Color).getHex()).toBe(0x22ffff); // the livery glow
+    expect(s.fragmentShader).toContain('float mzAccent(vec3 b)');
+    expect(s.fragmentShader).toMatch(/totalEmissiveRadiance \+= uAccentColor \* [\d.]+ \* mzAccent\(vBody\);/);
+    expect(s.fragmentShader).toContain('float mzDecal(vec3 b)'); // the decal stays
+    for (const level of [0, 1, 2, 3] as const) {
+      ship.setAccent(level);
+      expect(s.uniforms.uAccent.value).toBe(level);
+      expect(mat.customProgramCacheKey()).toBe('mz-livery-decal');
+    }
+  });
+
+  it('setLivery moves the accent colour with the glow', async () => {
+    const ship = assembleShip(await assets(), loadout('dart', 1), 0)!;
+    const s = compiled(decalMaterial(ship.root));
+    ship.setAccent(2);
+    ship.setLivery({ primary: 0x111111, secondary: 0x222222, glow: 0xff2bd6, decal: 1 });
+    expect((s.uniforms.uAccentColor.value as THREE.Color).getHex()).toBe(0xff2bd6);
+    expect(s.uniforms.uAccent.value).toBe(2);
+  });
+
+  it('a merged rival keeps its accent uniform (its parts carry NO_DECAL_BODY, which every mask leaves dark)', async () => {
+    for (const lite of [false, true]) {
+      const ship = assembleShip(await assets(), loadout('titan', 3), 1, { merge: true, lite })!;
+      const s = compiled(decalMaterial(ship.root));
+      ship.setAccent(3);
+      expect(s.uniforms.uAccent.value).toBe(3);
+    }
+  });
+
+  it('parts keep their own primary: no accent there', async () => {
+    const ship = assembleShip(await assets(), loadout('arrow', 3), 0)!;
+    const keys = new Set<string>();
+    for (const part of Object.values(ship.parts).flat())
+      part.traverse((o) => {
+        const m = (o as THREE.Mesh).material;
+        for (const mat of m ? (Array.isArray(m) ? m : [m]) : []) keys.add(mat.customProgramCacheKey());
+      });
+    expect(keys.has('mz-livery-decal')).toBe(false);
+  });
+});

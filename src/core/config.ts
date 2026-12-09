@@ -193,6 +193,8 @@ export interface UrlFlags {
   hazards: 'normal' | 'rookie' | null;
   /** ?jukebox=1 opens SOUND TEST once a profile is active (IMPLEMENTATION §M6a). */
   jukebox: boolean;
+  /** ?tier=rookie|pilot|ace|legend races rivals of that tier for this page load (QA and perf: §G G3); not saved. */
+  tier: 'rookie' | 'pilot' | 'ace' | 'legend' | null;
 }
 
 export function readUrlFlags(search: string = typeof location !== 'undefined' ? location.search : ''): UrlFlags {
@@ -205,5 +207,7 @@ export function readUrlFlags(search: string = typeof location !== 'undefined' ? 
   const h = p.get('hazards');
   const hazards = h === 'rookie' || h === 'normal' ? h : null;
   const debug = p.get('debug') === '1';
-  return { autopilot: p.get('autopilot') === '1', debug, perf: debug || p.get('perf') === '1', dynres: p.get('dynres') !== '0', seed, quality, world: world || null, hazards, jukebox: p.get('jukebox') === '1' };
+  const t = p.get('tier');
+  const tier = t === 'rookie' || t === 'pilot' || t === 'ace' || t === 'legend' ? t : null;
+  return { autopilot: p.get('autopilot') === '1', debug, perf: debug || p.get('perf') === '1', dynres: p.get('dynres') !== '0', seed, quality, world: world || null, hazards, jukebox: p.get('jukebox') === '1', tier };
 }

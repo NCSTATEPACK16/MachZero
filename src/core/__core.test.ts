@@ -61,6 +61,15 @@ describe('event bus', () => {
   });
 });
 
+describe('?tier (QA)', () => {
+  it('?tier=<AI tier> forces the rivals\' tier for this page load; anything else is ignored', async () => {
+    const { readUrlFlags } = await import('./config');
+    for (const t of ['rookie', 'pilot', 'ace', 'legend'] as const) expect(readUrlFlags(`?tier=${t}`).tier).toBe(t);
+    expect(readUrlFlags('?tier=god').tier).toBeNull();
+    expect(readUrlFlags('').tier).toBeNull();
+  });
+});
+
 describe('hazard policy', () => {
   it('?hazards=rookie selects the Rookie policy; anything else is ignored', async () => {
     const { readUrlFlags } = await import('./config');

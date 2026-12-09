@@ -192,6 +192,8 @@ export class App {
     if (pendingFallback) this.toast(FALLBACK_TEXT[pendingFallback], 'warn', 9);
 
     this.graphics = new GraphicsSystem(els.app);
+    this.graphics.stagedPreview = this.features.hangar;
+    this.graphics.accentLines = this.features.hangar;
     // Audio (IMPLEMENTATION §M6a): the menu bus's sounds, and a hidden page pauses a running race.
     this.audio.bindMenus(this.events);
     for (const root of [els.ui, els.hud]) bindUiSounds(root, (kind, value) => this.audio.uiSound(kind, value));
@@ -322,6 +324,8 @@ export class App {
         audio: () => app.audio.debug(),
         /** Ghost meshes drawn in the last frame (one draw call each). */
         ghostsDrawn: () => app.graphics.ghostsDrawn,
+        /** Each ship's accent level in the race (§G decision 16). */
+        accents: () => app.graphics.accentLevels(),
         /** Add credits to the active profile (tests). */
         grantCredits: (n: number) => app.updateProfile((p) => (p.credits += n)),
         /** Dispose the current race and build a fresh one (leak checks). */
@@ -342,6 +346,15 @@ export class App {
     const first = initialRoute(this.flags, this.save.value);
     if (this.flags.autopilot) setTimeout(() => this.session?.start(), 600);
     this.route.value = first;
+    // Hangar Bay (§G decision 15): whenever the main menu shows, build and compile the garage turntable for the active
+    // profile's ship, so the garage opens without compiling.
+    if (this.features.hangar && this.menus)
+      effect(() => {
+        const p = this.activeProfile.value;
+        if (!p || this.route.value.name !== 'menu') return;
+        const loadout = p.loadout;
+        untracked(() => void this.graphics.prewarmPreview(loadout));
+      });
     // ?jukebox=1: SOUND TEST once a profile is active and the main menu shows. (Waiting for the menu
     // matters for a new profile: creating one makes it active first and shows the menu after.)
     if (this.flags.jukebox && this.menus) {
@@ -753,6 +766,11 @@ export class App {
     this.graphics.setPreviewFocus(slot);
   }
 
+  /** Hangar Bay: the fit moment on `slot`, after FIT or a confirmed BUY, before the new loadout reaches the turntable. */
+  fitShipPreview(slot: PartSlot): void {
+    this.graphics.animatePreviewFit(slot);
+  }
+
   /** Hangar Bay: the callout overlay's per-frame hook (anchors on the stage), or null. */
   onShipPreviewFrame(cb: PreviewFrame | null): void {
     this.graphics.onPreviewFrame(cb);
@@ -1107,7 +1125,7 @@ export class App {
   }
 
   private raceTier(p: Profile | null): AITier {
-    return p?.aiTier ?? 'rookie';
+    return this.flags.tier ?? p?.aiTier ?? 'rookie';
   }
 
   private raceSetup(): RaceSetup {

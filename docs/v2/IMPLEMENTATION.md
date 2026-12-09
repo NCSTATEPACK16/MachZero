@@ -3554,7 +3554,7 @@ SPEC §13 says what and why. This section is the how. The owner picked prototype
 - **Shots:** `docs/v2/shots/g1/` — UPGRADES with a preview, PAINT and ITEMS at 956 × 440 (`iphone-`), 1180 × 820 (`ipad-`) and 1280 × 800 (`desktop-`), and the two pose sheets.
 - **Owner's gates, still open:** the look on the iPhone and the iPad; garage use by pad only and by touch only; the garage fps readings (old garage first as the baseline, then the hangar with ENGINE picked; p95 ≤ baseline + 1 ms, 60 fps); the WebKit check of the lines.
 
-### G2 — The extras: hangar staging, run-up, the fit moment — 🔲 TO BUILD (stacked on G1)
+### G2 — The extras: hangar staging, run-up, the fit moment — 🟡 BUILT, waiting on the owner's device gates (branch `v2/g2-hangar-extras`, stacked on G1)
 
 **Build steps** (tests first, one commit per step):
 
@@ -3579,11 +3579,84 @@ SPEC §13 says what and why. This section is the how. The owner picked prototype
    - The as-built notes; the PR, stacked on G1.
 
 **G2 done when:**
-- [ ] Tests green and CI green. Draw calls ≤ +3, programs ≤ +3 and compiled before the garage opens. No per-frame allocation (stub-renderer test over the run-up and the fit).
+- [ ] Tests green and CI green. Draw calls ≤ +3, programs ≤ +3 and compiled before the garage opens. No per-frame allocation (stub-renderer test over the run-up and the fit). *(Tests green, +2 calls, +2 programs compiled at the menu, the allocation checks in; CI on the PR.)*
 - [ ] **The owner approves the look of the staging, the run-up and the fit moment** on both devices.
 - [ ] **Garage fps, both devices:** the G1 method, with ENGINE picked for 20 s and then BOOSTER for 20 s. 60 fps, and p95 ≤ the G1 baseline (the old garage) + 1 ms.
 
-### G3 — Accent lines; `hangar` on; the old garage removed — 🔲 TO BUILD (stacked on G2)
+**G2 as built (2026-12-07):**
+
+- **Branch and base.** `v2/g2-hangar-extras`, stacked on `v2/g1-hangar-layout` (its PR's base is G1's branch), one commit per step (1–4). Everything is behind `hangar`: the old garage keeps today's plinth, never runs up, never animates a fit and is never prewarmed.
+- **The run-up** (`previewMotion.runUp(slot, t, reduced, out)`):
+  - ENGINE runs at full throttle.
+  - BOOSTER runs at full throttle and boosts for the last 1.2 s of every 3.0 s, so there is a run-up first, then the boost and its flare kick. Under reduced motion it holds a steady boost.
+  - Any other slot idles.
+  - `ShipPreview` writes it into the display ship each frame: status `'racing'` with `speed 0` while running, else `'grid'` as today. The clock restarts on each focus.
+- **The fit moment** (`previewMotion.fitAnim(t, reduced, out)`, `ShipPreview.animateFit`, `GraphicsSystem.animatePreviewFit`, `App.fitShipPreview`):
+  - The fitted part starts 0.6 m out and 0.2 m up and eases (cubic) onto its socket in 0.55 s.
+  - Its highlight copies flash: the glow copy × 2.5 → 1, and the lit copies' emissive + 0.3 × (flash − 1) × the variant colour.
+  - The camera pushes +0.06 zoom and back.
+  - Reduced motion: a 0.3 s flash only.
+  - If the fitted loadout rebuilds the ship mid-slide, the new part takes the slide over.
+- **The staging** (`graphics/HangarStage.ts`, owned by `ShipPreview` when `staged`):
+  - **Floor:** replaces the disc and uses the disc's program: `MeshStandardMaterial` with metalness 0.6, roughness 0.18 and `envMapIntensity` 0.15. Radius 8, ending at the wall's floor line. It keeps the shadow.
+  - **Ring:** breathes, opacity 0.55–0.9 at 0.5 Hz (a steady 0.8 under reduced motion).
+  - **Back wall:** an arc of radius 8 with four strip bands and nine ribs, one merged mesh (vertex colours, unlit, `toneMapped: false`).
+  - **Cone:** one open cone (RGBA vertex colours fading downward, additive, no depth write, `forceSinglePass`, so both sides cost one call).
+  - **Cost:** +2 meshes, +2 draw calls, +2 programs. All procedural; `public/game` does not grow.
+- **Prewarm:**
+  - Whenever the main menu shows, App calls `graphics.prewarmPreview(loadout)`. It builds the active profile's ship on the turntable and calls `renderer.compileAsync(previewScene, camera)` for the screen target.
+  - `compileAsync` walks hidden objects too (`scene.traverse`, read in three's source): the first measurement read **+4** programs, the ship's respawn and item shields, which the garage never shows. So the prewarm lifts hidden objects out of the scene for the call's synchronous part and puts them back at their index. With that, programs are **+2**.
+  - The ship stays, so the garage opening on the same loadout reuses it.
+  - The e2e checks that programs after the prewarm equal programs after the first garage frames.
+- **Desktop garage, before (G1) and after:** (`perf-desktop --garage --quality high --seconds 15`, COMET, this container's SwiftShader; the G1 rows rebuilt from `v2/g1-hangar-layout` and run in the same session):
+
+  | Loadout (COMET) | Garage | fps | p95 ms | draw calls | triangles | programs (menu → garage) |
+  |---|---|---|---|---|---|---|
+  | Prototype B + Aero | old (`expansion`) | 10.6 | 100.1 | 46 | 14.1k | 45 → 56 |
+  | Prototype B + Aero | G1, ENGINE picked | 9.3 | 116.7 | 46 | 14.1k | 45 → 56 |
+  | Prototype B + Aero | **G2**, ENGINE picked | 6.7 | 166.6 | **48** | **14.6k** | **58 → 58** |
+  | Prototype B + Aero | **G2**, BOOSTER picked | 6.9 | 150.1 | **48** | **14.6k** | **58 → 58** |
+  | Stock | old (`expansion`) | 12.5 | 83.4 | 45 | 12.6k | 45 → 56 |
+  | Stock | G1, ENGINE picked | 10.2 | 100.1 | 45 | 12.6k | 45 → 56 |
+  | Stock | **G2**, ENGINE picked | 6.6 | 166.7 | **47** | **13.0k** | **58 → 58** |
+  | Stock | **G2**, BOOSTER picked | 6.3 | 166.6 | **47** | **13.0k** | **58 → 58** |
+
+  Draw calls **+2**, triangles **+0.5k**, programs **+2** over G1, all compiled at the main menu, so the garage compiles nothing on opening (G1 compiled 11 there). SwiftShader's fps drops by about a third: it fills on the CPU, and the new floor is a lit, shadowed `MeshStandardMaterial` over most of the stage where the disc was a small patch. Toggling each piece in the page (median frame, SwiftShader): everything 150–167 ms, no floor 117, nothing staged 100; the wall and the cone cost little each. **The floor is the lever if a device misses the fps gate:** a smaller floor, `receiveShadow` off on it, or a `MeshBasicMaterial` floor (one program fewer).
+- **Sizes:** (`npm run size`): app JS **449.0 KB** gzip (424.5 KB in play), G1 446.9 KB; **G so far +8.1 KB of +12.0 KB** (G2 +2.1 KB); M6 frozen at +41.4 of 45 KB; Rapier 1,605.7 KB and `public/game` 1,577.4 KB, both unchanged.
+- **Deviations from the plan:**
+  - `runUp` and `fitAnim` take the reduced-motion flag and an output object, so a frame allocates nothing.
+  - The booster's boost is the **end** of each 3 s cycle, so the run-up comes before it.
+  - **The way out:** a part whose anchor is within 0.15 m of the centre line (engine, stabilizer, hull, aero on most chassis) slides out along z, away from the ship's middle, instead of x; the booster pods go out along ±x.
+  - The Hangar arms the fit moment once `equipPart` / `buyPart` succeeds (a failed buy plays nothing). That is still before the loadout reaches the turntable, which happens in the screen's effect.
+  - The flash rides on the highlight copies. In the Hangar the fitted slot is always the focused one, so no other material is touched.
+  - **The floor:**
+    - `envMapIntensity` 0.15: tuned by screenshot from 1, at which the glossy floor turned into a magenta sea.
+    - Radius 8 instead of "larger": it ends at the wall.
+    - The magenta sheen left at its far edge is the rim light's glint at grazing angles; the owner judges it.
+  - The wall's strips sit in its lower 2 m: the camera looks down at the ship, so higher strips would be out of frame.
+  - **The prewarmed ship stays on the turntable through a race** (one ship's materials, `hangar` on only), so coming back to the menu does not rebuild it.
+  - `ShipPreview.model` is public; the e2e reads the flame through it.
+  - **A G1 fix found by G2's gate:** the hangar's layout hook listened for resizes and HUD SIZE changes from a plain effect, which runs after the next paint. A change landing in between was missed for good. With G2's heavier frames in SwiftShader, the HUD XL e2e lost that race every time. The hook now listens from a layout effect and re-reads once when it starts listening (`Hangar.tsx`, `useLayout`). G1's branch still has the latent race; it is fixed here.
+- **Library facts checked** (Context7 is not available):
+  - three r186 `WebGLRenderer.compileAsync`: read in `node_modules/three/src/renderers/WebGLRenderer.js`. It compiles the scene's materials; shadow depth materials are not part of it. The garage's depth programs already exist by then: the programs check passes in Chromium.
+  - `Material.forceSinglePass`, `vertexColors` with a 4-component colour (the `vertexAlphas` define) and `AdditiveBlending`: confirmed by the unit tests and by the draw-call count in Chromium.
+- **Tests:**
+  - **Unit:** `runUp`, `fitAnim`, the `ShipPreview` run-up, fit and staging, `HangarStage`. The no-allocation source check now covers `runUp`, `fitStep` and `HangarStage.update`.
+  - **e2e** (`hangar.spec.ts`, "G2 extras"):
+    - the run-up: the flame on ENGINE; the boost cycle and the flare on BOOSTER; HULL idles;
+    - the fit moment: BUY and FIT seat the part within 0.7 s of preview time; a preview never animates;
+    - reduced motion: no slide;
+    - the staging: ≤ +3 calls and ≤ +3k triangles, no programs compiled when the garage opens, the ring breathing and then steady.
+  - The GPU-memory test now has a fit on every ship.
+- **Shots:** `docs/v2/shots/g2/`:
+  - the staged screen, an ENGINE run-up and a boost at 956 × 440, 1180 × 820 and 1280 × 800;
+  - a fit held mid-slide (`desktop-fit-midslide.jpg`): the hull from its side-on pose, where the slide crosses the frame; the booster pods slide mostly toward the camera in their pose;
+  - `staged-chassis.jpg`, all six chassis on the set.
+- **Owner's gates, still open:**
+  - the look of the staging, the run-up and the fit moment on both devices;
+  - garage fps on both devices: the G1 method with ENGINE picked for 20 s, then BOOSTER for 20 s. Both must read 60 fps, with p95 ≤ the old-garage baseline + 1 ms.
+
+### G3 — Accent lines; `hangar` on; the old garage removed — 🟡 STEPS 1–4 BUILT, waiting on the owner's approvals (branch `v2/g3-hangar-accents`); step 5 after them
 
 **Build steps** (tests first, one commit per step):
 
@@ -3621,10 +3694,77 @@ SPEC §13 says what and why. This section is the how. The owner picked prototype
    - `npm run codebase`. Mark §G ✅ in this file and in NEXT_SESSION.
 
 **G3 done when:**
-- [ ] Tests green and CI green. Race draw calls and programs unchanged with `hangar` on.
+- [ ] Tests green and CI green. Race draw calls and programs unchanged with `hangar` on. *(Tests green; draw calls equal off and on, per category; no program compiled mid-race in the e2e; CI on the PR.)*
 - [ ] **The owner approves the accent lines' look in races** (every chassis; a race against Legend rivals).
 - [ ] **Race fps, both devices:** 8-ship Neon Bay with every chassis in the field. `hangar` off (the baseline) and on, same build. 60 fps, and p95 ≤ the baseline + 1 ms.
 - [ ] `hangar` on, then removed with the old garage. The ported e2e are green with nothing loosened. App JS ≤ 440.9 + 8 KB.
+
+**G3 as built, steps 1–4 (2026-12-08):**
+
+- **Branch and base.** `v2/g3-hangar-accents`, from `v2/g1-hangar-layout` after G2's PR (#60) merged into it. #59 (G1) had already merged into `main`, so #60 landed on G1's branch and **G2 is not in `main`**. G3's PR therefore targets `main` and carries G2's eight commits. One commit per step; step 4 is three commits (the QA tier, the mask tuning, the docs and shots).
+- **Levels** (`graphics/shipAccents.ts`, `accentLevel`): the sum of the five slots' tiers, 0–1 → 0, 2–5 → 1, 6–10 → 2, ≥ 11 → 3, as decision 16 says. `RIVAL_FITS`: Rookie 0, Pilot 1, Ace 2, Legend 3.
+- **The shader:**
+  - `livery_primary`'s decal hook gains `uAccent` (int) and `uAccentColor` (the livery glow). After `#include <emissivemap_fragment>`: `totalEmissiveRadiance += uAccentColor * 1.6 * mzAccent(vBody)`.
+  - The uniforms are shared `{ value }` objects, so `setAccent` and `setLivery` change no program. The key stays `mz-livery-decal` at every level: one program for every ship.
+  - `mzAccent` returns at once at level 0 (a uniform branch), so `hangar` off and Rookie rivals cost one comparison per fragment.
+  - `AssembledShip.setAccent(level)` and a read-only `accent`. `ShipModel.assembled` is public (the debug readout).
+- **Wiring** (behind `hangar`):
+  - `GraphicsSystem.accentLines` is set from the flag by App. `addShip` sets each assembled ship's level from its loadout, else 0.
+  - `ShipPreview` takes `{ accents }` and sets the **shown** loadout's level, so a preview shows the next step.
+  - Debug: `__machzero.accents()` lists each ship's id, player flag and level.
+- **The masks, tuned by the look check.** The spec's starting numbers assumed w = 1 is the deck top. Measured on all six chassis, w spans the whole body box (fins and canopy included), so:
+  - the decks sit near **w 0.4–0.65**, the side walls between **0.05 and 0.5**, and the belly below;
+  - the spec's chine (w 0.48–0.52) lit **whole decks and nacelle tops** at mid-height;
+  - the spec's spine (w > 0.85) reached only fin tips.
+
+  The masks now also take **`up`**, how much the surface faces up or down: |n.z| of the face normal in body coordinates. The GLSL gets it from `cross(dFdx(vBody), dFdy(vBody))`, taken before any branch on a non-uniform value. A surface with `up` ≥ 0.5 is a deck (about 30° of real slope, the body being about three times wider than tall); below that it is a wall.
+  - **Level 1, chine:** walls, w 0.35–0.39 (a height every chassis has walls at), u 0.12–0.88.
+  - **Level 2, spine:** decks above w 0.35, |v − 0.5| < 0.02, u 0.15–0.9.
+  - **Level 3, tail band:** walls, u 0.06–0.1. Across a flat rear deck it read as a pale patch.
+  - **Level 3, chevrons:** decks above w 0.35, u 0.8–0.92, centres 0.84 and 0.89, sweep 0.5, half-width **0.02** (0.012 barely showed).
+  - Every mask still needs u ≥ 0.06, so it is 0 at `NO_DECAL_BODY`.
+  - The TS twin `accentMask(u, v, w, level, up)` is the tested truth; the GLSL mirrors it.
+- **QA tier.** An autopilot race has no profile, so its rivals were always Rookie (level 0, where the shader returns early). Two additions:
+  - `?tier=rookie|pilot|ace|legend` forces the rivals' tier for the page load (not saved).
+  - `perf-desktop`'s race mode passes `--tier` and `--features`.
+- **Race perf** (`node scripts/perf-desktop.mjs --audit --tier legend --features <f> --quality high,med,low --seconds 20`, 8-ship Neon Bay, the player Stock (level 0) and seven Legend rivals (level 3), this container's SwiftShader):
+
+  | Preset | `hangar` | fps | p50 ms | p95 ms | p99 ms | draw calls (min / median / max) | triangles | audited race frame |
+  |---|---|---|---|---|---|---|---|---|
+  | High | off | 1.4 | 633.2 | 716.6 | 1016.7 | 147 / 154 / 163 | 186k | 160: ships 106 (chassis 51, parts 27, fx 28), shadow pass 27 |
+  | High | **on** | 1.7 | 600.0 | 683.3 | 866.6 | **147 / 154 / 163** | **186k** | **160**, the same split |
+  | Med | off | 1.8 | 550.0 | 616.6 | 1000.0 | 147 / 154 / 163 | 155k | 160: the same split as High |
+  | Med | **on** | 1.8 | 550.0 | 666.6 | 816.5 | **147 / 154 / 163** | **155k** | **160**, the same split |
+  | Low | off | 5.9 | 166.6 | 200.0 | 366.6 | 124 / 131 / 154 | 152k | 153: ships 101 (chassis 48, parts 15, fx 38), no shadow pass |
+  | Low | **on** | 5.8 | 166.7 | 200.1 | 333.3 | **124 / 131 / 154** | **152k** | **153**, the same split |
+
+  Draw calls, triangles and the per-category audit (chassis, parts, effects, shadow pass) are **identical** off and on; the accent lines are a shader term, not geometry. SwiftShader's fps (1–6) is a CPU fill rate and only says the two builds cost the same within its noise (two runs of the same `hangar`-off build moved Med p95 by 83 ms); **the 60 fps / p95 gate is the owner's, on both devices**.
+- **Sizes** (`npm run size`): app JS **449.8 KB** gzip (425.3 KB in play), G2 449.0 KB; **G so far +8.9 KB of +12.0 KB** (G3 +0.8 KB); M6 frozen at +41.4 of 45 KB; Rapier 1,605.7 KB and `public/game` 1,577.4 KB, both unchanged.
+- **Deviations from the plan:**
+  - **The step-1 example "Mk III ×4 + Aero Mk III is 3"** contradicts the thresholds (sum 10 → 2). The thresholds win (decision 16 is the rule); the test says four Mk III and an Aero Mk III is still 2, and a Prototype Aero makes 3.
+  - **The masks** (above): the `up` term, the chine's height, the spine's and chevrons' deck rule, the tail band on walls only, the wider chevrons. `accentMask` gained its fifth argument.
+  - **`?tier=`** is new (QA only, like `?world=`).
+  - The race e2e live in `hangar.spec.ts` ("accent lines"). They use a Classic pilot (no tutorial) at Legend with Mk II engine and booster and a Mk I hull (sum 5 → level 1), so the player's level is not 0.
+- **Library facts checked** (Context7 is not available):
+  - three r186's `ShaderLib.physical` fragment has `#include <emissivemap_fragment>` after `totalEmissiveRadiance` is declared. Read in `node_modules/three/src/renderers/shaders/ShaderLib/meshphysical.glsl.js`; the unit test runs the hook on that source.
+  - The compiled program links in Chromium with no errors (`dFdx` / `dFdy` are core in GLSL ES 3.00, which three r186 always uses).
+  - An int uniform from a shared `{ value }` object updates without a recompile: the e2e's `programs()` is the same mid-race, and the debug readout shows the level.
+- **Tests:**
+  - **Unit:** `shipAccents.test.ts` covers the thresholds, the rival fits, and the masks: 0 at `NO_DECAL_BODY` and at level 0, nested and adding, symmetric, every line, walls against decks, the GLSL constants. `ShipAssembly.test.ts` covers the uniforms, the key at every level, the colour following the livery, and a merged rival keeping the uniform. `ShipPreview.test.ts` covers the shown loadout's level with accents on, and 0 with them off. `__core.test.ts` covers `?tier`.
+  - **e2e** (`hangar.spec.ts`):
+    - with `hangar` on, a Legend race has rivals at level ≥ 2 and the player at its fit's level, holding through 4 s of racing with no program compiled;
+    - with it off, every ship is at 0 and no program compiles.
+- **Shots:** `docs/v2/shots/g3/`:
+  - `garage-levels-real-fits.jpg`: each chassis at levels 0–3 from real fits (Stock; Mk II engine; Mk II engine, booster and stabilizer; Prototype ×4), pinned 3/4 view, stage only;
+  - `garage-levels-lines-only.jpg`: the Prototype fit held, the level stepped 0→3, so only the lines change;
+  - `garage-comet-L0-vs-L3.jpg` and `garage-bastion-L0-vs-L3.jpg`, full size;
+  - `race-chase-{med,low}-hangar-{off,on}.jpg`: the chase camera 2.5 s after the start against Legend rivals. At race distance the lines are a small detail.
+- **Owner's gates, still open:**
+  - the accent lines' look, in the garage and in races, on every chassis;
+  - race fps on both devices: 8-ship Neon Bay, `hangar` off as the baseline, then on, at 60 fps with p95 ≤ baseline + 1 ms;
+  - G1's and G2's looks and garage gates.
+  
+  Then step 5: `hangar` on, the flag and the old garage removed, the e2e ported, the G line at 8 KB.
 
 **Milestone G done when** SPEC §13.7 holds.
 

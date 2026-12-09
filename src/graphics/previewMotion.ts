@@ -1,6 +1,6 @@
 /**
  * The garage turntable's motion (IMPLEMENTATION §G decisions 1 and 10): the slot poses, the glide to a pose, and the
- * projection of a part's anchor onto the stage for the callout lines. Pure and allocation-free (module scratch
+ * projection of a part's anchor onto the stage for the callout lines; and G2's run-up and fit moment (decisions 13 and 14). Pure and allocation-free (module scratch
  * objects only), so it is tested in Node and runs every frame.
  */
 import * as THREE from 'three';
@@ -82,4 +82,66 @@ export function nearerSide(a: THREE.Vector3, b: THREE.Vector3, camera: THREE.Cam
   const zb = scratch.copy(b).applyMatrix4(camera.matrixWorldInverse).z;
   // View space looks down −Z: the nearer point has the larger (less negative) z.
   return za >= zb ? 0 : 1;
+}
+
+/** The run-up's state for one frame: what the display ship's controls say. */
+export interface RunUp {
+  throttle: number;
+  boosting: boolean;
+}
+
+/** BOOSTER's cycle (decision 13): full throttle, with a boost of BOOST_ON seconds at the end of every BOOST_CYCLE. */
+export const BOOST_CYCLE = 3.0;
+export const BOOST_ON = 1.2;
+
+/**
+ * The engine and boost run-up (§G decision 13) at `t` seconds into the focus: ENGINE runs at full throttle; BOOSTER
+ * too, boosting for the last 1.2 s of every 3.0 s (a run-up, then the boost), or holding a steady boost under reduced
+ * motion; any other slot (or none) idles. Writes into `out` (no allocation) and returns it.
+ */
+export function runUp(slot: PartSlot | null, t: number, reduced: boolean, out: RunUp): RunUp {
+  if (slot === 'engine') {
+    out.throttle = 1;
+    out.boosting = false;
+  } else if (slot === 'booster') {
+    out.throttle = 1;
+    out.boosting = reduced || ((t % BOOST_CYCLE) + BOOST_CYCLE) % BOOST_CYCLE >= BOOST_CYCLE - BOOST_ON;
+  } else {
+    out.throttle = 0;
+    out.boosting = false;
+  }
+  return out;
+}
+
+/** The fit moment's state for one frame. */
+export interface FitFrame {
+  /** How far out the new part still is: 1 = the full 0.6 m out and 0.2 m up, 0 = seated. */
+  offset: number;
+  /** The part's glow multiplier: 2.5 at the start back to 1. */
+  flash: number;
+  /** The camera push (zoom, log): 0 → 0.06 → 0. */
+  push: number;
+}
+
+export const FIT_TIME = 0.55;
+/** Reduced motion: the flash only, over this long. */
+export const FIT_FLASH_TIME = 0.3;
+export const FIT_OUT = 0.6; // m, along the socket's outward direction
+export const FIT_UP = 0.2; // m
+export const FIT_FLASH = 2.5;
+export const FIT_PUSH = 0.06;
+
+/**
+ * The fit moment (§G decision 14) at `t` seconds after FIT: the part eases out (cubic) from 0.6 m out onto its socket,
+ * its glow flashes from 2.5× back to 1× and the camera pushes in and back. Reduced motion: the flash only, over 0.3 s.
+ * Returns false once it is over (then `out` is at rest: 0, 1, 0).
+ */
+export function fitAnim(t: number, reduced: boolean, out: FitFrame): boolean {
+  const len = reduced ? FIT_FLASH_TIME : FIT_TIME;
+  const u = Math.min(1, Math.max(0, t / len));
+  const ease = 1 - (1 - u) ** 3;
+  out.offset = reduced ? 0 : 1 - ease;
+  out.flash = 1 + (FIT_FLASH - 1) * (1 - ease);
+  out.push = reduced ? 0 : FIT_PUSH * Math.sin(Math.PI * u);
+  return t < len;
 }
