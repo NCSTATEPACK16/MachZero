@@ -1,6 +1,6 @@
 # MachZero 2.0 — Implementation Guide (for the Opus 5.5 build sessions)
 
-Read [`SPEC.md`](SPEC.md) first (the *what*). This file is the *how*: operating rules, target architecture, interface changes, and milestones **M0 → M8** pinned to v1's real files. **M7 and M8 were designed on 2026-11-16** (SPEC §11 and §12) and are full build plans, in the style of §X. v1's architecture and its corkscrew-physics notes are in [`../TDD.md`](../TDD.md) §7. The **2.1 expansion** (SPEC §10: cups, environment effects, upgrades, three new worlds) is section **X**, after §V. The **Garage redesign, Hangar Bay** (SPEC §13, designed 2026-12-07) is section **G**, after §M8.
+Read [`SPEC.md`](SPEC.md) first (the *what*). This file is the *how*: operating rules, target architecture, interface changes, and milestones **M0 → M8** pinned to v1's real files. **M7 and M8 were designed on 2026-11-16** (SPEC §11 and §12) and are full build plans, in the style of §X. v1's architecture and its corkscrew-physics notes are in [`../TDD.md`](../TDD.md) §7. The **2.1 expansion** (SPEC §10: cups, environment effects, upgrades, three new worlds) is section **X**, after §V. The **Garage redesign, Hangar Bay** (SPEC §13, designed 2026-12-07) is section **G**, after §M8. The **scenery pass on the five 2.0 worlds** (SPEC §14, proposed 2026-12-09) is section **S**, after §G.
 
 ---
 
@@ -3656,7 +3656,7 @@ SPEC §13 says what and why. This section is the how. The owner picked prototype
   - the look of the staging, the run-up and the fit moment on both devices;
   - garage fps on both devices: the G1 method with ENGINE picked for 20 s, then BOOSTER for 20 s. Both must read 60 fps, with p95 ≤ the old-garage baseline + 1 ms.
 
-### G3 — Accent lines; `hangar` on; the old garage removed — 🟡 BUILT (steps 1–4 #61; step 5 on `v2/g3-hangar-on`)
+### G3 — Accent lines; `hangar` on; the old garage removed — 🟡 BUILT (steps 1–4 #61; step 5 #62)
 
 **Build steps** (tests first, one commit per step):
 
@@ -3806,6 +3806,107 @@ SPEC §13 says what and why. This section is the how. The owner picked prototype
 - **A larger WebGL viewport on the iPhone** costs pixels. If the garage gate fails, cap the preview's pixel ratio at 2 (garage only) and record it.
 - **Accent masks in body coordinates** sit differently on each chassis (as the decals do). They are tuned by screenshot. If the owner rejects a level on one chassis, add a per-chassis mask scale before G3 merges.
 - **WebKit SVG writes:** G1's device check, with the fallback above.
+
+---
+
+## S — Scenery pass on the five 2.0 worlds (designed 2026-12-09) — 📝 PROPOSED, waiting on the owner's approval of this design
+
+SPEC §14 says what and why. This section is the how. The owner picked "more scenery, old worlds" on 2026-12-09 and asked to approve a short design before anything is built. **Nothing below is built yet.** One PR, one session, branch `v2/s-scenery`. It is **presentation only**: any sim, track, hazard, save or economy test diff is a bug.
+
+**Facts checked on 2026-12-09 (`main` at `b0775a5`):**
+- **How scenery is drawn.** Each theme's `buildScenery` (`graphics/themes/<world>.ts`) builds a list of `PropInstance`s once per race. `PropInstancer` (`WorldTheme.ts`) makes one `InstancedMesh` per prop node and material role.
+  - **A prop type costs one draw call per role, however many copies there are.** More copies cost triangles only.
+  - Props cast no shadows and have no per-frame work. `frustumCulled` is off, so every instance is drawn every frame.
+  - `setDensity` draws the first `count × fraction` instances of each mesh: 0.35 on Low, 0.7 on Med, 1 on High (`QualityManager`). Each theme shuffles its list so a fraction keeps a spatially even subset.
+- **Why the near band is thin.** Every theme's `scatter` samples x and z uniformly over the track's bounding box plus a margin, then rejects points outside `[minClear, maxClear]` of the centre line. On a 4–5 km track in a 2–3 km box, few samples fall within 150 m of the road. Only the props that *line* the road (Sunset Mesa's pylons, Cryo Station's masts, Orbital Ring's ribs) are placed along it.
+- **Props per distance band** (High; measured by building each theme's layout on its own track):
+
+  | World | Track | Props | < 60 m | 60–150 m | 150–400 m | > 400 m | Within 150 m, per km |
+  |---|---|---|---|---|---|---|---|
+  | Neon Bay | 4,202 m | 67 | 2 | 12 | 33 | 20 | 3.3 |
+  | Sunset Mesa | 4,358 m | 118 | 33 (pylons) | 21 | 38 | 26 | 12.4 |
+  | Cryo Station | 3,653 m | 83 | 27 (masts) | 9 | 19 | 28 | 9.9 |
+  | Jade Ruins | 4,873 m | 116 | 7 | 53 | 50 | 6 | 12.3 (plus 420 procedural trees) |
+  | Orbital Ring | 4,934 m | 56 | 16 (ribs) | 3 | 19 | 18 | 3.9 |
+
+  Neon Bay's procedural skyline (up to 950 boxes) starts 80 m out and is low near the road. Jade Ruins' trees reach to about deck height beside the road.
+- **Draw calls today** (`node scripts/perf-desktop.mjs --audit --world <id> --quality high,low --seconds 12`, 8 ships, SwiftShader; counts, not frame times):
+
+  | World | Scenery group (High / Low) | Whole frame (High / Low) | Triangles (High / Low) |
+  |---|---|---|---|
+  | Neon Bay | 22 / 22 | 171 / 149 | 183k / 132k |
+  | Sunset Mesa | 19 / 18 | 166 / 143 | 182k / 131k |
+  | Cryo Station | 17 / 18 | 163 / 146 | 162k / 141k |
+  | Jade Ruins | 21 / 22 | **186** / 172 | **221k** / 164k |
+  | Orbital Ring | 15 / 15 | 163 / 132 | 184k / 132k |
+
+  The eight ships are about 117 of the calls on High. Jade Ruins is the heaviest frame.
+- **How it looks today:** `docs/v2/shots/s/<world>-med-design.jpg`, the chase camera 4 s into a race at Med (plus Neon Bay's corkscrew at 12 s). On every world the road's sides are empty past the barriers out to the skyline.
+- **Props today:** the world `props.glb` files are 35–78 KB (`check-assets` budget: 2.5 MB per world, 6,000 triangles per prop). The roles are `sandstone, chrome, dark, neon, foliage, ice, dust`; a theme maps each to a material, and `dark` falls through to its default. The props are built by `blender/props/build_props.py`. Blender here is the `bpy` module from PyPI through a small stand-in for the binary (as in X7). Rebuilt unchanged, the five files came out byte-identical then.
+
+**Design decisions (proposed; the owner's approval settles them):**
+1. **Near band first.** The new dressing goes within 150 m of the road, where it passes the camera fast. Skylines, set pieces, weather and effects stay as they are.
+2. **Two placement tools, shared by all five themes** (in `WorldTheme.ts`, so the themes stop each carrying their own copy):
+   - **`lineTrack(track, rng, { spacing, lateral: [min, max], sides, start, skip })`** returns posts along the road: one every `spacing` m (both sides, or alternating), at a lateral offset taken from the sample's `right`, skipping jump gaps, loops, pipes, rolled sections (Neon Bay's corkscrew: `up.y` < 0.8, as the pylons do) and the start straight unless asked. It returns the deck height there, so a post can stand on the ground and rise a set height above the deck, as the pylons do.
+   - **`nearScatter(track, plan, rng, { count, clear: [min, max], footprint, taken })`** samples a distance along the track, a side and a lateral offset, then keeps the point only if `nearestTrack` agrees it is in `[min + footprint, max]` of *every* part of the track (so a crossing or a hairpin's other leg is respected). It skips points too close to anything in `taken`.
+3. **Today's props do not move, on any preset.** Each theme builds its current list with its current random stream, unchanged. The new props come from a **second stream** (`track.seed ^` a new constant per world) and are appended after the shuffle. `PropInstancer` keeps each prop's own order, so a test can pin every existing prop's matrices before and after.
+4. **Low keeps a rhythm.** Lined props are ordered by a stride (bit-reversed index, `strideOrder(n)`), so on Low (0.35) the road keeps an even post about every third pair and on Med every other one or so, never random gaps. New scattered props are shuffled as today's are.
+5. **Nothing new within 26 m of the centre line** (the road is 28 m wide), nothing over the road, and nothing that moves. The corridor test checks each new instance at its scale.
+6. **Every new prop:** at most 2 roles and at most 400 triangles, the world's style, vertex colours, a `neon` part taking the world's tints. All are built in `build_props.py`, listed in `check-assets.mjs` `WORLD_PROPS`, and use only roles the world's theme already maps.
+
+**What each world gets:**
+
+| World | New prop (roles, triangles at most) | Where | Count (High) | More of existing props | Calls added |
+|---|---|---|---|---|---|
+| **Neon Bay** | **`lamp_0`** streetlight: a chrome pole and a neon bar head (chrome, neon; 200) | `lineTrack`: a pair every 160 m at 30–36 m, rising 10 m above the deck | about 50 | Palms 14 → 22 each, with `nearScatter` at 35–150 m | +4 |
+| | **`sign_0`** tall neon sign on a pole, a lit panel in a dark frame (dark, neon; 300) | `nearScatter` at 40–150 m | 24 | | |
+| **Sunset Mesa** | **`boulder_0`** sandstone boulder (sandstone; 150) | `nearScatter` in clusters of 3–5, at 30–150 m | 60 | Cacti 18 → 26 each, with `nearScatter` at 35–150 m | +3 |
+| | **`chevron_0`** corner board: a neon arrow on a chrome frame (chrome, neon; 100) | On the **outside of the tightest bends** (curvature over a threshold the build picks), 3–5 per bend at 30–34 m, facing the oncoming ships | 40 at most | | |
+| **Cryo Station** | **`icerock_0`** ice shard cluster (ice; 200) | `nearScatter` at 30–150 m | 60 | Ice spires (`spire_1`) 14 → 20, with `nearScatter` at 45–150 m | +3 |
+| | **`crate_0`** cargo container with a neon stripe (dark, neon; 120) | Small yards of 2–6 (stacked up to 2 high) by the domes and towers and with `nearScatter` at 40–150 m | 30 | | |
+| **Jade Ruins** | **`lantern_0`** stone lantern post with a jade-glow lamp (sandstone, neon; 250) | `lineTrack`: alternating sides every 100 m (a post every 200 m each side) at 28–34 m, standing on a karst pillar like the columns (`lift`), the lamp at about deck height; the pillar comes from the existing outcrop rocks (no new call) | about 48 | Statues 10 → 14, with `nearScatter` at 30–60 m | **+2** |
+| **Orbital Ring** | **`beacon_0`** nav beacon: a chrome spindle with a neon ring (chrome, neon; 150) | `lineTrack` with **loops and jumps included** (they float): a pair every 140 m at 26–32 m, 4 m above the deck, square to the road's `up` | about 70 | Modules and dishes +6 each, with `nearScatter` at 50–200 m, above and below the road as today | +4 |
+| | **`cargo_0`** cargo pod (dark, neon; 300) | Drifting clusters of 3–4, with `nearScatter` at 40–180 m, 10–40 m above or below the road, at any attitude | 30 | | |
+
+**Budgets (per world, every preset; a unit test reads them from `props.glb`):**
+
+| | Neon Bay | Sunset Mesa | Cryo Station | Jade Ruins | Orbital Ring |
+|---|---|---|---|---|---|
+| Draw calls added (scenery group) | ≤ 4 | ≤ 3 | ≤ 3 | ≤ 2 | ≤ 4 |
+| Scenery group after (High) | ≤ 26 | ≤ 22 | ≤ 20 | ≤ 23 | ≤ 19 |
+| Triangles added on High | ≤ 25k | ≤ 25k | ≤ 25k | ≤ 15k | ≤ 25k |
+| `props.glb` growth | ≤ 25 KB | ≤ 25 KB | ≤ 25 KB | ≤ 20 KB | ≤ 25 KB |
+| Within 150 m, per km (High / Low) | ≥ 20 / ≥ 7 | ≥ 20 / ≥ 7 | ≥ 20 / ≥ 7 | ≥ 20 / ≥ 7 | ≥ 20 / ≥ 7 |
+
+- **0 draw calls per ship. No new shadow casters. No per-frame work** (all static; the build adds nothing to `update`).
+- **`public/game` grows by ≤ 120 KB in all; app JS by ≤ 3 KB** (the two helpers and the placement code; `check-size.mjs` gets an `S_BUDGET` line like G's).
+- **Scenery build time:** `nearScatter` samples along the track, so it needs far fewer tries than today's box scatter. A unit test caps its tries at 40 per prop placed; the build session reports each world's `buildScenery` time on the container before and after.
+
+**Build steps** (tests first, one commit each, every gate green before each push):
+1. **The helpers.** `lineTrack`, `nearScatter`, `strideOrder` and a `sceneryBands(track, instances)` test helper (props per km by band), with tests: deterministic per seed; never within 26 m of any part of the track at the instance's scale; `lineTrack` skips jump gaps, loops, pipes and rolled sections unless asked; `strideOrder` keeps the gaps on Low within 1.5× the mean. **No theme changes yet.** Pin each world's current layout (a hash of every instance's prop and matrix) in a test, so later steps prove today's props did not move.
+2. **The nine props** in `build_props.py` (one function each, as the existing ones), rebuilt with the PyPI `bpy`. The five `props.glb` files gain only the new nodes; the existing props keep their triangle counts (`check-assets`) and their placements (step 1's hashes). `check-assets.mjs` lists them; the roles and triangle caps above are checked.
+3. **Neon Bay**, then 4. **Sunset Mesa**, 5. **Cryo Station**, 6. **Jade Ruins**, 7. **Orbital Ring**, one world per commit. Each commit carries:
+   - the theme's new placements (second random stream, appended after the shuffle);
+   - its rows in a new `graphics/themes/__tests__/scenery.test.ts`: the budget (draw calls from `props.glb` × roles, triangles, the bands on High and Low), the corridor, the old-layout hash unchanged, determinism;
+   - before and after shots at Med and Low, at the same moment of the race (`docs/v2/shots/s/<world>-{med,low}-{before,after}.jpg`);
+   - a `perf-desktop --audit` row (High and Low).
+8. **Docs and the PR:** this section's as-built, NEXT_SESSION, CODEBASE (`npm run codebase`), sizes, the perf table, the owner's checklist.
+
+**Done when:**
+- [ ] Every world meets its row of the budget table on Low, Med and High, and the unit tests say so.
+- [ ] Today's props are unchanged on every world and preset (the layout hashes).
+- [ ] Sims, gameplay and e2e tests unchanged and green.
+- [ ] **The owner approves each world's look** (the shots and the preview). A rejected world is tuned in a follow-up commit: counts, spacing or a prop's shape, within the budget.
+- [ ] **Device gate:** an 8-ship race on Jade Ruins (the heaviest) and on Neon Bay (the largest change), on both devices, 60 fps, p95 ≤ 0.5 ms above the build before (`?perf=1`, as for X7).
+
+**For the owner to settle with the approval (the defaults are in bold):**
+- **Sunset Mesa's chevron boards:** they mark the tight bends, so they are a small readability aid as well as dressing. **Keep them**, or drop them for boulders only (then +1 call).
+- **Today's lined props on Low** (the pylons, masts and ribs) thin out in random gaps, because they share the world's shuffle. Ordering them by stride, like the new posts, would give Low an even rhythm but moves which of them Low and Med draw. **Leave them as they are** (decision 3), or include them.
+
+**Risks:**
+- **Clutter at speed.** Props too close or too bright compete with the road and the ships. The 26 m rule and the shots at Med and Low guard it; the lamps' and beacons' neon uses the world's own tints at the existing neon strength, never brighter.
+- **Triangles on the iPhone.** All new instances are drawn every frame (no culling). The budgets are small next to the ships (≤ 25k against about 180k), and the device gate is the check.
+- **Hairpins and crossings.** A point near one leg of the road can be on the other leg's corridor; `nearScatter` checks the whole plan, not the sample it started from.
 
 ---
 
