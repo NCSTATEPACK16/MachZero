@@ -9,7 +9,6 @@
  */
 export const FEATURE_NAMES = [
   'expansion', // 2.1 (IMPLEMENTATION §X): part variants and the Aero slot (X3), the new worlds (X4–X6)
-  'hangar', // the Hangar Bay garage (SPEC §13, IMPLEMENTATION §G): on since G3 step 5; the flag goes in the next commit
 ] as const;
 
 export type FeatureName = (typeof FEATURE_NAMES)[number];
@@ -18,11 +17,11 @@ export type FeatureSet = Readonly<Record<FeatureName, boolean>>;
 /**
  * Defaults shipped on `main`. A flag turns on in the PR that completes its milestone. MachZero 2.0 (M8d) removed the
  * flags of the finished milestones (profiles, garage, worlds, tiers, touch, modes) with their dead branches, and M6d
- * removed `music`; an old link that names one still loads, since unknown names are ignored.
+ * removed `music`, and G3 step 5 removed `hangar` with the old garage; an old link that names one still loads, since
+ * unknown names are ignored.
  */
 export const FEATURE_DEFAULTS: FeatureSet = {
   expansion: false,
-  hangar: true,
 };
 
 const isFeature = (s: string): s is FeatureName => (FEATURE_NAMES as readonly string[]).includes(s);

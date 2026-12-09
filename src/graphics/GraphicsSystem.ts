@@ -564,11 +564,6 @@ export class GraphicsSystem implements IGraphicsSystem {
     this.previewEl = el;
   }
 
-  /** Hangar Bay (§G decision 15): the turntable stands in the hangar set. Set once at start-up from the `hangar` flag. */
-  stagedPreview = false;
-  /** Hangar Bay (§G decision 16): the accent lines on every ship, in races and the garage. Set once at start-up from `hangar`. */
-  accentLines = false;
-
   /** Each ship's accent level in the race (e2e): its id, whether it is the player's, and the level (null: procedural). */
   accentLevels(): { id: number; player: boolean; level: number | null }[] {
     return this.modelList.map((m) => ({ id: m.ship.def.id, player: m.ship.def.isPlayer, level: m.assembled ? m.assembled.accent : null }));
@@ -579,17 +574,17 @@ export class GraphicsSystem implements IGraphicsSystem {
 
   /**
    * Hangar Bay (§G decision 15): build `loadout`'s ship on the turntable and compile its scene while the main menu
-   * idles, so opening the garage compiles nothing. Only with the staging (the old garage is unchanged).
+   * idles, so opening the garage compiles nothing.
    */
   async prewarmPreview(loadout: Loadout): Promise<void> {
-    if (!this.stagedPreview || this.previewEl || this.disposed) return;
+    if (this.previewEl || this.disposed) return;
     this.preview ??= this.makePreview();
     await this.preview.prewarm(this.renderer, loadout, this.shipAssets);
     this.previewWarmed++;
   }
 
   private makePreview(): ShipPreview {
-    const p = new ShipPreview(this.envTarget.texture, { staged: this.stagedPreview, accents: this.accentLines });
+    const p = new ShipPreview(this.envTarget.texture);
     p.reducedMotion = this.reducedMotion;
     p.onFrame = this.previewFrame;
     return p;
@@ -630,8 +625,8 @@ export class GraphicsSystem implements IGraphicsSystem {
     const lod: 0 | 1 = player || q === 'high' ? 0 : 1;
     const lite = !player && q === 'low';
     const assembled = this.shipAssets && ship.def.loadout ? assembleShip(this.shipAssets, ship.def.loadout, lod, { lite, merge: !player }) : null;
-    // The accent lines (§G decision 16): every ship's level from its parts with `hangar` on, else none.
-    if (assembled) assembled.setAccent(this.accentLines && ship.def.loadout ? accentLevel(ship.def.loadout) : 0);
+    // The accent lines (§G decision 16): every ship's level from its parts.
+    if (assembled && ship.def.loadout) assembled.setAccent(accentLevel(ship.def.loadout));
     const model = new ShipModel(ship, assembled, { fxLite: lite });
     this.models.set(ship.def.id, model);
     this.modelList.push(model);

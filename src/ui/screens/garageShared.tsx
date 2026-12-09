@@ -1,6 +1,6 @@
 /**
- * Pieces the old garage and the Hangar Bay garage (IMPLEMENTATION §G) share: the credits pill, the paint and item
- * tabs, the buy dialog and the part words. Moved out of Garage.tsx unchanged (G1 step 2).
+ * The Hangar Bay garage's (IMPLEMENTATION §G) credits pill, paint and item tabs, buy dialog and part words. Moved out
+ * of the old Garage.tsx unchanged (G1 step 2), which G3 step 5 removed.
  */
 import { useEffect, useRef } from 'preact/hooks';
 import type { App } from '../../app/App';

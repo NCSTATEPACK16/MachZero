@@ -17,9 +17,10 @@ const CONTENT_BUDGET = 15 * 1024 * 1024;
 const PRE_M6_APP_GZIP = 375.0 * 1024;
 const M6_BUDGET = 45 * 1024;
 // G, the Hangar Bay garage (IMPLEMENTATION §G rules): app JS (all of it, on-demand chunks included) may grow by at most
-// 12 KB gzip over the build before G while the old and the new garage both ship, and 8 KB once G3 removes the old one.
+// 12 KB gzip over the build before G while the old and the new garage both shipped; 8 KB since G3 step 5 removed the
+// old one.
 const PRE_G_APP_GZIP = 440.9 * 1024;
-const G_BUDGET = 12 * 1024;
+const G_BUDGET = 8 * 1024;
 const ON_DEMAND = /[\\/](SoundTest|fallback|presets)-[^\\/]*\.js$/;
 
 function walk(dir, out = []) {

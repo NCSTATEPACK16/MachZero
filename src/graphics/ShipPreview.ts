@@ -12,7 +12,7 @@
  * G2 (decision 13): with ENGINE or BOOSTER focused the display ship runs up (live, full throttle, BOOSTER boosting on a
  * cycle), so the flame and the nozzle flare show what the part does; any other focus idles as today. After FIT or a
  * confirmed BUY (decision 14) the new part slides onto its socket, its glow flashes and the camera pushes in and back.
- * With `staged` (the Hangar Bay only) the ship stands in the hangar set (decision 15) instead of on today's disc, and
+ * The ship stands in the hangar set (decision 15), shows the shown loadout's accent lines (decision 16), and
  * `prewarm` compiles the whole scene while the main menu idles.
  */
 import * as THREE from 'three';
@@ -132,13 +132,10 @@ export class ShipPreview {
   private readonly tmpSize = new THREE.Vector2();
   private readonly tmpA = new THREE.Vector3();
   private readonly tmpB = new THREE.Vector3();
-  /** The hangar set (null: today's ring and disc, for the old garage). */
-  readonly stage: HangarStage | null;
-  /** The accent lines (§G decision 16): the shown loadout's level, so a preview shows the next step. */
-  private readonly accents: boolean;
+  /** The hangar set (decision 15). */
+  readonly stage = new HangarStage();
 
-  constructor(environment: THREE.Texture, opts: { staged?: boolean; accents?: boolean } = {}) {
-    this.accents = opts.accents === true;
+  constructor(environment: THREE.Texture) {
     this.scene.environment = environment;
     this.scene.environmentIntensity = 0.9;
     this.scene.add(new THREE.HemisphereLight(0x8fb4ff, 0x1a0a38, 0.6));
@@ -156,32 +153,11 @@ export class ShipPreview {
     rim.position.set(-5, 2, -6);
     this.scene.add(key, rim);
 
-    this.stage = opts.staged ? new HangarStage() : null;
-    if (this.stage) {
-      this.scene.add(this.stage.group, this.turntable);
-      this.owned.push(this.stage);
-    } else this.addPlinth();
+    this.scene.add(this.stage.group, this.turntable);
+    this.owned.push(this.stage);
 
     this.camera.position.set(0, 3.6, 11.5);
     this.camera.lookAt(0, -0.35, 0);
-  }
-
-  /** Today's plinth (the old garage): a glowing ring and a disc under the ship. */
-  private addPlinth(): void {
-    // Glowing plinth ring under the ship.
-    const ringGeo = new THREE.RingGeometry(2.7, 2.9, 64);
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0x2bd9ff, toneMapped: false, transparent: true, opacity: 0.8, side: THREE.DoubleSide });
-    const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = -0.55;
-    const discGeo = new THREE.CircleGeometry(2.7, 64);
-    const discMat = new THREE.MeshStandardMaterial({ color: 0x111633, metalness: 0.3, roughness: 0.5 });
-    const disc = new THREE.Mesh(discGeo, discMat);
-    disc.rotation.x = -Math.PI / 2;
-    disc.position.y = -0.56;
-    disc.receiveShadow = true;
-    this.scene.add(ring, disc, this.turntable);
-    this.owned.push(ringGeo, ringMat, discGeo, discMat);
   }
 
   /**
@@ -226,7 +202,7 @@ export class ShipPreview {
     }
     this.key = key;
     const assembled = assets ? assembleShip(assets, loadout, 0) : null;
-    assembled?.setAccent(this.accents ? accentLevel(loadout) : 0);
+    assembled?.setAccent(accentLevel(loadout));
     this.assembled = assembled;
     this.model = new ShipModel(displayShip(loadout), assembled);
     this.turntable.add(this.model.root);
@@ -447,7 +423,7 @@ export class ShipPreview {
     this.camera.lookAt(this.target);
     this.runUp(dt);
     this.model.updateVisuals(dt, timeSec);
-    this.stage?.update(timeSec, this.reducedMotion);
+    this.stage.update(timeSec, this.reducedMotion);
     this.pulseHighlight(timeSec);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
