@@ -583,3 +583,43 @@ The owner asked for race vehicles that look more impressive and upgrades that fe
 - App JS stays under 600 KB gzip. The milestone adds no more than 8 KB once the old garage is removed, and `public/game` does not grow.
 - No part, price, stat, save field or sim result changes.
 - The owner approves the look of the garage on both devices and the look of the accent lines in races.
+
+## 14. Scenery pass on the five 2.0 worlds (proposed 2026-12-09, waiting on the owner's approval)
+
+> Status: **proposed.** The owner picked "more scenery, old worlds" on 2026-12-09 and asked for a short design pass to approve before anything is built. [`IMPLEMENTATION.md`](IMPLEMENTATION.md) §S has the build plan, the budgets and the measurements behind them. It changes **no** track, hazard, part, price, stat, save field or sim result, and it adds nothing per ship.
+
+### 14.1 What it adds, and why
+
+The five 2.0 worlds have strong skylines but are thin **near the track**, where scenery passes the camera fast enough to sell the speed. Most props are scattered over the whole map, so few land close to the road. Measured on each world's track (High; Low draws 35% of these):
+
+| World | Props within 150 m of the road, per km | What passes close today |
+|---|---|---|
+| Neon Bay | 3.3 | A few palms; the skyline starts 80 m out |
+| Sunset Mesa | 12.4 | The chrome pylons (a pair every 240 m), little else |
+| Cryo Station | 9.9 | The radio masts (a pair every 260 m) |
+| Jade Ruins | 12.3, plus 420 trees | Columns, statues and ferns from 30 m; rich already |
+| Orbital Ring | 3.9 | The ribs on the straights only |
+
+The pass gives each world:
+
+| World | New props | More of |
+|---|---|---|
+| **Neon Bay** | **Streetlights** lining the road; **tall neon signs** on poles beside it | Palms, set closer to the road |
+| **Sunset Mesa** | **Boulder clusters** on the desert floor; **chevron boards** on the outside of the tight bends (they also show the turn coming) | Cacti, closer in |
+| **Cryo Station** | **Ice shards** in clusters; **cargo container yards** by the domes and towers | Ice spires, closer in |
+| **Jade Ruins** | **Stone lanterns** with a jade glow on rock pillars beside the road | Statues, closer in |
+| **Orbital Ring** | **Nav beacons** floating beside the road (loops and jumps too); **cargo pod clusters** drifting near it | Modules and dishes, closer in |
+
+- Every new prop is a low-poly Blender prop in the world's style, coloured by the world's own materials. Neon parts take the world's neon tints.
+- **Everything stays outside the road.** Nothing new is placed within 26 m of the centre line (the road is 28 m wide), nothing hangs over it, and nothing moves.
+- **Low keeps a rhythm.** Props that line the road thin out evenly on Low and Med (every third pair on Low), never in random gaps.
+- The skylines, set pieces, weather and effects of each world stay as they are. Today's props do not move.
+
+### 14.2 Success criteria (scenery pass done)
+
+- Each world has **at least 20 props per km within 150 m of the road on High, and at least 7 on Low.**
+- Each world adds **no more than 4 draw calls** (Jade Ruins, the heaviest, no more than 2), **0 per ship**, no shadows, and no work per frame. The heaviest frame today (Jade Ruins, 8 ships, High, 186 calls) stays at 188 or under.
+- **Frame time:** an 8-ship race on Jade Ruins and on Neon Bay holds 60 fps on both devices, with a p95 no more than 0.5 ms above the build before.
+- `public/game` grows by no more than 120 KB; app JS by no more than 3 KB.
+- No sim, track, hazard or save test changes.
+- **The owner approves each world's look** (before and after shots at Med and Low, and the preview).
