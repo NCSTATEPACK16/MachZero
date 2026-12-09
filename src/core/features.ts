@@ -9,7 +9,7 @@
  */
 export const FEATURE_NAMES = [
   'expansion', // 2.1 (IMPLEMENTATION §X): part variants and the Aero slot (X3), the new worlds (X4–X6)
-  'hangar', // the Hangar Bay garage (SPEC §13, IMPLEMENTATION §G): off until the owner approves its look on the devices
+  'hangar', // the Hangar Bay garage (SPEC §13, IMPLEMENTATION §G): on since G3 step 5; the flag goes in the next commit
 ] as const;
 
 export type FeatureName = (typeof FEATURE_NAMES)[number];
@@ -22,7 +22,7 @@ export type FeatureSet = Readonly<Record<FeatureName, boolean>>;
  */
 export const FEATURE_DEFAULTS: FeatureSet = {
   expansion: false,
-  hangar: false,
+  hangar: true,
 };
 
 const isFeature = (s: string): s is FeatureName => (FEATURE_NAMES as readonly string[]).includes(s);
