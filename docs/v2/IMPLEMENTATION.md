@@ -3210,7 +3210,7 @@ export function decodeGhost(buf: ArrayBuffer): GhostData | null; // null on a ba
 
 ---
 
-## G — The Garage redesign: Hangar Bay (designed 2026-12-07)
+## G — The Garage redesign: Hangar Bay (designed 2026-12-07) — 🟡 BUILT (G1–G3; `hangar` on and removed with the old garage in G3 step 5); the owner's device gates close it
 
 SPEC §13 says what and why. This section is the how. The owner picked prototype A, "Hangar Bay" (`docs/v2/garage-a/HangarBay.dc.html`; the handoff is `docs/v2/GARAGE_A_HANDOFF.md`). **Design decisions (one round of questions with the owner, 2026-12-07; settled, don't re-open)** are listed below. The milestone is **presentation only**. The parts, prices, stats, economy, save and 3D models do not change: any sim, economy or save test diff is a bug.
 
@@ -3656,7 +3656,7 @@ SPEC §13 says what and why. This section is the how. The owner picked prototype
   - the look of the staging, the run-up and the fit moment on both devices;
   - garage fps on both devices: the G1 method with ENGINE picked for 20 s, then BOOSTER for 20 s. Both must read 60 fps, with p95 ≤ the old-garage baseline + 1 ms.
 
-### G3 — Accent lines; `hangar` on; the old garage removed — 🟡 STEPS 1–4 BUILT, waiting on the owner's approvals (branch `v2/g3-hangar-accents`); step 5 after them
+### G3 — Accent lines; `hangar` on; the old garage removed — 🟡 BUILT (steps 1–4 #61; step 5 on `v2/g3-hangar-on`)
 
 **Build steps** (tests first, one commit per step):
 
@@ -3697,7 +3697,7 @@ SPEC §13 says what and why. This section is the how. The owner picked prototype
 - [ ] Tests green and CI green. Race draw calls and programs unchanged with `hangar` on. *(Tests green; draw calls equal off and on, per category; no program compiled mid-race in the e2e; CI on the PR.)*
 - [ ] **The owner approves the accent lines' look in races** (every chassis; a race against Legend rivals).
 - [ ] **Race fps, both devices:** 8-ship Neon Bay with every chassis in the field. `hangar` off (the baseline) and on, same build. 60 fps, and p95 ≤ the baseline + 1 ms.
-- [ ] `hangar` on, then removed with the old garage. The ported e2e are green with nothing loosened. App JS ≤ 440.9 + 8 KB.
+- [x] `hangar` on, then removed with the old garage. The ported e2e are green with nothing loosened. App JS ≤ 440.9 + 8 KB. *(Step 5: 448.0 KB, G +7.1 KB of 8.)*
 
 **G3 as built, steps 1–4 (2026-12-08):**
 
@@ -3765,6 +3765,39 @@ SPEC §13 says what and why. This section is the how. The owner picked prototype
   - G1's and G2's looks and garage gates.
   
   Then step 5: `hangar` on, the flag and the old garage removed, the e2e ported, the G line at 8 KB.
+
+**G3 as built, step 5 (2026-12-09, branch `v2/g3-hangar-on`, from `main` after #61 merged):**
+
+- **Go-ahead.** The owner merged #61 and asked for the next G work, which this step takes as the approvals step 5 waits on. The device gates (garage fps, race fps, the looks on both devices) are still the owner's to read, now on the shipping build.
+- **Built in two parallel tracks**, then joined on one branch:
+  - **Source:** `hangar` on, then the flag and the old garage removed, and the G line at 8 KB.
+  - **e2e:** an agent in its own worktree, serving its own `dist/` on port 4174. It took the old specs assertion by assertion and ported what the Hangar spec lacked.
+- **Commits:**
+  1. **"hangar on":** `FEATURE_DEFAULTS.hangar = true`.
+  2. **"remove the hangar flag and the old garage":**
+     - `screens/Garage.tsx` is deleted, along with the 48 `ui.css` rules whose classes only it used, found and pruned with postcss. The shared pieces stay: dialogs, swatches, credits, items, titles, chips and tabs.
+     - `UI.tsx` always shows the Hangar, and `hangar` leaves `FEATURE_NAMES`. An old `?features=hangar` link or `VITE_FEATURES=hangar,…` build still loads, since unknown names are ignored (a unit test checks this).
+     - `ShipPreview` always stands in the hangar set and shows accent lines. Its options and the old plinth (ring and disc) are gone.
+     - `GraphicsSystem.stagedPreview` and `accentLines` are gone, so every race ship gets its level.
+     - The menu prewarm and LT / RT ship switch no longer check the flag.
+     - `check-size`'s G line is 8 KB.
+  3. `perf-desktop`'s usage examples drop the flag.
+  4. **e2e:** `garage.spec` folded into `hangar.spec`, and no `hangar` left in any URL.
+  5. **e2e:** `touch.spec`'s garage half on the Hangar, and `items.spec` on its ITEMS tab.
+- **The e2e mapping** (old → new; the assertion-by-assertion table is in the PR):
+  - `garage.spec`, buy / fit / paint / persist / race → `hangar.spec` "garage.spec ported" (G1), every step mapped.
+  - `garage.spec`, GPU-memory cycle → `hangar.spec`'s cycle, which also runs a highlight and a fit moment on each ship.
+  - `garage.spec`, render matrix → `hangar.spec`'s matrix, which gained what it lacked: the owned lists, the garage screen, Aero Prototype and engine Sprint 1b / 3b fitted, the preview model, and a World Tour race on each preset. Its timeout went from 240 s to 300 s for that race.
+  - `touch.spec`'s garage half, rewritten in place: every tab and every slot chip is tapped with the 44-point check after each, an engine part is bought by taps, and the paint changes by a tap. The menu half is untouched.
+  - `items.spec` runs unchanged on the Hangar's ITEMS tab; its race half (pick with the d-pad, use with Ⓨ) is covered nowhere else.
+  - "accent lines: with hangar off, every ship is at 0" can't exist without the flag. It becomes "a Stock player against Rookie rivals is at level 0 everywhere", with the same assertions plus `accentLevel(Stock) = 0`.
+  - No `expect` line was removed from a kept spec.
+- **Unit tests of removed paths:**
+  - "staged against unstaged" (`HangarStage.test.ts`) keeps its staged half: the stage's four meshes, no disc.
+  - "with accents off, every fit shows 0" (`ShipPreview.test.ts`) is gone with the option.
+  - The feature-flag tests now cover one flag and the ignored `hangar` name.
+- **Sizes** (`npm run size`): app JS **448.0 KB** gzip (423.5 KB in play), **G +7.1 KB of 8.0 KB**; Rapier and `public/game` unchanged.
+- **Gates:** typecheck; unit tests (1,356 passed, 4 skipped); build; size; the full e2e run (57 passed, 1 skipped: the 62 of #61 less `garage.spec`'s five, now in `hangar.spec`).
 
 **Milestone G done when** SPEC §13.7 holds.
 

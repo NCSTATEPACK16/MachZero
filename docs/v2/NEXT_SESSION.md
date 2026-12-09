@@ -1,8 +1,20 @@
-# Next-session brief: MachZero (2.0 live, iOS 1.1.0; M6 audio done: M6a–M6d merged, #57 on 2026-12-01; the Garage redesign "Hangar Bay" is specified (SPEC §13, IMPLEMENTATION §G, 2026-12-07); G1 merged (#59), G2 merged into G1's branch (#60, not yet in `main`), G3 steps 1–4 built (the accent lines; its PR into `main` carries G2), all waiting on the owner's approvals; next: G3 step 5 (`hangar` on, the old garage removed) after them; later the X4–X6 world looks when their images arrive)
+# Next-session brief: MachZero (2.0 live, iOS 1.1.0; M6 audio done: M6a–M6d merged, #57 on 2026-12-01; the Garage redesign "Hangar Bay" is built: G1 #59, G2 #60, G3 steps 1–4 #61, step 5 (`hangar` on, the flag and the old garage removed) on `v2/g3-hangar-on`; the owner's device gates close §G; later the X4–X6 world looks when their images arrive)
 
 **MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is merged** (#56, 2026-11-29, its listening checklist blank: M6d's PR carries the listening approval of the whole sound set). **M6d is merged** (#57, 2026-12-01): the engine voices, the rivals, the ambience, the crowd, the echo, the mix, the meter; `music` removed as a flag with v1's graph. **M6 is done.** **The Garage redesign is specified** (layout A "Hangar Bay": SPEC §13, IMPLEMENTATION §G, 2026-12-07). **G1 is merged** (#59). **G2 merged into G1's branch** (#60), so it reaches `main` with G3's PR. **G3 steps 1–4 are built** (the accent lines), waiting on the owner's approvals; **next: G3 step 5** (`hangar` on and the old garage removed), after them. The 2.1 prompt at the bottom of this file continues the world looks.
 
-## G3 steps 1–4 built: the accent lines (2026-12-08, branch `v2/g3-hangar-accents`, PR into `main`)
+## G3 step 5 built: the Hangar Bay is the garage (2026-12-09, branch `v2/g3-hangar-on`, PR into `main`)
+
+- **`hangar` is on and gone:** the Hangar Bay, its staging and the accent lines ship to everyone. The old `Garage.tsx`, its CSS and the old plinth are deleted. An old `?features=hangar` link or `VITE_FEATURES=hangar,expansion` build still loads, since the name is ignored. The iOS command is back to `VITE_FEATURES=expansion npm run ios:sync`, or plain `npm run ios:sync`.
+- **e2e:** `garage.spec` folded into `hangar.spec`; `touch.spec`'s garage half and `items.spec` run on the Hangar. Every old assertion is mapped (IMPLEMENTATION §G "G3 as built, step 5").
+- **Sizes:** app JS 448.0 KB; the milestone's G line is +7.1 of 8 KB.
+- **Waiting on the owner,** on the shipping build:
+  - the garage and race device gates (garage fps against the old garage's p95, race fps with the lines);
+  - the looks, if not yet read.
+
+  A fail has a known lever: G2's floor, G3's masks in `shipAccents.ts`, or the iPhone preview's pixel ratio.
+- **Next:** mark §G ✅ once the gates pass; then the X4–X6 world looks when their `chosen.jpg` arrive.
+
+## G3 steps 1–4 built: the accent lines (2026-12-08, merged as #61)
 
 - **Behind `hangar`**, like G1 and G2; with it off every ship is at level 0 and nothing changes.
 - **What it is:** glowing pinlines on the chassis in the livery's glow colour, from the sum of the fitted tiers:
