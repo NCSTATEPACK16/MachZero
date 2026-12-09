@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * Items by pad only (IMPLEMENTATION §P): buy a Shield and a Drop Mine in Garage → Items with the d-pad and Ⓐ,
+ * Items by pad only (IMPLEMENTATION §P): buy a Shield and a Drop Mine on the Hangar's ITEMS tab with the d-pad and Ⓐ,
  * then in the race pick each with d-pad left / right and use it with Ⓨ.
  */
 
