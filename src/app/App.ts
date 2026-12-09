@@ -192,8 +192,6 @@ export class App {
     if (pendingFallback) this.toast(FALLBACK_TEXT[pendingFallback], 'warn', 9);
 
     this.graphics = new GraphicsSystem(els.app);
-    this.graphics.stagedPreview = this.features.hangar;
-    this.graphics.accentLines = this.features.hangar;
     // Audio (IMPLEMENTATION §M6a): the menu bus's sounds, and a hidden page pauses a running race.
     this.audio.bindMenus(this.events);
     for (const root of [els.ui, els.hud]) bindUiSounds(root, (kind, value) => this.audio.uiSound(kind, value));
@@ -348,7 +346,7 @@ export class App {
     this.route.value = first;
     // Hangar Bay (§G decision 15): whenever the main menu shows, build and compile the garage turntable for the active
     // profile's ship, so the garage opens without compiling.
-    if (this.features.hangar && this.menus)
+    if (this.menus)
       effect(() => {
         const p = this.activeProfile.value;
         if (!p || this.route.value.name !== 'menu') return;
@@ -937,11 +935,9 @@ export class App {
       const o = input.orbitInput();
       if (o.x !== 0 || o.y !== 0 || o.zoom !== 0) this.graphics.orbitPreview(o.x * 2.4 * dt, o.y * 1.2 * dt, o.zoom * 1.5 * dt);
       // Hangar Bay: LT / RT switch the ship (§G decision 12; the screen drops its preview when the chassis changes).
-      if (this.features.hangar) {
-        const step = input.garageShipStep();
-        const p = this.activeProfile.value;
-        if (step !== 0 && p) this.selectChassis(shipSwitch(p.loadout.chassisId, step).id);
-      }
+      const step = input.garageShipStep();
+      const p = this.activeProfile.value;
+      if (step !== 0 && p) this.selectChassis(shipSwitch(p.loadout.chassisId, step).id);
     }
     // Settings → Controls is capturing a pad button: the first new press is the answer; menus wait.
     const cap = this.padCapture;

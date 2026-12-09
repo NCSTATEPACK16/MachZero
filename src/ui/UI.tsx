@@ -7,7 +7,6 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { App } from '../app/App';
 import { navigate } from './nav';
 import { CupStandings } from './screens/CupStandings';
-import { Garage } from './screens/Garage';
 import { Hangar } from './screens/hangar/Hangar';
 import { GrandPrix } from './screens/GrandPrix';
 import { MainMenu } from './screens/MainMenu';
@@ -79,7 +78,7 @@ function Root({ app }: { app: App }) {
   else if (r.name === 'menu') screen = <MainMenu app={app} />;
   else if (r.name === 'settings') screen = <SettingsScreen app={app} />;
   else if (r.name === 'soundtest') screen = <LazySoundTest app={app} />;
-  else if (r.name === 'garage') screen = app.features.hangar ? <Hangar app={app} /> : <Garage app={app} />;
+  else if (r.name === 'garage') screen = <Hangar app={app} />;
   else if (r.name === 'tour') screen = <WorldMap app={app} />;
   else if (r.name === 'results') screen = <Results app={app} />;
   else if (r.name === 'trial') screen = <TimeTrial app={app} />;

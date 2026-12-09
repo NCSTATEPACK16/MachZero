@@ -896,37 +896,13 @@ html.mz-pad .mzu-card-del:focus {
   }
 }
 
-/* ---------- garage ---------- */
+/* ---------- garage pieces the Hangar Bay shares (its own layout is in hangar.css) ---------- */
 /* The garage is a dark studio: GraphicsSystem draws only the turntable, behind the transparent stage. */
 .mzu-layer.bare {
   background:
     radial-gradient(ellipse at 28% 45%, rgba(138, 77, 255, 0.22), transparent 55%),
     radial-gradient(ellipse at 80% 20%, rgba(25, 240, 255, 0.1), transparent 50%),
     linear-gradient(180deg, rgba(5, 3, 15, 0) 60%, rgba(255, 43, 214, 0.08));
-}
-.mzu-garage {
-  position: relative;
-  width: min(70em, 100%);
-  height: min(44em, 100%);
-  display: flex;
-  flex-direction: column;
-  gap: 0.8em;
-  animation: mzu-in 0.22s ease-out;
-}
-.mz-reduced-motion .mzu-garage {
-  animation: none;
-}
-.mzu-garage-head {
-  display: flex;
-  align-items: center;
-  gap: 1.2em;
-  padding: 0.7em 1.2em;
-  background: var(--panel-bg);
-  border: 1px solid var(--panel-border);
-  box-shadow: var(--panel-glow);
-}
-.mzu-garage-head .mzu-titles {
-  flex: 1;
 }
 .mzu-emp {
   display: flex;
@@ -1002,212 +978,11 @@ html.mz-pad .mzu-card-del:focus {
   width: 1.1em;
   height: 1.1em;
 }
-.mzu-garage-main {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  gap: 0.8em;
-}
-.mzu-stage-col {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6em;
-  min-height: 0;
-}
-.mzu-stage {
-  position: relative;
-  flex: 1;
-  min-height: 10em;
-  border: 1px solid var(--panel-border);
-  box-shadow: inset 0 0 2em rgba(25, 240, 255, 0.12);
-  cursor: grab;
-  touch-action: none;
-}
-.mzu-stage:active {
-  cursor: grabbing;
-}
-.mzu-stage-label {
-  position: absolute;
-  left: 0.8em;
-  top: 0.6em;
-  display: flex;
-  align-items: center;
-  gap: 0.6em;
-  pointer-events: none;
-}
-.mzu-stats {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35em;
-  padding: 0.7em 0.9em;
-  background: var(--panel-bg);
-  border: 1px solid var(--panel-border);
-}
-.mzu-stat {
-  display: grid;
-  grid-template-columns: 6.5em 1fr 1em;
-  align-items: center;
-  gap: 0.6em;
-  font-weight: 800;
-  font-style: italic;
-  font-size: 0.85em;
-  letter-spacing: 0.12em;
-}
-.mzu-stat-track {
-  position: relative;
-  height: 0.7em;
-  background: rgba(244, 247, 255, 0.08);
-  transform: skewX(-20deg);
-}
-.mzu-stat-fill,
-.mzu-stat-ghost {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  transition: width 0.18s ease-out;
-}
-.mzu-stat-fill {
-  background: var(--cyan);
-  box-shadow: 0 0 0.6em rgba(25, 240, 255, 0.6);
-}
-.mzu-stat-ghost {
-  background: rgba(244, 247, 255, 0.25);
-}
-.mzu-stat.up .mzu-stat-ghost,
-.mzu-stat.up .mzu-stat-arrow {
-  background-color: var(--lime);
-  color: var(--lime);
-}
-.mzu-stat.up .mzu-stat-arrow,
-.mzu-stat.down .mzu-stat-arrow {
-  background-color: transparent;
-}
-.mzu-stat.down .mzu-stat-ghost {
-  background: var(--red);
-}
-.mzu-stat.down .mzu-stat-arrow {
-  color: var(--red);
-}
-.mz-reduced-motion .mzu-stat-fill,
-.mz-reduced-motion .mzu-stat-ghost {
-  transition: none;
-}
-.mzu-garage-panel {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  padding: 0.9em 1em;
-  background: var(--panel-bg);
-  border: 1px solid var(--panel-border);
-  box-shadow: var(--panel-glow);
-}
-.mzu-garage-panel .mzu-tabs {
-  margin-bottom: 0.7em;
-}
-.mzu-garage-panel .mzu-tabs button {
-  padding: 0 0.6em;
-  font-size: 0.8em;
-}
-.mzu-garage-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(25, 240, 255, 0.4) transparent;
-  padding: 0.2em 0.3em 0.4em 0.1em;
-}
-.mzu-choices {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(13em, 1fr));
-  gap: 0.5em;
-  margin-top: 0.5em;
-}
-/* A slot with two lines of parts (2.1 sidegrades): Stock on its own row, then each tier's A and B side by side. */
-.mzu-choices.paired {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.mzu-choices.paired .mzu-choice.tier-0 {
-  grid-column: 1 / -1;
-  min-height: 0;
-}
-.mzu-choice {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.3em;
-  min-height: 6.2em;
-  padding: 0.6em 0.8em;
-  text-align: left;
-  border: 1px solid rgba(244, 247, 255, 0.18);
-  background: rgba(8, 6, 26, 0.6);
-}
-.mzu-choice:hover {
-  border-color: rgba(25, 240, 255, 0.6);
-}
-.mzu-choice.on {
-  border-color: var(--cyan);
-  background: rgba(25, 240, 255, 0.14);
-}
-.mzu-choice.locked {
-  opacity: 0.7;
-}
-.mzu-choice-head {
-  display: flex;
-  align-items: center;
-  gap: 0.5em;
-  width: 100%;
-}
 .mzu-choice-name {
   font-weight: 900;
   font-style: italic;
   font-size: 1.15em;
   letter-spacing: 0.08em;
-}
-.mzu-choice-sub {
-  flex: 1;
-  font-size: 0.8em;
-  font-weight: 600;
-  line-height: 1.3;
-  color: rgba(244, 247, 255, 0.72);
-}
-.mzu-choice-state {
-  font-size: 0.75em;
-  font-weight: 900;
-  font-style: italic;
-  letter-spacing: 0.14em;
-  color: var(--amber);
-}
-.mzu-choice.on .mzu-choice-state {
-  color: var(--cyan);
-}
-.mzu-choice.tier-3 .mzu-choice-name {
-  color: var(--magenta);
-  text-shadow: 0 0 0.5em rgba(255, 43, 214, 0.6);
-}
-.mzu-lock {
-  width: 1.1em;
-  height: 1.1em;
-  margin-left: auto;
-  color: var(--amber);
-}
-.mzu-tagpill {
-  padding: 0.1em 0.5em;
-  font-size: 0.65em;
-  font-weight: 900;
-  letter-spacing: 0.14em;
-  border: 1px solid currentColor;
-}
-.mzu-tagpill.light {
-  color: var(--lime);
-}
-.mzu-tagpill.balanced {
-  color: var(--cyan);
-}
-.mzu-tagpill.heavy {
-  color: var(--amber);
 }
 
 /* livery editor */
@@ -1337,35 +1112,6 @@ html.mz-pad .mzu-card-del:focus {
 .mzu-dialog-price span {
   font-size: 0.75em;
   color: rgba(244, 247, 255, 0.6);
-}
-
-@media (max-width: 760px), (max-aspect-ratio: 1/1) {
-  .mzu-garage {
-    height: 100%;
-  }
-  .mzu-garage-main {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(9em, 0.9fr) minmax(0, 1.1fr);
-  }
-  .mzu-stats {
-    padding: 0.4em 0.7em;
-    gap: 0.2em;
-    font-size: 0.8em;
-  }
-  .mzu-choices {
-    grid-template-columns: repeat(auto-fill, minmax(10em, 1fr));
-  }
-}
-@media (max-height: 520px) {
-  .mzu-garage-head {
-    padding: 0.4em 0.9em;
-  }
-  .mzu-garage-head .mzu-title {
-    font-size: 1.4em;
-  }
-  .mzu-choice {
-    min-height: 5em;
-  }
 }
 
 /* ---------- world cards (the map and Time Trial reuse these) ---------- */
@@ -1706,7 +1452,7 @@ html:is(.mz-touch, .mz-coarse),
 html:is(.mz-touch, .mz-coarse) body {
   overscroll-behavior: none;
 }
-html:is(.mz-touch, .mz-coarse) :is(.mzu-body, .mzu-garage-body) {
+html:is(.mz-touch, .mz-coarse) .mzu-body {
   touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
 }

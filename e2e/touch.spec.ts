@@ -194,23 +194,31 @@ test('every menu target is at least 44 × 44 points; a garage purchase and a liv
   await expect(page.locator('.mzu-subhead').first()).toHaveText('TOUCH');
   await page.getByRole('button', { name: 'MENU' }).tap();
 
-  // Garage: every tab; buy and fit a part, change the paint, by taps.
+  // Garage (the Hangar Bay): every tab and every slot chip; buy and fit a part, change the paint, by taps.
+  // (Before G3 step 5 the slots were tabs too: ENGINE … HULL, SHIP. They are chips now, and SHIP is the switcher.)
   await page.evaluate(() => (window as unknown as { __machzero: { grantCredits(n: number): void } }).__machzero.grantCredits(5000));
   await page.getByRole('button', { name: /^GARAGE/ }).tap();
   await expect(screen(page)).toHaveAttribute('data-screen', 'garage');
+  await expect(page.locator('[data-hangar]')).toBeVisible();
   for (const tab of await page.getByRole('tab').allTextContents()) {
     await page.getByRole('tab', { name: tab.trim(), exact: true }).tap();
     expect(await tooSmall(page), `garage ${tab}`).toEqual([]);
   }
-  await page.getByRole('tab', { name: 'ENGINE', exact: true }).tap();
+  await page.getByRole('tab', { name: 'UPGRADES', exact: true }).tap();
+  for (const slot of await page.locator('[data-chip]').evaluateAll((els) => els.map((e) => e.getAttribute('data-chip')!))) {
+    await page.locator(`[data-chip="${slot}"]`).tap();
+    expect(await tooSmall(page), `garage ${slot}`).toEqual([]);
+  }
+  await page.locator('[data-chip="engine"]').tap();
   const credits = await page.evaluate(() => JSON.parse(localStorage.getItem('machzero.save')!).profiles[0].credits as number);
-  await page.locator('.mzu-garage [role=radio]').nth(1).tap();
-  const buy = page.getByRole('button', { name: /^BUY/ });
+  await page.locator('[data-part="1a"]').tap();
+  await page.locator('[data-action]').tap();
+  const buy = page.getByRole('alertdialog').getByRole('button', { name: /^BUY/ });
   if (await buy.count()) await buy.first().tap();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('machzero.save')!).profiles[0].credits as number)).toBeLessThan(credits);
   await page.getByRole('tab', { name: 'PAINT', exact: true }).tap();
   const before = await page.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('machzero.save')!).profiles[0].loadout.livery));
-  await page.locator('.mzu-garage [role=radio]').last().tap();
+  await page.locator('[data-hangar] [role=radio]').last().tap();
   await expect.poll(() => page.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('machzero.save')!).profiles[0].loadout.livery))).not.toBe(before);
   expect(errors, errors.join('\n')).toEqual([]);
 });

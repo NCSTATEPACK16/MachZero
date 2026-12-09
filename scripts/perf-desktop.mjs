@@ -3,9 +3,9 @@
  * Desktop perf baseline (IMPLEMENTATION §V.7 step 0) and draw-call audit (step 1).
  *
  *   npm run build && node scripts/perf-desktop.mjs [--quality high,med,low] [--world neon-bay] [--seconds 25] [--port 4183] [--audit]
- *   npm run build && node scripts/perf-desktop.mjs --garage [--features hangar,expansion] [--chassis comet] [--parts 3b] [--focus engine] [--seconds 15]
+ *   npm run build && node scripts/perf-desktop.mjs --garage [--features expansion] [--chassis comet] [--parts 3b] [--focus engine] [--seconds 15]
  *
- *   npm run build && node scripts/perf-desktop.mjs --audit --tier legend --features hangar,expansion   (race: rivals' tier and flags)
+ *   npm run build && node scripts/perf-desktop.mjs --audit --tier legend --features expansion   (race: rivals' tier and flags)
  *
  * Serves dist/ with `vite preview`, opens an 8-ship autopilot race on the world (Neon Bay by default) in headed-off Chrome on the real GPU
  * (ANGLE Metal on macOS), lets it run, then prints fps, p95, draw calls and triangles per preset (the race's

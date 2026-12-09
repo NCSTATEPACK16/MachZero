@@ -5,7 +5,7 @@ import { accentLevel } from '../src/graphics/shipAccents';
 import type { Loadout } from '../src/core/contracts';
 
 /**
- * The Hangar Bay garage (SPEC §13, IMPLEMENTATION §G), behind the `hangar` flag. The first test ports every check of
+ * The Hangar Bay garage (SPEC §13, IMPLEMENTATION §G), the only garage since G3 step 5. The first test ports every check of
  * garage.spec's first test to the new screen; the rest cover what is new: chips and their lines, poses, layouts,
  * touch, pad, comfort and the render matrix.
  */
@@ -26,7 +26,7 @@ interface Debug {
   grantCredits(n: number): void;
 }
 
-const URL = (features: string, quality = 'low') => `/?debug=1&quality=${quality}&features=${features}`;
+const URL = (features: string, quality = 'low') => `/?debug=1&quality=${quality}${features ? `&features=${features}` : ''}`;
 /** Run `fn` against the page's debug handle (window.__machzero). */
 const dbg = <T>(page: Page, fn: (d: Debug) => T) => page.evaluate(`(${fn.toString()})(window.__machzero)`) as Promise<T>;
 const screen = (page: Page) => page.locator('[data-screen]');
@@ -77,7 +77,7 @@ test.describe('wide (1280 × 800)', () => {
 
   test('preview, buy and fit a part, switch ship, paint, persist, race with it (garage.spec ported)', async ({ page }) => {
     const errors = collectErrors(page);
-    await toHangar(page, 'hangar');
+    await toHangar(page, '');
     await expect(page.locator('[data-hangar]')).toHaveAttribute('data-layout', 'wide');
     await expect(page.locator('.mzu-credits')).toHaveText('2,000');
     await expect.poll(() => dbg(page, (d) => Boolean(d.app.graphics.preview?.model && d.app.graphics.previewEl))).toBe(true);
@@ -176,7 +176,7 @@ test.describe('wide (1280 × 800)', () => {
 
   test('with the expansion: five chips and the B parts; the lines track the parts; a chip poses the ship', async ({ page }) => {
     const errors = collectErrors(page);
-    await toHangar(page, 'hangar,expansion');
+    await toHangar(page, 'expansion');
     await expect(page.locator('[data-chip]')).toHaveCount(5);
     await expect(card(page, '2b')).toContainText('MK III SPRINT');
     await expect(card(page, '1b')).toBeVisible();
@@ -276,7 +276,7 @@ for (const size of [
 
     test('targets ≥ 44 points on every tab, no sideways scroll; buy and paint by taps; drag, pinch and chip taps', async ({ page }) => {
       const errors = collectErrors(page);
-      await toHangar(page, 'hangar,expansion');
+      await toHangar(page, 'expansion');
       const hangar = page.locator('[data-hangar]');
       await expect(hangar).toHaveAttribute('data-layout', size.layout);
       for (const tab of ['UPGRADES', 'PAINT', 'ITEMS']) {
@@ -368,7 +368,7 @@ test.describe('pad and keyboard (1280 × 800)', () => {
   test('the d-pad walks chips, tabs, cards and buttons; Ⓐ previews, fits and buys; the Ⓑ chain; LT / RT switch ship', async ({ page }) => {
     const errors = collectErrors(page);
     await installPad(page);
-    await toHangar(page, 'hangar,expansion');
+    await toHangar(page, 'expansion');
     // Chips, then tabs, then cards, by the d-pad.
     await padTo(page, PAD.DOWN, '[data-chip="hull"]');
     await padTo(page, PAD.LEFT, '[data-chip="booster"]');
@@ -437,7 +437,7 @@ test.describe('pad and keyboard (1280 × 800)', () => {
 
   test('the keyboard does the same with Enter and Escape', async ({ page }) => {
     const errors = collectErrors(page);
-    await toHangar(page, 'hangar');
+    await toHangar(page, '');
     await page.locator('[data-chip="hull"]').focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('[data-chip="hull"]')).toHaveAttribute('aria-pressed', 'true');
@@ -460,10 +460,10 @@ test.describe('pad and keyboard (1280 × 800)', () => {
     expect(errors, errors.join('\n')).toEqual([]);
   });
 
-  test('ITEMS by pad (items.spec under the flag)', async ({ page }) => {
+  test('ITEMS by pad (the garage half of items.spec)', async ({ page }) => {
     const errors = collectErrors(page);
     await installPad(page);
-    await toHangar(page, 'hangar', 1000);
+    await toHangar(page, '', 1000);
     await page.getByRole('tab', { name: 'ITEMS' }).focus();
     await padPress(page, PAD.A);
     await expect(page.locator('[data-item]')).toHaveCount(3);
@@ -487,7 +487,7 @@ test.describe('comfort', () => {
 
   test('reduced motion: a pick reaches the pose on the next frame', async ({ page }) => {
     const errors = collectErrors(page);
-    await toHangar(page, 'hangar,expansion');
+    await toHangar(page, 'expansion');
     await dbg(page, (d) => ((d.app as unknown as { settings: { reducedMotion: { value: boolean } } }).settings.reducedMotion.value = true));
     for (const slot of ['aero', 'booster', 'stabilizer'] as const) {
       await page.locator(`[data-chip="${slot}"]`).click();
@@ -500,7 +500,7 @@ test.describe('comfort', () => {
 
   test('colour-blind mode: the deltas use its good and bad colours with ▲ / ▼; B pips are striped', async ({ page }) => {
     const errors = collectErrors(page);
-    await toHangar(page, 'hangar,expansion', 5000);
+    await toHangar(page, 'expansion', 5000);
     await dbg(page, (d) => ((d.app as unknown as { settings: { colorBlind: { value: boolean } } }).settings.colorBlind.value = true));
     await expect(page.locator('html')).toHaveClass(/\bmz-cb\b/);
     await page.locator('[data-chip="stabilizer"]').click();
@@ -524,7 +524,7 @@ test.describe('comfort', () => {
   test('HUD SIZE extra large at 1180 × 820: the compact layout, nothing overlaps', async ({ page }) => {
     await page.setViewportSize({ width: 1180, height: 820 });
     const errors = collectErrors(page);
-    await toHangar(page, 'hangar,expansion');
+    await toHangar(page, 'expansion');
     await dbg(page, (d) => ((d.app as unknown as { settings: { hudSize: { value: string } } }).settings.hudSize.value = 'xl'));
     await expect(page.locator('[data-hangar]')).toHaveAttribute('data-layout', 'compact');
     await page.locator('[data-chip="engine"]').click();
@@ -551,14 +551,14 @@ test.describe('comfort', () => {
     expect(errors, errors.join('\n')).toEqual([]);
   });
 });
-// §G G1 step 11: the render matrix under the flag. Every chassis × tier × variant renders in the hangar with the lines
+// §G G1 step 11: the render matrix (garage.spec's, ported in G3 step 5). Every chassis × tier × variant renders in the hangar with the lines
 // drawn to every slot and a highlight on, the shader programs do not rise while focus and highlights cycle, and
 // cycling ships does not grow GPU memory.
 for (const quality of ['low', 'med', 'high'] as const) {
   test(`the hangar renders every chassis, part tier and variant with lines and highlights on ${quality}`, async ({ page }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(300_000); // + garage.spec's race on the preset
     const errors = collectErrors(page);
-    await page.goto(URL('hangar,expansion', quality));
+    await page.goto(URL('expansion', quality));
     await expect(screen(page)).toHaveAttribute('data-screen', 'create', { timeout: 60_000 });
     await page.evaluate(() => {
       const d = (window as unknown as { __machzero: Debug & { app: { buyPart(s: string, t: number, v?: string): string } } }).__machzero;
@@ -569,7 +569,11 @@ for (const quality of ['low', 'med', 'high'] as const) {
         d.app.buyPart('aero', t);
       }
     });
+    const owned = (await profile(page)).owned;
+    for (const s of ['engine', 'booster', 'stabilizer', 'hull']) expect(owned[s]).toEqual(['0', '1a', '1b', '2a', '2b', '3a', '3b']);
+    expect(owned.aero).toEqual(['0', '1a', '2a', '3a']);
     await page.getByRole('button', { name: /^GARAGE/ }).click();
+    await expect(screen(page)).toHaveAttribute('data-screen', 'garage');
     await expect(page.locator('[data-hangar]')).toBeVisible();
     const slots = ['engine', 'booster', 'stabilizer', 'hull', 'aero'] as const;
     let base = 0;
@@ -605,13 +609,31 @@ for (const quality of ['low', 'med', 'high'] as const) {
       await frames(page);
     }
     expect(await dbg(page, (d) => d.programs()), 'programs after cycling focus and highlights').toBeLessThanOrEqual(base);
+    // garage.spec's matrix, ported: the Aero chip and both lines of parts are on screen with the expansion on.
+    await page.locator('[data-chip="aero"]').click();
+    await expect(card(page, '3a')).toHaveAttribute('data-state', 'fitted');
+    await page.locator('[data-chip="engine"]').click();
+    await expect(card(page, '1b')).toBeVisible();
+    await expect(card(page, '1b').locator('.mzh-card-name')).toHaveText(/^MK II SPRINT/);
+    await expect(card(page, '3b').locator('.mzh-card-name')).toHaveText(/^PROTOTYPE SPRINT/);
+    await expect(card(page, '3b')).toHaveAttribute('data-state', 'fitted');
+    expect(await dbg(page, (d) => Boolean(d.app.graphics.preview?.model))).toBe(true);
+    // A race on this preset builds its rivals (merged parts, LOD1, lite materials on Low) without a console error.
+    // Escape walks back (the focus, then the garage) to the menu.
+    for (let i = 0; i < 3 && (await screen(page).getAttribute('data-screen')) !== 'menu'; i++) await page.keyboard.press('Escape');
+    await expect(screen(page)).toHaveAttribute('data-screen', 'menu');
+    await page.getByRole('button', { name: /^WORLD TOUR/ }).click();
+    await page.locator('[data-planet="neon-bay"]').click();
+    await page.locator('[data-tour-race]').click();
+    await expect.poll(() => dbg(page, (d) => d.race?.state), { timeout: 60_000 }).toMatch(/countdown|racing/);
+    await frames(page);
     expect(errors, errors.join('\n')).toEqual([]);
   });
 }
 
 test('cycling ships in the hangar with a highlight on and a fit moment on each does not grow GPU memory', async ({ page }) => {
   const errors = collectErrors(page);
-  await toHangar(page, 'hangar,expansion');
+  await toHangar(page, 'expansion');
   await page.evaluate(() => (window as unknown as { __machzero: { app: { buyPart(s: string, t: number): string } } }).__machzero.app.buyPart('booster', 1));
   await page.locator('[data-chip="engine"]').click();
   await card(page, '2b').click(); // a preview, so the highlight follows the previewed part through the rebuilds
@@ -674,7 +696,7 @@ test.describe('G2 extras (1280 × 800)', () => {
   test('the run-up: ENGINE stretches the flame, BOOSTER boosts on a cycle with a flare at each start, HULL idles', async ({ page }) => {
     test.setTimeout(120_000);
     const errors = collectErrors(page);
-    await toHangar(page, 'hangar,expansion');
+    await toHangar(page, 'expansion');
     await expect.poll(() => dbg(page, (d) => Boolean(d.app.graphics.preview?.model))).toBe(true);
     // No focus on entry: the ship idles on the grid as today.
     const idle = await sampleRunUp(page, 600);
@@ -728,7 +750,7 @@ test.describe('G2 extras (1280 × 800)', () => {
 
   test('the fit moment: FIT and BUY slide the part in (seated within 0.7 s of preview time); a preview never animates', async ({ page }) => {
     const errors = collectErrors(page);
-    await toHangar(page, 'hangar,expansion', 5000);
+    await toHangar(page, 'expansion', 5000);
     await page.locator('[data-chip="engine"]').click();
     // A preview alone never animates.
     await card(page, '1a').click();
@@ -756,7 +778,7 @@ test.describe('G2 extras (1280 × 800)', () => {
 
   test('the fit moment under reduced motion: no slide', async ({ page }) => {
     const errors = collectErrors(page);
-    await toHangar(page, 'hangar,expansion', 5000);
+    await toHangar(page, 'expansion', 5000);
     await dbg(page, (d) => ((d.app as unknown as { settings: { reducedMotion: { value: boolean } } }).settings.reducedMotion.value = true));
     await page.locator('[data-chip="booster"]').click();
     await card(page, '1a').click();
@@ -770,7 +792,7 @@ test.describe('G2 extras (1280 × 800)', () => {
   test('the staging costs at most 3 draw calls and 3k triangles, compiles nothing when the garage opens, and its ring breathes', async ({ page }) => {
     test.setTimeout(120_000);
     const errors = collectErrors(page);
-    await page.goto(URL('hangar,expansion', 'high'));
+    await page.goto(URL('expansion', 'high'));
     await expect(screen(page)).toHaveAttribute('data-screen', 'create', { timeout: 60_000 });
     await page.evaluate(() => {
       const d = (window as unknown as { __machzero: Debug }).__machzero;
@@ -855,18 +877,24 @@ interface AccentDebug {
   programs(): number;
 }
 
-/** A Classic pilot at Legend with Mk II engine and booster and a Mk I hull (sum 5 → level 1), into a World Tour race. */
-async function legendRace(page: Page, features: string): Promise<{ parts: Record<string, number>; atGo: number }> {
-  await page.goto(URL(features));
+/**
+ * A Classic pilot into a World Tour race against `tier` rivals. With `fitted`, it first buys Mk II engine and booster
+ * and a Mk I hull (sum 5 → level 1); without, it races Stock (level 0).
+ */
+async function accentRace(page: Page, tier: 'rookie' | 'legend', fitted: boolean): Promise<{ parts: Record<string, number>; atGo: number }> {
+  await page.goto(URL(''));
   await expect(screen(page)).toHaveAttribute('data-screen', 'create', { timeout: 60_000 });
-  const parts = await page.evaluate(() => {
-    const d = (window as unknown as { __machzero: AccentDebug }).__machzero;
-    d.app.createProfile('ACCENT', 2, 'classic');
-    d.app.setAiTier('legend');
-    d.grantCredits(50_000);
-    for (const [slot, tier] of [['engine', 2], ['booster', 2], ['hull', 1]] as const) if (d.app.buyPart(slot, tier) !== 'bought') throw new Error(`buy ${slot}`);
-    return { ...d.app.activeProfile.value!.loadout.parts };
-  });
+  const parts = await page.evaluate(
+    ([t, f]) => {
+      const d = (window as unknown as { __machzero: AccentDebug }).__machzero;
+      d.app.createProfile('ACCENT', 2, 'classic');
+      d.app.setAiTier(t as string);
+      d.grantCredits(50_000);
+      if (f) for (const [slot, tier] of [['engine', 2], ['booster', 2], ['hull', 1]] as const) if (d.app.buyPart(slot, tier) !== 'bought') throw new Error(`buy ${slot}`);
+      return { ...d.app.activeProfile.value!.loadout.parts };
+    },
+    [tier, fitted] as const,
+  );
   await page.evaluate(() => void (window as unknown as { __machzero: AccentDebug }).__machzero.startRace());
   await page.waitForFunction(() => (window as unknown as { __machzero: AccentDebug }).__machzero.race?.state === 'racing', undefined, { timeout: 90_000 });
   const atGo = await page.evaluate(() => (window as unknown as { __machzero: AccentDebug }).__machzero.programs());
@@ -875,10 +903,10 @@ async function legendRace(page: Page, features: string): Promise<{ parts: Record
 
 const accents = (page: Page) => page.evaluate(() => (window as unknown as { __machzero: AccentDebug }).__machzero.accents());
 
-test('accent lines: with hangar on, Legend rivals show level ≥ 2, the player its fit\'s level, and nothing compiles mid-race', async ({ page }) => {
+test('accent lines: Legend rivals show level ≥ 2, the player its fit\'s level, and nothing compiles mid-race', async ({ page }) => {
   test.setTimeout(180_000);
   const errors = collectErrors(page);
-  const { parts, atGo } = await legendRace(page, 'hangar');
+  const { parts, atGo } = await accentRace(page, 'legend', true);
   expect(accentLevel({ parts: parts as Loadout['parts'] })).toBe(1);
   const levels = await accents(page);
   const rivals = levels.filter((l) => !l.player);
@@ -893,10 +921,13 @@ test('accent lines: with hangar on, Legend rivals show level ≥ 2, the player i
   expect(errors, errors.join('\n')).toEqual([]);
 });
 
-test('accent lines: with hangar off, every ship is at level 0', async ({ page }) => {
+// Before G3 step 5 this was "with hangar off, every ship is at level 0". With the flag gone, level 0 is what a Stock
+// player and Rookie rivals (all Stock) show: the same assertions, the shader's early return, nothing compiled mid-race.
+test('accent lines: a Stock player against Rookie rivals is at level 0 everywhere', async ({ page }) => {
   test.setTimeout(180_000);
   const errors = collectErrors(page);
-  const { atGo } = await legendRace(page, '');
+  const { parts, atGo } = await accentRace(page, 'rookie', false);
+  expect(accentLevel({ parts: parts as Loadout['parts'] })).toBe(0);
   const levels = await accents(page);
   expect(levels.length).toBeGreaterThan(1);
   for (const l of levels) expect(l.level, `ship ${l.id}`).toBe(0);

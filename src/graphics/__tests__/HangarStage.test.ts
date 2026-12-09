@@ -95,22 +95,16 @@ describe('ShipPreview with the hangar staging', () => {
   const loadout: Loadout = { chassisId: 'comet', parts: { engine: 0, booster: 0, stabilizer: 0, hull: 0, aero: 0 }, livery: { primary: 1, secondary: 2, glow: 3, decal: 0 } };
   const sceneOf = (p: ShipPreview) => (p as unknown as { scene: THREE.Scene }).scene;
 
-  it('staged: the stage replaces the disc; unstaged (hangar off): today\'s disc and ring, unchanged', () => {
-    const staged = new ShipPreview(new THREE.Texture(), { staged: true });
+  it('the ship stands in the hangar set: the stage\'s four meshes, no disc or ring (G3 step 5 removed the old plinth)', () => {
+    const staged = new ShipPreview(new THREE.Texture());
     expect(staged.stage).not.toBeNull();
     expect(sceneOf(staged).getObjectByName('hangar-wall')).toBeDefined();
-    const plain = new ShipPreview(new THREE.Texture());
-    expect(plain.stage).toBeNull();
-    expect(sceneOf(plain).getObjectByName('hangar-wall')).toBeUndefined();
-    // Today's set: two meshes (ring and disc) besides the ship; the staged set: four.
-    expect(meshes(sceneOf(plain))).toHaveLength(2);
     expect(meshes(sceneOf(staged))).toHaveLength(4);
     staged.dispose();
-    plain.dispose();
   });
 
   it('prewarm() builds the ship and compiles the scene once, through compileAsync', async () => {
-    const p = new ShipPreview(new THREE.Texture(), { staged: true });
+    const p = new ShipPreview(new THREE.Texture());
     const calls: [THREE.Object3D, THREE.Camera][] = [];
     const renderer = {
       compileAsync: (scene: THREE.Object3D, camera: THREE.Camera) => {
@@ -132,7 +126,7 @@ describe('ShipPreview with the hangar staging', () => {
   });
 
   it('prewarm() compiles only what the garage draws: hidden objects (the shields) are out of the scene for the call, then back in place', async () => {
-    const p = new ShipPreview(new THREE.Texture(), { staged: true });
+    const p = new ShipPreview(new THREE.Texture());
     const scene = sceneOf(p);
     let seenHidden = -1;
     let seenMeshes = 0;
