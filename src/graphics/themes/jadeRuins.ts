@@ -334,6 +334,10 @@ export class JadeRuinsTheme implements WorldTheme {
     this.disposables.push(this.leafMat, this.cardGeo, this.trunkGeo, this.trunkMat, this.glyphGeo, this.glyphMat, this.flyMat, this.rockGeo, this.rockMat);
   }
 
+  sceneryLayout(track: TrackData): PropInstance[] {
+    return this.layout(track);
+  }
+
   buildScenery(track: TrackData, props: GLTF | null): void {
     this.clearScenery();
     this.buildProcedural(track);

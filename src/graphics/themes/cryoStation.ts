@@ -254,6 +254,10 @@ export class CryoStationTheme implements WorldTheme {
     return geo;
   }
 
+  sceneryLayout(track: TrackData): PropInstance[] {
+    return this.layout(track);
+  }
+
   buildScenery(track: TrackData, props: GLTF | null): void {
     this.clearScenery();
     if (!props) return; // the sky, snowfield and peaks still carry the look

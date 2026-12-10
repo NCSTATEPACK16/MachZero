@@ -208,6 +208,10 @@ export class OrbitalRingTheme implements WorldTheme {
     this.disposables.push(skyGeo, this.skyMat);
   }
 
+  sceneryLayout(track: TrackData): PropInstance[] {
+    return this.layout(track);
+  }
+
   buildScenery(track: TrackData, props: GLTF | null): void {
     this.clearScenery();
     if (!props) return; // space and the Earth still carry the look

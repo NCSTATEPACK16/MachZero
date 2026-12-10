@@ -344,6 +344,10 @@ export class SunsetMesaTheme implements WorldTheme {
     return geo;
   }
 
+  sceneryLayout(track: TrackData): PropInstance[] {
+    return this.layout(track).instances;
+  }
+
   buildScenery(track: TrackData, props: GLTF | null): void {
     this.clearScenery();
     if (!props) return; // the sky, desert and horizon plateaus still carry the look

@@ -469,6 +469,10 @@ export class NeonBayTheme implements WorldTheme {
     return geo;
   }
 
+  sceneryLayout(track: TrackData): PropInstance[] {
+    return this.landmarks(track);
+  }
+
   buildScenery(track: TrackData, props: GLTF | null): void {
     this.buildSkyline(track);
     this.props?.dispose();

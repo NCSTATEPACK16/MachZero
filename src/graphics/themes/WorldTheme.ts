@@ -8,6 +8,7 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { TrackData } from '../../core/contracts';
 import type { FogUniforms } from '../shaders/fog';
 import type { EnvFxSpec } from '../envfx/EnvFxSpec';
+import type { Rng } from '../../core/rng';
 
 export interface ThemeLighting {
   /** Hemisphere light sky / ground colours and intensity. */
@@ -41,6 +42,8 @@ export interface WorldTheme {
   readonly envfx?: EnvFxSpec;
   /** Material for a prop role of this world's props.glb (drifting set pieces use the theme's own materials). */
   roleMaterial?(role: string): THREE.Material;
+  /** The Blender-prop layout for a track, in instancing order (for tests and tools; building scenery does not need it). */
+  sceneryLayout?(track: TrackData): PropInstance[];
   /** Build the track-dependent scenery (props may be null if they failed to load: procedural fallback). */
   buildScenery(track: TrackData, props: GLTF | null): void;
   /** Quality: fraction of scenery instances drawn. */
@@ -182,4 +185,207 @@ export function placement(x: number, y: number, z: number, yaw: number, sx: numb
     new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw),
     new THREE.Vector3(sx, sy, sz),
   );
+}
+
+// ---------------------------------------------------------------------------
+// Near-track dressing (IMPLEMENTATION §S): placement along the road instead of over the whole map
+// ---------------------------------------------------------------------------
+
+/** A spot already occupied in plan (x, z, radius), so new props keep clear of it. */
+export interface TakenSpot {
+  x: number;
+  z: number;
+  r: number;
+}
+
+/** Occupied spots of a layout: each instance's plan position, with a radius of its prop's footprint × its scale. */
+export function takenFrom(instances: readonly PropInstance[], footprint: Readonly<Record<string, number>>): TakenSpot[] {
+  return instances.map((p) => {
+    const e = p.matrix.elements;
+    return { x: e[12], z: e[14], r: (footprint[p.prop] ?? 4) * Math.hypot(e[0], e[1], e[2]) };
+  });
+}
+
+/** A post beside the road from `lineTrack`. */
+export interface LinePost {
+  /** Distance along the lap (m). */
+  d: number;
+  /** -1 = left of the road, +1 = right. */
+  side: -1 | 1;
+  /** Lateral offset used (m, positive). */
+  lateral: number;
+  /** World position at the road's height (the deck point + right × side × lateral). */
+  position: THREE.Vector3;
+  /** The road's frame at d. */
+  forward: THREE.Vector3;
+  right: THREE.Vector3;
+  up: THREE.Vector3;
+}
+
+export interface LineTrackOptions {
+  /** Metres between posts (between pairs with `sides: 'both'`). */
+  spacing: number;
+  /** Lateral offset range from the centre line (m). */
+  lateral: readonly [number, number];
+  /** A pair at every station, or one post per station on alternating sides. */
+  sides: 'both' | 'alternate';
+  /** First station (m from the start line; default 300, which keeps the start straight clear) and the margin kept before the line (default 150). */
+  start?: number;
+  endMargin?: number;
+  /** Floating posts may stand by loops and jump gaps; posts on the ground may not (default false). */
+  includeLoops?: boolean;
+  includeJumps?: boolean;
+  /** With the plan, a post is dropped when another leg of the road comes closer than lateral[0] (crossings, hairpins). */
+  plan?: Float64Array;
+  /** Skip stations where the road's up.y is below this (default 0.8: rolled sections such as a corkscrew). Ignored by stations in loops when includeLoops. */
+  minUp?: number;
+}
+
+const inSpan = (u: number, a: number, b: number): boolean => (a <= b ? u >= a && u <= b : u >= a || u <= b);
+
+/**
+ * Posts lining the road: one station every `spacing` m, skipping pipes and spines always, and jump gaps, loops,
+ * rolled sections and the start straight unless asked. Pairs are in station order; `strideOrder` reorders them.
+ */
+export function lineTrack(track: TrackData, rng: Rng, opts: LineTrackOptions): LinePost[][] {
+  const L = track.length;
+  const start = opts.start ?? 300;
+  const end = L - (opts.endMargin ?? 150);
+  const minUp = opts.minUp ?? 0.8;
+  const out: LinePost[][] = [];
+  let k = 0;
+  for (let d = start; d < end; d += opts.spacing, k++) {
+    const u = d / L;
+    if ([...track.pipes, ...track.spines].some((p) => inSpan(u, p.uStart, p.uEnd))) continue;
+    const inLoop = track.loops.some((l) => inSpan(u, l.uStart, l.uEnd));
+    if (inLoop && !opts.includeLoops) continue;
+    const s = track.sampleAt(u);
+    if (!inLoop && s.up.y < minUp) continue;
+    if (!opts.includeJumps && track.jumps.some((j) => d >= j.dTakeoff - 20 && d <= j.dLanding + 20)) continue;
+    const sides: (-1 | 1)[] = opts.sides === 'both' ? [-1, 1] : [k % 2 ? 1 : -1];
+    const posts = sides.map((side): LinePost => {
+      const lateral = rng.range(opts.lateral[0], opts.lateral[1]);
+      return {
+        d,
+        side,
+        lateral,
+        position: s.position.clone().addScaledVector(s.right, side * lateral),
+        forward: s.forward.clone(),
+        right: s.right.clone(),
+        up: s.up.clone(),
+      };
+    });
+    const plan = opts.plan;
+    if (plan && posts.some((p) => nearestTrack(plan, p.position.x, p.position.z).dist < opts.lateral[0] - 1)) continue;
+    out.push(posts);
+  }
+  return out;
+}
+
+export interface NearScatterOptions {
+  /** Props to place (members of clusters count one each). */
+  count: number;
+  /** Clearance range from every part of the road (m), before the footprint. */
+  clear: readonly [number, number];
+  /** Plan radius at scale 1 (m). */
+  footprint: number;
+  scale: readonly [number, number];
+  /** Spots to keep clear of; every placed prop is added. */
+  taken: TakenSpot[];
+  /** Extra clearance between props (m; default 6). */
+  gap?: number;
+  /** Members per cluster (default [1, 1]) and how far they spread from its centre (m; default 18). */
+  cluster?: readonly [number, number];
+  spread?: number;
+}
+
+/** A spot from `nearScatter`: plan position, the nearest road height, the scale and the distance to the road. */
+export interface NearSpot {
+  x: number;
+  z: number;
+  /** Height of the nearest centre-line point. */
+  y: number;
+  scale: number;
+  dist: number;
+}
+
+/** Tries allowed per prop placed (a unit test holds the helper to it). */
+export const NEAR_SCATTER_TRIES = 40;
+
+/**
+ * Props near the road: a distance along the lap, a side and a lateral offset, kept only when the whole plan (every
+ * leg, split paths included) agrees the spot is within [clear[0] + footprint × scale, clear[1]] of the road and clear
+ * of everything in `taken`. Clusters grow round an accepted centre under the same checks.
+ */
+export function nearScatter(track: TrackData, plan: Float64Array, rng: Rng, opts: NearScatterOptions): NearSpot[] {
+  const out: NearSpot[] = [];
+  const gap = opts.gap ?? 6;
+  const [cMin, cMax] = opts.cluster ?? [1, 1];
+  const spread = opts.spread ?? 18;
+  const tryAt = (x: number, z: number, scale: number): boolean => {
+    const r = opts.footprint * scale;
+    const { dist, y } = nearestTrack(plan, x, z);
+    if (dist < opts.clear[0] + r || dist > opts.clear[1]) return false;
+    if (opts.taken.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + r + gap)) return false;
+    opts.taken.push({ x, z, r });
+    out.push({ x, z, y, scale, dist });
+    return true;
+  };
+  const maxTries = opts.count * NEAR_SCATTER_TRIES;
+  for (let tries = 0; tries < maxTries && out.length < opts.count; tries++) {
+    const s = track.sampleAt(rng.next());
+    const side = rng.next() < 0.5 ? -1 : 1;
+    const lat = side * rng.range(opts.clear[0], opts.clear[1]);
+    const x = s.position.x + s.right.x * lat;
+    const z = s.position.z + s.right.z * lat;
+    if (!tryAt(x, z, rng.range(opts.scale[0], opts.scale[1]))) continue;
+    const members = rng.int(cMin, cMax) - 1;
+    for (let m = 0, t = 0; m < members && t < members * 6 && out.length < opts.count; t++) {
+      const a = rng.range(0, Math.PI * 2);
+      const rr = rng.range(spread * 0.3, spread);
+      if (tryAt(x + Math.cos(a) * rr, z + Math.sin(a) * rr, rng.range(opts.scale[0], opts.scale[1]))) m++;
+    }
+  }
+  return out;
+}
+
+/** The density fractions of the quality presets (Low, Med); High draws everything. */
+export const DENSITY_STEPS = [0.35, 0.7] as const;
+
+/**
+ * An order for n posts round a lap such that the first round(n × f) of them, for each preset's density fraction f,
+ * are spread evenly. The first share (Low's) is spaced by arithmetic; each later share splits the largest gaps
+ * left (cyclic) at their middles; the rest follow in index order.
+ */
+export function strideOrder(n: number, steps: readonly number[] = DENSITY_STEPS): number[] {
+  const order: number[] = [];
+  const used = new Uint8Array(n);
+  const take = (i: number) => {
+    used[i] = 1;
+    order.push(i);
+  };
+  steps.forEach((f, k) => {
+    const target = Math.min(n, Math.round(n * f));
+    if (target <= order.length) return;
+    if (k === 0) {
+      for (let j = 0; j < target; j++) take(Math.round((j * n) / target) % n);
+      return;
+    }
+    while (order.length < target) {
+      const chosen = order.slice().sort((a, b) => a - b);
+      let best = 0;
+      let len = -1;
+      chosen.forEach((c, j) => {
+        const g = (chosen[(j + 1) % chosen.length] - c + n) % n || n;
+        if (g > len) {
+          len = g;
+          best = c;
+        }
+      });
+      if (len < 2) break;
+      take((best + Math.floor(len / 2)) % n);
+    }
+  });
+  for (let i = 0; i < n; i++) if (!used[i]) take(i);
+  return order;
 }
