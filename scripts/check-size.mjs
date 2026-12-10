@@ -21,10 +21,10 @@ const M6_BUDGET = 45 * 1024;
 // old one.
 const PRE_G_APP_GZIP = 440.9 * 1024;
 const G_BUDGET = 8 * 1024;
-// S, the scenery pass on the five 2.0 worlds (IMPLEMENTATION §S budgets): app JS may grow by at most 3 KB gzip over
-// the build before it (main after #63).
-const PRE_S_APP_GZIP = 448.0 * 1024;
-const S_BUDGET = 3 * 1024;
+// S, the scenery pass on the five 2.0 worlds (IMPLEMENTATION §S budgets), over the build before it (main after #63,
+// 458,707 bytes gzip measured). Designed at 3 KB; built at 3.7 KB, and the owner raised the line to 4 KB (2026-12-10).
+const PRE_S_APP_GZIP = 458707;
+const S_BUDGET = 4 * 1024;
 const ON_DEMAND = /[\\/](SoundTest|fallback|presets)-[^\\/]*\.js$/;
 
 function walk(dir, out = []) {

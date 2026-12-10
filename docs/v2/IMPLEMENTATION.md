@@ -3920,6 +3920,15 @@ SPEC §14 says what and why. This section is the how. The owner picked "more sce
 
 `props.glb` grows by 30.3 KB in all. Every row is checked by `graphics/themes/__tests__/scenery.test.ts`.
 
+**App JS: +3.7 KB gzip, over the designed 3 KB.** The owner raised `check-size`'s S line to 4 KB on 2026-12-10.
+- **Measured against `main` at `1f10d78`** (458,707 bytes gzip), by building each side. Total app JS is 451.7 of 600 KB.
+- **Where it goes:** the shared helpers (`lineTrack`, `nearScatter`, `strideOrder` and the rest) take about 1.5 KB. Each world's dressing takes 0.34 KB (Neon Bay) to 0.62 KB (Sunset Mesa).
+- **Squeezing doesn't pay:**
+  - a shared preamble for the five themes grew the bundle by 0.1 KB, since gzip had already folded the repetition;
+  - dropping the test-only `sceneryLayout` saved 26 bytes.
+
+  Fitting under 3 KB would have meant dropping whole features, such as Cryo Station's container yards and Sunset Mesa's chevron boards.
+
 - **The helpers** (`WorldTheme.ts`): `lineTrack`, `nearScatter`, `strideOrder` and `takenFrom`, as designed. Additions:
   - **`LinePost.deckY`**: the road's height beside a post, using its raised edge on a banked corner. The lamps and lanterns are measured from it, so on a banked corner a lamp stays 10 m above the deck beside it.
   - **`lineTrack`'s `floating` option** and **`nearestTrack3d`**: floating posts (Orbital Ring's beacons) are checked for clearance in 3D, and only a blocked post is dropped, not its pair. Orbital Ring's loop sweeps about 30 m sideways as it climbs, so beside it one side of each pair is the loop's other half.

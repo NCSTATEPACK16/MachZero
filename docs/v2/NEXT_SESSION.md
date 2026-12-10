@@ -17,7 +17,7 @@
   - draw calls: +2 to +4 per world, 0 per ship;
   - triangles: at most +10.3k on High (Orbital Ring);
   - `props.glb`: +30.3 KB across the five worlds;
-  - app JS: about +1 KB;
+  - app JS: +3.7 KB gzip, over the designed 3 KB; the owner raised the S line to 4 KB (2026-12-10);
   - no shadows and no per-frame work.
 - **Today's props are pinned and do not move.** Each world's old layout is hashed in `scenery.test.ts`.
 - **The deviations** (spacing to keep the 26 m rule, board and lantern counts, poles on the chevrons, ground dressing 80 m under the road) are in IMPLEMENTATION §S "As built".
