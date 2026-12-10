@@ -21,6 +21,10 @@ const M6_BUDGET = 45 * 1024;
 // old one.
 const PRE_G_APP_GZIP = 440.9 * 1024;
 const G_BUDGET = 8 * 1024;
+// S, the scenery pass on the five 2.0 worlds (IMPLEMENTATION §S budgets): app JS may grow by at most 3 KB gzip over
+// the build before it (main after #63).
+const PRE_S_APP_GZIP = 448.0 * 1024;
+const S_BUDGET = 3 * 1024;
 const ON_DEMAND = /[\\/](SoundTest|fallback|presets)-[^\\/]*\.js$/;
 
 function walk(dir, out = []) {
@@ -61,8 +65,11 @@ const gGrowth = Math.max(0, appGzip - PRE_G_APP_GZIP);
 const m6 = inPlay - gGrowth - PRE_M6_APP_GZIP;
 console.log(`  in play:     ${kb(inPlay)} (on demand: ${kb(onDemandGzip)})`);
 console.log(`  M6 so far:   ${m6 >= 0 ? '+' : ''}${kb(m6)} / +${kb(M6_BUDGET)} (left: ${kb(M6_BUDGET - m6)})`);
-const g = appGzip - PRE_G_APP_GZIP;
+// G's line stops at the build before S, so S's growth (its own line) does not count against it.
+const sGrowth = appGzip - PRE_S_APP_GZIP;
+const g = appGzip - Math.max(0, sGrowth) - PRE_G_APP_GZIP;
 console.log(`  G so far:    ${g >= 0 ? '+' : ''}${kb(g)} / +${kb(G_BUDGET)} (left: ${kb(G_BUDGET - g)})`);
+console.log(`  S so far:    ${sGrowth >= 0 ? '+' : ''}${kb(sGrowth)} / +${kb(S_BUDGET)} (left: ${kb(S_BUDGET - sGrowth)})`);
 console.log(`rapier (gzip): ${kb(rapierGzip)} / ${kb(RAPIER_GZIP_BUDGET)}`);
 console.log(`public/game:   ${kb(content)} / ${kb(CONTENT_BUDGET)}`);
 let ok = true;
@@ -72,6 +79,10 @@ if (appGzip > APP_JS_GZIP_BUDGET) {
 }
 if (m6 > M6_BUDGET) {
   console.error('✗ M6 over its 45 KB app JS budget');
+  ok = false;
+}
+if (sGrowth > S_BUDGET) {
+  console.error(`✗ S over its ${kb(S_BUDGET)} app JS budget`);
   ok = false;
 }
 if (g > G_BUDGET) {
