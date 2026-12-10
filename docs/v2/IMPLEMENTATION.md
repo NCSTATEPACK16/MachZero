@@ -3960,7 +3960,20 @@ SPEC §14 says what and why. This section is the how. The owner picked "more sce
   - Shots: `docs/v2/shots/s/<world>-{med,low}-{before,after}.jpg`, 4 s into a race.
   - Earlier views from the design: `<world>-med-design.jpg`.
 
-<!--S-PERF-->
+**Perf audit after** (`node scripts/perf-desktop.mjs --audit --world <id> --quality high,low --seconds 12`, 8 ships, SwiftShader; counts, not frame times; before is the table at the top of this section):
+
+| World | Scenery group (High / Low) | Whole frame (High / Low) | Triangles (High / Low) |
+|---|---|---|---|
+| Neon Bay | 22 → 25 / 22 → 25 | 171 → 174 / 149 → 153 | 183k → 193k / 132k → 136k |
+| Sunset Mesa | 19 → 21 / 18 → 21 | 166 → 169 / 143 → 147 | 182k → 187k / 131k → 133k |
+| Cryo Station | 17 → 20 / 18 → 20 | 163 → 166 / 146 → 149 | 162k → 170k / 141k → 144k |
+| Jade Ruins | 21 → 23 / 22 → 23 | **186 → 188** / 172 → 174 | **221k → 224k** / 164k → 166k |
+| Orbital Ring | 15 → 18 / 15 → 18 | 163 → 166 / 132 → 146 | 184k → 194k / 132k → 138k |
+
+- **Every world is within its draw-call budget.** The scenery group is counted from the grid frame.
+- **A prop type off screen costs no call,** so the counts here can sit below the role totals in the test.
+- **Orbital Ring's Low whole frame** is the race median, which moves with what is on screen. Its grid frame is 145, against +3 for the scenery.
+- **Jade Ruins is still the heaviest frame.** Frame times on SwiftShader say nothing about a device, so the device gate is the owner's.
 
 ---
 
