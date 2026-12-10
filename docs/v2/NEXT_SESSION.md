@@ -1,8 +1,34 @@
-# Next-session brief: MachZero (2.0 live, iOS 1.1.0; M6 audio done: M6a–M6d merged, #57 on 2026-12-01; the Garage redesign "Hangar Bay" is built: G1 #59, G2 #60, G3 steps 1–4 #61, step 5 (`hangar` on, the flag and the old garage removed) #62; the owner's device gates close §G; a scenery pass on the five 2.0 worlds is proposed (SPEC §14, IMPLEMENTATION §S), waiting on the owner's approval; later the X4–X6 world looks when their images arrive)
+# Next-session brief: MachZero (2.0 live, iOS 1.1.0; M6 audio done: M6a–M6d merged, #57 on 2026-12-01; the Garage redesign "Hangar Bay" is built: G1 #59, G2 #60, G3 steps 1–4 #61, step 5 (`hangar` on, the flag and the old garage removed) #62; the owner's device gates close §G; the scenery pass on the five 2.0 worlds is built (SPEC §14, IMPLEMENTATION §S, branch `v2/s-scenery`), waiting on the owner's look approval and device gate; later the X4–X6 world looks when their images arrive)
 
 **MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is merged** (#56, 2026-11-29, its listening checklist blank: M6d's PR carries the listening approval of the whole sound set). **M6d is merged** (#57, 2026-12-01): the engine voices, the rivals, the ambience, the crowd, the echo, the mix, the meter; `music` removed as a flag with v1's graph. **M6 is done.** **The Garage redesign is specified** (layout A "Hangar Bay": SPEC §13, IMPLEMENTATION §G, 2026-12-07). **G1 is merged** (#59). **G2 merged into G1's branch** (#60), so it reaches `main` with G3's PR. **G3 steps 1–4 are built** (the accent lines), waiting on the owner's approvals; **next: G3 step 5** (`hangar` on and the old garage removed), after them. The 2.1 prompt at the bottom of this file continues the world looks.
 
-## Scenery pass designed: more dressing near the track on the five 2.0 worlds (2026-12-09, waiting on the owner's approval)
+## Scenery pass built: more dressing near the track on the five 2.0 worlds (2026-12-10, branch `v2/s-scenery`, PR into `main`)
+
+- **What it is:** nine new low-poly props and more copies of a few existing ones, placed near the road:
+  - **Neon Bay:** street lamps, billboards, palms;
+  - **Sunset Mesa:** chevron boards on the outside of the tight bends, boulders, cacti;
+  - **Cryo Station:** ice shard clusters, container yards, spires;
+  - **Jade Ruins:** lanterns on pillars, statues;
+  - **Orbital Ring:** floating beacons (in the loop too), cargo pods, modules, dishes.
+- **Within 150 m of the road, per km:**
+  - High: 21–36 on every world (was 3.3–12.4);
+  - Low: 7.3–12.0 (was 1.0–5.0).
+- **Cost:**
+  - draw calls: +2 to +4 per world, 0 per ship;
+  - triangles: at most +10.3k on High (Orbital Ring);
+  - `props.glb`: +30.3 KB across the five worlds;
+  - app JS: +3.7 KB gzip, over the designed 3 KB; the owner raised the S line to 4 KB (2026-12-10);
+  - no shadows and no per-frame work.
+- **Today's props are pinned and do not move.** Each world's old layout is hashed in `scenery.test.ts`.
+- **The deviations** (spacing to keep the 26 m rule, board and lantern counts, poles on the chevrons, ground dressing 80 m under the road) are in IMPLEMENTATION §S "As built".
+- **Waiting on the owner:**
+  - **the look of each world:** shots in `docs/v2/shots/s/` (`<world>-{med,low}-{before,after}.jpg`), and a race on each world on a device;
+  - **the device gate:** Jade Ruins and Neon Bay on both devices, 60 fps, with p95 no more than 0.5 ms above the build before (Settings → Graphics → PERFORMANCE PANEL).
+
+  A miss has known levers: each world's counts and spacings are set in its theme's `nearDressing`.
+- **Next:** mark §S ✅ once approved; the §G device gates and the X4–X6 world looks are independent of it.
+
+## Scenery pass designed: more dressing near the track on the five 2.0 worlds (2026-12-09, approved with #63; built, see above)
 
 - **The owner picked "more scenery, old worlds"** and asked for a design to approve before building. SPEC §14 says what and why; IMPLEMENTATION §S has the measurements, the per-world props, the budgets and the build plan.
 - **The finding:** the worlds are thin within 150 m of the road, where scenery passes the camera fast (3.3 props per km on Neon Bay and 3.9 on Orbital Ring; about 12 on the others). Today's scatter samples the whole map, so few props land near the road.

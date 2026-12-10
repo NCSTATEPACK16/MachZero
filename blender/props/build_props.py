@@ -121,6 +121,17 @@ def box(pb, x0, x1, y0, y1, z0, z1, role, color):
     frustum(pb, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], z0, z1, role, color, cap_bottom=True)
 
 
+def slab(pb, outline_xz, y0, y1, role, color):
+    """A closed prism: an outline in the X-Z plane (counter-clockwise seen from -Y) extruded from y0 to y1."""
+    n = len(outline_xz)
+    verts = [(x, y0, z) for (x, z) in outline_xz] + [(x, y1, z) for (x, z) in outline_xz]
+    faces = [tuple(range(n - 1, -1, -1)), tuple(range(n, 2 * n))]
+    for i in range(n):
+        j = (i + 1) % n
+        faces.append((i, j, n + j, n + i))
+    pb.add(verts, faces, role, color)
+
+
 def lerp3(a, b, t):
     return tuple(a[k] + (b[k] - a[k]) * t for k in range(3))
 
@@ -265,6 +276,36 @@ def build_dust_devil(name, seed, height=150.0):
     return pb.done()
 
 
+def build_boulder(name, seed):
+    """§S: a weathered sandstone boulder (near-track clusters on the desert floor)."""
+    rng = random.Random(seed)
+    pb = PropBuilder(name)
+    col = sandstone(seed + 3)
+    base = ring(0, 0, 4.0, 7, rng, 0.25, rng.uniform(0, math.tau))
+    mid = scale_outline(base, rng.uniform(0.85, 1.0))
+    top = scale_outline(base, rng.uniform(0.35, 0.55), rng.uniform(-0.6, 0.6), rng.uniform(-0.6, 0.6))
+    frustum(pb, base, mid, 0, 2.6, "sandstone", col, cap_bottom=True, cap_top=False, rng=rng)
+    frustum(pb, mid, top, 2.6, 5.0, "sandstone", col, cap_top=True, rng=rng)
+    return pb.done()
+
+
+def build_chevron(name):
+    """§S: a corner board for the outside of a tight bend, on its own chrome pole: 37 m tall like the pylons (the
+    theme stretches it so the board stands just above the deck; the board is modelled 1.6 m tall so the stretch
+    makes it about 4 m). Two neon chevrons, slabs through the panel, point along +X from either face."""
+    pb = PropBuilder(name)
+    sq = lambda s: [(-s, -s), (s, -s), (s, s), (-s, s)]  # noqa: E731
+    w, t, z0, h = 10.0, 0.3, 35.4, 1.6
+    frustum(pb, sq(0.35), sq(0.25), 0, z0, "chrome", (1, 1, 1), cap_bottom=True, cap_top=False)
+    box(pb, -w / 2, w / 2, -t, t, z0, z0 + h, "chrome", (1, 1, 1))
+    e = t + 0.06
+    lo, mid, hi = z0 + 0.15, z0 + h / 2, z0 + h - 0.15
+    for cx in (-1.8, 1.4):
+        slab(pb, [(cx - 1.2, hi), (cx, mid), (cx + 1.0, mid), (cx - 0.2, hi)][::-1], -e, e, "neon", (1, 1, 1))
+        slab(pb, [(cx - 1.2, lo), (cx - 0.2, lo), (cx + 1.0, mid), (cx, mid)], -e, e, "neon", (1, 1, 1))
+    return pb.done()
+
+
 def build_sunset_mesa(out_dir):
     C.reset_scene()
     objs = []
@@ -278,6 +319,8 @@ def build_sunset_mesa(out_dir):
     objs.append(build_cactus("cactus_0", 61))
     objs.append(build_cactus("cactus_1", 67))
     objs.append(build_dust_devil("dustdevil_0", 71))
+    objs.append(build_boulder("boulder_0", 79))
+    objs.append(build_chevron("chevron_0"))
     export(out_dir, "sunset-mesa", objs)
 
 
@@ -439,6 +482,36 @@ def build_airship(name, length=64.0, radius=8.5):
     return pb.done()
 
 
+def build_lamp(name):
+    """§S: a streetlight for lining the road: a tapered chrome pole 37 m tall (the theme stretches it to rise
+    above the deck, as the pylons) with an arm along +X (toward the road) and a neon bar under it."""
+    pb = PropBuilder(name)
+    sq = lambda s: [(-s, -s), (s, -s), (s, s), (-s, s)]  # noqa: E731
+    frustum(pb, sq(0.55), sq(0.3), 0, 35.0, "chrome", (1, 1, 1), cap_bottom=True, cap_top=False)
+    box(pb, -0.4, 4.6, -0.3, 0.3, 35.0, 35.7, "chrome", (1, 1, 1))
+    box(pb, 1.0, 4.4, -0.35, 0.35, 34.5, 35.0, "neon", (1, 1, 1))
+    box(pb, -0.35, 0.35, -0.35, 0.35, 35.7, 37.0, "neon", (1, 1, 1))
+    return pb.done()
+
+
+def build_sign(name):
+    """§S: a tall vertical neon sign on a pole: a dark panel (8 x 24 m, its centre 72 m up) framed in neon, with
+    lit bars across both faces. Scaled so the panel stands beside the deck."""
+    pb = PropBuilder(name)
+    shade = (0.03, 0.015, 0.05)
+    box(pb, -0.7, 0.7, -0.7, 0.7, 0, 60.0, "dark", shade)
+    w, d, z0, z1 = 4.0, 0.6, 60.0, 84.0
+    box(pb, -w, w, -d, d, z0, z1, "dark", shade)
+    f = 0.35
+    for (x0, x1, za, zb) in ((-w - f, w + f, z1, z1 + f), (-w - f, w + f, z0 - f, z0), (-w - f, -w, z0, z1), (w, w + f, z0, z1)):
+        box(pb, x0, x1, -d - 0.05, d + 0.05, za, zb, "neon", (1, 1, 1))
+    for k in range(5):
+        zc = z0 + 3.0 + k * 4.4
+        half = w * (0.75 if k % 2 else 0.55)
+        box(pb, -half, half, -d - 0.06, d + 0.06, zc, zc + 1.6, "neon", (1, 1, 1))
+    return pb.done()
+
+
 def build_neon_bay(out_dir):
     C.reset_scene()
     objs = [
@@ -450,6 +523,8 @@ def build_neon_bay(out_dir):
         build_palm("palm_1", 137),
         build_palm("palm_2", 149),
         build_airship("airship_0"),
+        build_lamp("lamp_0"),
+        build_sign("sign_0"),
     ]
     export(out_dir, "neon-bay", objs)
 
@@ -561,6 +636,38 @@ def build_mast(name):
     return pb.done()
 
 
+def build_ice_rock(name, seed):
+    """§S: a squat cluster of ice shards (near-track dressing on the ice floor), about 22 m tall."""
+    rng = random.Random(seed)
+    pb = PropBuilder(name)
+    col, _ = glacial(seed)
+    for k in range(4):
+        h = 22.0 * (1.0 if k == 0 else rng.uniform(0.4, 0.7))
+        r = h * rng.uniform(0.16, 0.22)
+        a = rng.uniform(0, math.tau)
+        off = 0.0 if k == 0 else rng.uniform(4.0, 7.0)
+        cx, cy = off * math.cos(a), off * math.sin(a)
+        base = ring(cx, cy, r, 5, rng, 0.2, rng.uniform(0, math.tau))
+        tilt = rng.uniform(0.15, 0.4)
+        tx, ty = cx + math.cos(a) * h * tilt, cy + math.sin(a) * h * tilt
+        mid = [(x + (tx - cx) * 0.5, y + (ty - cy) * 0.5) for (x, y) in scale_outline(base, 0.7, cx, cy)]
+        frustum(pb, base, mid, 0, h * 0.5, "ice", col, cap_bottom=True, cap_top=False)
+        tip = [(tx + (x - cx) * 0.05, ty + (y - cy) * 0.05) for (x, y) in base]
+        frustum(pb, mid, tip, h * 0.5, h, "ice", lambda x, y, z: lerp3(col(x, y, z), (0.9, 0.97, 1.0), 0.6), cap_top=True)
+    return pb.done()
+
+
+def build_crate(name):
+    """§S: a cargo container (12 x 5 x 5 m, long along X) with a neon stripe round it and snow on the roof."""
+    pb = PropBuilder(name)
+    shell = lambda x, y, z: lerp3((0.04, 0.05, 0.09), (0.1, 0.13, 0.2), z / 5.0)  # noqa: E731
+    box(pb, -6.0, 6.0, -2.5, 2.5, 0, 5.0, "dark", shell)
+    box(pb, -5.9, 5.9, -2.4, 2.4, 5.0, 5.35, "dark", (0.82, 0.9, 0.98))
+    band = [(-6.05, -2.55), (6.05, -2.55), (6.05, 2.55), (-6.05, 2.55)]
+    frustum(pb, band, band, 2.2, 2.8, "neon", (1, 1, 1), cap_top=False)
+    return pb.done()
+
+
 def build_cryo_station(out_dir):
     C.reset_scene()
     objs = [
@@ -572,6 +679,8 @@ def build_cryo_station(out_dir):
         build_control_tower("tower_0", 241, 42),
         build_dome("dome_0", 26),
         build_mast("mast_0"),
+        build_ice_rock("icerock_0", 251),
+        build_crate("crate_0"),
     ]
     export(out_dir, "cryo-station", objs)
 
@@ -706,6 +815,20 @@ def build_fern(name, seed, size):
     return pb.done()
 
 
+def build_lantern(name, seed):
+    """§S: a stone lantern post (13 m) with a jade-glow lamp from 9.4 to 11.6 m under a pyramid roof; it stands on
+    a karst pillar beside the road with the lamp at about deck height."""
+    pb = PropBuilder(name)
+    col = mossy(seed)
+    sq = lambda s: [(-s, -s), (s, -s), (s, s), (-s, s)]  # noqa: E731
+    frustum(pb, sq(1.3), sq(1.1), 0, 1.0, "sandstone", col, cap_bottom=True)
+    frustum(pb, sq(0.6), sq(0.5), 1.0, 9.0, "sandstone", col, cap_top=False)
+    frustum(pb, sq(1.1), sq(1.1), 9.0, 9.4, "sandstone", col, cap_bottom=True)
+    box(pb, -0.8, 0.8, -0.8, 0.8, 9.4, 11.6, "neon", (1, 1, 1))
+    frustum(pb, sq(1.4), sq(0.2), 11.6, 13.0, "sandstone", col, cap_bottom=True)
+    return pb.done()
+
+
 def build_jade_ruins(out_dir):
     C.reset_scene()
     objs = [
@@ -717,6 +840,7 @@ def build_jade_ruins(out_dir):
         build_statue("statue_0", 331, 16),
         build_fern("fern_0", 337, 14),
         build_fern("fern_1", 347, 20),
+        build_lantern("lantern_0", 353),
     ]
     export(out_dir, "jade-ruins", objs)
 
@@ -858,6 +982,34 @@ def build_shuttle(name, length=26.0):
     return pb.done()
 
 
+def build_beacon(name):
+    """§S: a nav beacon floating beside the road: a chrome double-cone spindle (6 m) with a neon ring round its
+    waist and a neon tip. Axis along z (the theme squares it to the road's up)."""
+    pb = PropBuilder(name)
+    frustum(pb, ring(0, 0, 0.15, 6), ring(0, 0, 0.9, 6), 0, 3.0, "chrome", (1, 1, 1), cap_bottom=True, cap_top=False)
+    frustum(pb, ring(0, 0, 0.9, 6), ring(0, 0, 0.15, 6), 3.0, 6.0, "chrome", (1, 1, 1), cap_top=True)
+    frustum(pb, ring(0, 0, 1.8, 12), ring(0, 0, 1.8, 12), 2.8, 3.2, "neon", (1, 1, 1), cap_top=False)
+    frustum(pb, ring(0, 0, 1.75, 12), ring(0, 0, 1.75, 12), 3.2, 2.8, "neon", (1, 1, 1), cap_top=False)
+    box(pb, -0.25, 0.25, -0.25, 0.25, 6.0, 6.8, "neon", (1, 1, 1))
+    return pb.done()
+
+
+def build_cargo(name):
+    """§S: a cargo pod drifting near the road: an octagonal capsule 10 m long (axis along z; the theme turns it
+    at random), dark, with a neon band round its middle and lit end caps."""
+    pb = PropBuilder(name)
+    r, n = 2.0, 8
+    belly = lambda x, y, z: lerp3((0.04, 0.05, 0.08), (0.1, 0.12, 0.17), 0.5 + 0.5 * math.sin(math.atan2(y, x) * 2))  # noqa: E731
+    o = lambda rr: ring(0, 0, rr, n, phase=math.pi / n)  # noqa: E731
+    frustum(pb, o(r * 0.55), o(r * 0.55), 0, 0.15, "neon", (1, 1, 1), cap_bottom=True)
+    frustum(pb, o(r * 0.6), o(r), 0.15, 1.0, "dark", belly, cap_bottom=True, cap_top=False)
+    frustum(pb, o(r), o(r), 1.0, 9.0, "dark", belly, cap_top=False)
+    frustum(pb, o(r), o(r * 0.6), 9.0, 9.85, "dark", belly, cap_top=True)
+    frustum(pb, o(r * 0.55), o(r * 0.55), 9.85, 10.0, "neon", (1, 1, 1))
+    frustum(pb, o(r * 1.08), o(r * 1.08), 4.5, 5.5, "neon", (1, 1, 1), cap_top=False)
+    return pb.done()
+
+
 def build_orbital_ring(out_dir):
     C.reset_scene()
     objs = [
@@ -867,6 +1019,8 @@ def build_orbital_ring(out_dir):
         build_module("module_0", 7, 34),
         build_dish("dish_0", 9),
         build_shuttle("shuttle_0"),
+        build_beacon("beacon_0"),
+        build_cargo("cargo_0"),
     ]
     export(out_dir, "orbital-ring", objs)
 

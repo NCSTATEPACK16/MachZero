@@ -64,12 +64,15 @@ async function validationErrors(bytes, where) {
 }
 /** World prop bundles (public/game/worlds/<world>/props.glb) and the props each theme instances. */
 export const WORLD_PROPS = {
-  'neon-bay': ['tower_0', 'tower_1', 'tower_2', 'pyramid_0', 'palm_0', 'palm_1', 'palm_2', 'airship_0'],
-  'sunset-mesa': ['mesa_0', 'mesa_1', 'mesa_2', 'spire_0', 'spire_1', 'pylon_0', 'billboard_0', 'cactus_0', 'cactus_1', 'dustdevil_0'],
-  'cryo-station': ['spire_0', 'spire_1', 'spire_2', 'glacier_0', 'glacier_1', 'tower_0', 'dome_0', 'mast_0'],
-  'jade-ruins': ['temple_0', 'temple_1', 'column_0', 'column_1', 'column_2', 'statue_0', 'fern_0', 'fern_1'],
-  'orbital-ring': ['rib_0', 'truss_0', 'solar_0', 'module_0', 'dish_0', 'shuttle_0'],
+  'neon-bay': ['tower_0', 'tower_1', 'tower_2', 'pyramid_0', 'palm_0', 'palm_1', 'palm_2', 'airship_0', 'lamp_0', 'sign_0'],
+  'sunset-mesa': ['mesa_0', 'mesa_1', 'mesa_2', 'spire_0', 'spire_1', 'pylon_0', 'billboard_0', 'cactus_0', 'cactus_1', 'dustdevil_0', 'boulder_0', 'chevron_0'],
+  'cryo-station': ['spire_0', 'spire_1', 'spire_2', 'glacier_0', 'glacier_1', 'tower_0', 'dome_0', 'mast_0', 'icerock_0', 'crate_0'],
+  'jade-ruins': ['temple_0', 'temple_1', 'column_0', 'column_1', 'column_2', 'statue_0', 'fern_0', 'fern_1', 'lantern_0'],
+  'orbital-ring': ['rib_0', 'truss_0', 'solar_0', 'module_0', 'dish_0', 'shuttle_0', 'beacon_0', 'cargo_0'],
 };
+/** The near-track props of the scenery pass (IMPLEMENTATION §S): at most 400 triangles each (2 roles: scenery.test.ts). */
+export const SCENERY_PASS_PROPS = ['lamp_0', 'sign_0', 'boulder_0', 'chevron_0', 'icerock_0', 'crate_0', 'lantern_0', 'beacon_0', 'cargo_0'];
+export const SCENERY_PASS_MAX_TRIS = 400;
 export const PROP_ROLES = ['sandstone', 'chrome', 'dark', 'neon', 'foliage', 'ice', 'dust'];
 
 function triangles(mesh) {
@@ -235,6 +238,7 @@ export async function checkAssets(root = resolve(import.meta.dirname, '..')) {
         const tris = meshes.reduce((a, m) => a + triangles(m), 0);
         report[`${world}/${name}`] = tris;
         if (tris > BUDGET.prop) problems.push(`${where}: "${name}" has ${tris} triangles > ${BUDGET.prop}`);
+        if (SCENERY_PASS_PROPS.includes(name) && tris > SCENERY_PASS_MAX_TRIS) problems.push(`${where}: "${name}" has ${tris} triangles > ${SCENERY_PASS_MAX_TRIS} (§S)`);
         if (!meshes.every((m) => m.listPrimitives().every((p) => p.getAttribute('COLOR_0')))) problems.push(`${where}: "${name}" lacks COLOR_0 (baked colours)`);
       }
       if (world === 'sunset-mesa' && !nodes.has('screen')) problems.push(`${where}: billboard lacks its "screen" empty`);

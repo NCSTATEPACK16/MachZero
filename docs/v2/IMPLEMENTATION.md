@@ -3809,9 +3809,9 @@ SPEC §13 says what and why. This section is the how. The owner picked prototype
 
 ---
 
-## S — Scenery pass on the five 2.0 worlds (designed 2026-12-09) — 📝 PROPOSED, waiting on the owner's approval of this design
+## S — Scenery pass on the five 2.0 worlds (designed 2026-12-09; approved with #63, the defaults taken) — 🟡 BUILT (branch `v2/s-scenery`; waiting on the owner's look approval per world and the device gate)
 
-SPEC §14 says what and why. This section is the how. The owner picked "more scenery, old worlds" on 2026-12-09 and asked to approve a short design before anything is built. **Nothing below is built yet.** One PR, one session, branch `v2/s-scenery`. It is **presentation only**: any sim, track, hazard, save or economy test diff is a bug.
+SPEC §14 says what and why. This section is the how. The owner picked "more scenery, old worlds" on 2026-12-09 and approved this design by merging #63 (no notes, so the defaults below are taken: the chevron boards stay; today's lined props keep their order). **"As built" at the end of this section records what changed while building.** One PR, one session, branch `v2/s-scenery`. It is **presentation only**: any sim, track, hazard, save or economy test diff is a bug.
 
 **Facts checked on 2026-12-09 (`main` at `b0775a5`):**
 - **How scenery is drawn.** Each theme's `buildScenery` (`graphics/themes/<world>.ts`) builds a list of `PropInstance`s once per race. `PropInstancer` (`WorldTheme.ts`) makes one `InstancedMesh` per prop node and material role.
@@ -3907,6 +3907,73 @@ SPEC §14 says what and why. This section is the how. The owner picked "more sce
 - **Clutter at speed.** Props too close or too bright compete with the road and the ships. The 26 m rule and the shots at Med and Low guard it; the lamps' and beacons' neon uses the world's own tints at the existing neon strength, never brighter.
 - **Triangles on the iPhone.** All new instances are drawn every frame (no culling). The budgets are small next to the ships (≤ 25k against about 180k), and the device gate is the check.
 - **Hairpins and crossings.** A point near one leg of the road can be on the other leg's corridor; `nearScatter` checks the whole plan, not the sample it started from.
+
+**As built (branch `v2/s-scenery`, base `main` at `1f10d78`):**
+
+| World | Within 150 m per km, High (before → after) | Med | Low | Draw calls | Triangles added (High / Med / Low) | `props.glb` | New instances |
+|---|---|---|---|---|---|---|---|
+| Neon Bay | 3.3 → **26.2** | 2.4 → 16.2 | 1.0 → **7.4** | +4 | +9.2k / +6.2k / +3.3k | +6.7 KB | 48 lamps, 24 signs, 24 palms |
+| Sunset Mesa | 12.4 → **34.4** | 8.9 → 22.0 | 5.0 → **11.7** | +3 | +4.7k / +3.2k / +1.7k | +5.7 KB | 20 chevron boards, 60 boulders, 16 cacti |
+| Cryo Station | 9.9 → **36.1** | 6.0 → 23.5 | 3.3 → **12.0** | +3 | +8.1k / +5.7k / +2.8k | +6.2 KB | 60 ice shard clusters, 30 containers, 6 spires |
+| Jade Ruins | 12.3 → **21.1** | 9.2 → 15.4 | 4.9 → **8.0** | +2 | +2.6k / +1.8k / +0.9k (plus 43 outcrop rocks) | +3.6 KB | 39 lanterns, 4 statues |
+| Orbital Ring | 3.9 → **21.3** | 2.8 → 14.6 | 1.6 → **7.3** | +4 | +10.3k / +7.2k / +3.6k | +8.1 KB | 55 beacons, 30 cargo pods, 6 modules, 6 dishes |
+
+`props.glb` grows by 30.3 KB in all. Every row is checked by `graphics/themes/__tests__/scenery.test.ts`.
+
+**App JS: +3.7 KB gzip, over the designed 3 KB.** The owner raised `check-size`'s S line to 4 KB on 2026-12-10.
+- **Measured against `main` at `1f10d78`** (458,707 bytes gzip), by building each side. Total app JS is 451.7 of 600 KB.
+- **Where it goes:** the shared helpers (`lineTrack`, `nearScatter`, `strideOrder` and the rest) take about 1.5 KB. Each world's dressing takes 0.34 KB (Neon Bay) to 0.62 KB (Sunset Mesa).
+- **Squeezing doesn't pay:**
+  - a shared preamble for the five themes grew the bundle by 0.1 KB, since gzip had already folded the repetition;
+  - dropping the test-only `sceneryLayout` saved 26 bytes.
+
+  Fitting under 3 KB would have meant dropping whole features, such as Cryo Station's container yards and Sunset Mesa's chevron boards.
+
+- **The helpers** (`WorldTheme.ts`): `lineTrack`, `nearScatter`, `strideOrder` and `takenFrom`, as designed. Additions:
+  - **`LinePost.deckY`**: the road's height beside a post, using its raised edge on a banked corner. The lamps and lanterns are measured from it, so on a banked corner a lamp stays 10 m above the deck beside it.
+  - **`lineTrack`'s `floating` option** and **`nearestTrack3d`**: floating posts (Orbital Ring's beacons) are checked for clearance in 3D, and only a blocked post is dropped, not its pair. Orbital Ring's loop sweeps about 30 m sideways as it climbs, so beside it one side of each pair is the loop's other half.
+  - **`strideOrder`**: the plan's bit-reversed order left gaps up to 2.2× the mean on Low. It now spaces Low's share by arithmetic and fills Med's into the largest gaps. The test holds every n from 6 to 160 within 1.5× on Low and on Med.
+  - **`WorldTheme.sceneryLayout`**: each theme exposes its prop layout for tests and tools. Building the scenery does not use it.
+- **Today's props are pinned.** Each world's layout before §S is hashed in the test, and the new instances come after it from a second random stream. Neon Bay's skyline generator became a pure function (`skylinePlan`, so the signs can keep clear of its towers). Its output is pinned too, and is unchanged.
+- **Deviations from the design tables, each to keep the 26 m rule or a count:**
+  - **Neon Bay's lamps:**
+    - a pair every **140 m at 33–37 m** (designed: 160 m, 30–36 m);
+    - the arm reaches 5.5 m toward the road, and skipping the corkscrew left only 44 lamps at 160 m.
+  - **Sunset Mesa's chevron boards carry their own pole** (stretched like the pylons, with the board modelled 1.6 m tall so it ends up about 4 m), instead of a `pylon_0` stilt.
+    - Stilts would have been extra pylons after today's, and Low draws only the first 35% of the pylons, so Low would have shown boards without stilts.
+    - Boards stand only where the road curves their bend's way: in a chicane, the next bend's side is not this bend's outside.
+    - That leaves **20 boards** on 7 bends (designed: at most 40).
+  - **Jade Ruins' lanterns at 31–35 m** (designed: 28–34 m).
+    - Each pillar's edge (2.5 m) stays outside 26 m on the inside of bends.
+    - Lanterns keep clear of the glyph panels, which leaves **39** (designed: about 48).
+    - They glow in the world's two jade greens.
+  - **Orbital Ring's beacons at 29–33 m** (designed: 26–32 m), since the neon ring reaches 2.2 m.
+    - Stations at a rib are skipped, which leaves **55** (designed: about 70).
+- **Extra copies of today's props** (palms, cacti, ice spires, statues, modules, dishes) come after today's in each prop's list. Low and Med therefore draw today's copies first, and the new ones show mostly on High. The Low numbers above come from the new prop types.
+- **The road runs 72–116 m above each world's floor** (measured here). So:
+  - **the props that line it rise from the floor to the deck:** Neon Bay's lamps, Sunset Mesa's boards, and Jade Ruins' lanterns on their pillars;
+  - **Orbital Ring's beacons float beside it;**
+  - **Sunset Mesa's boulders and Cryo Station's ice and containers lie on the floor,** about 80 m below the road. They read as ground detail streaming past below the road, not at eye level, and the owner judges that from the shots.
+- **Flat features are closed solids** (`slab` in `build_props.py`). A quad added with both windings keeps only one face, and its facing would be left to chance.
+- **The Blender here** was the PyPI `bpy` 5.2.0 module through a small stand-in for the binary, as in §X7. Rebuilt unchanged, the five `props.glb` files came out byte-identical first.
+- **Shots and perf in one commit after the five worlds.** On this CPU-only container each set of shots takes about 40 minutes and blocks rebuilding, so the after shots of all five came from one build.
+  - Shots: `docs/v2/shots/s/<world>-{med,low}-{before,after}.jpg`, 4 s into a race.
+  - Earlier views from the design: `<world>-med-design.jpg`.
+
+**Perf audit after** (`node scripts/perf-desktop.mjs --audit --world <id> --quality high,low --seconds 12`, 8 ships, SwiftShader; counts, not frame times; before is the table at the top of this section):
+
+| World | Scenery group (High / Low) | Whole frame (High / Low) | Triangles (High / Low) |
+|---|---|---|---|
+| Neon Bay | 22 → 25 / 22 → 25 | 171 → 174 / 149 → 153 | 183k → 193k / 132k → 136k |
+| Sunset Mesa | 19 → 21 / 18 → 21 | 166 → 169 / 143 → 147 | 182k → 187k / 131k → 133k |
+| Cryo Station | 17 → 20 / 18 → 20 | 163 → 166 / 146 → 149 | 162k → 170k / 141k → 144k |
+| Jade Ruins | 21 → 23 / 22 → 23 | **186 → 188** / 172 → 174 | **221k → 224k** / 164k → 166k |
+| Orbital Ring | 15 → 18 / 15 → 18 | 163 → 166 / 132 → 146 | 184k → 194k / 132k → 138k |
+
+- **Every world is within its draw-call budget.** The scenery group is counted from the grid frame.
+- **A prop type off screen costs no call,** so the counts here can sit below the role totals in the test.
+- **Orbital Ring's Low whole frame** is the race median, which moves with what is on screen. Its grid frame is 145, against +3 for the scenery.
+- **Jade Ruins is still the heaviest frame.** Frame times on SwiftShader say nothing about a device, so the device gate is the owner's.
 
 ---
 
