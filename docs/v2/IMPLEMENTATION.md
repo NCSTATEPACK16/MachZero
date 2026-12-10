@@ -225,7 +225,20 @@ What M0 delivered, so later milestones can rely on it:
   - Music volume shows only with the `music` flag (M6).
   - `touchSteer` is stored but has no UI until M7.
   - Comfort colour-blind mode covers the energy bar; M7 extends it to track markers.
-- **Not done:** the optional separate-WASM Rapier task. The Rapier budget stays at 1.7 MB.
+- **Not done in M0:** the optional separate-WASM Rapier task. The Rapier budget stayed at 1.7 MB until it was built on 2026-12-10 (below).
+- **Built 2026-12-10 (branch `v2/rapier-wasm`): Rapier's WASM as its own file.**
+  - **How:**
+    - The app build and the dev server alias `@dimforge/rapier3d-compat` to `src/physics/rapierWeb.ts`, which re-exports the non-compat `@dimforge/rapier3d` of the same version, so the game's imports are unchanged.
+    - A small plugin in `vite.config.ts` (`rapier-wasm`, not `vite-plugin-wasm`) serves the package's `import * as wasm from './rapier_wasm3d_bg.wasm'`. It exports live bindings that `init()` fills once it has fetched the file and instantiated it with the bindings' module as its only import.
+    - Nothing is fetched or compiled before the first race (or the first-launch benchmark) creates physics, as with the compat `init()`.
+    - The file compiles as it streams in where it is served as `application/wasm`, as on Netlify and `vite preview`. Elsewhere, such as a WebView with another type, it falls back to download-then-compile; the fallback was checked by serving it as `application/octet-stream`.
+  - **Tests unchanged:** Vitest keeps the compat package in Node.
+  - **`rapierSplit.test.ts`** checks three things:
+    - both packages are at the same version;
+    - their `.wasm` files are byte-identical, so the sims test the physics the app ships;
+    - the plugin's way of instantiating matches what the bindings expect.
+  - **Sizes:** Rapier 1,605.7 → **1,201.9 KB gzip** (JS 52.7 KB plus `.wasm` 1,149.1 KB), so 404 KB less to download.
+  - **Budget:** `check-size` counts the JS and the `.wasm` together, against the planned **1.2 MB**. It fails if the `.wasm` is missing or Rapier's JS passes 100 KB gzip (the base64 back in the bundle). App JS is unchanged.
 - **AI fix found by the 8-ship sim:** each AI keeps to its own side of the rival it avoids (`AIDriver`, avoidance block).
 - **Input:** `InputManager` ignores key events whose event path contains `[data-ui-root]` or a text field. The menu UI handles its own keyboard focus; gamepad input reaches the UI through `App.navHandler`.
 
