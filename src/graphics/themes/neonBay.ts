@@ -10,7 +10,7 @@ import type { TrackData } from '../../core/contracts';
 import { Rng } from '../../core/rng';
 import { FOG_GLSL, type FogUniforms } from '../shaders/fog';
 import type { EnvFxSpec } from '../envfx/EnvFxSpec';
-import { PropInstancer, nearestTrack, placement, planBounds, trackPlan, type PropInstance, type ThemeLighting, type WorldTheme } from './WorldTheme';
+import { PropInstancer, lineTrack, nearScatter, nearestTrack, placement, planBounds, strideOrder, takenFrom, trackPlan, type PropInstance, type ThemeLighting, type WorldTheme } from './WorldTheme';
 
 const SKY_RADIUS = 6000;
 
@@ -283,6 +283,61 @@ function smooth01(e0: number, e1: number, x: number): number {
 
 const NEON_TINTS = [PALETTE.cyan, PALETTE.magenta, PALETTE.violet, PALETTE.amber];
 
+/**
+ * The procedural skyline's boxes for a track (deterministic): towers clustered in districts, at least 80 m plus
+ * three quarters of their width from the road, low near it and tall far out.
+ */
+export function skylinePlan(track: TrackData): { matrices: THREE.Matrix4[]; tints: number[]; seeds: number[] } {
+  const rng = new Rng((track.seed * 2654435761) ^ 0x51ed270b);
+  const step = 4;
+  const pts: number[] = [];
+  for (let i = 0; i < track.samples.length; i += step) pts.push(track.samples[i].position.x, track.samples[i].position.z);
+  const n = pts.length / 2;
+
+  const maxTowers = 950;
+  const attempts = 9000;
+  const spread = 3000;
+  const matrices: THREE.Matrix4[] = [];
+  const tints: number[] = [];
+  const seeds: number[] = [];
+  const pos = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+  const scl = new THREE.Vector3();
+  const yAxis = new THREE.Vector3(0, 1, 0);
+  const color = new THREE.Color();
+
+  for (let k = 0; k < attempts && matrices.length < maxTowers; k++) {
+    const x = rng.range(-spread, spread);
+    const z = rng.range(-spread, spread);
+    const w = rng.range(12, 44);
+    const d = rng.range(12, 44);
+    const clear = 80 + 0.75 * Math.max(w, d);
+    let dMin2 = Infinity;
+    for (let i = 0; i < n; i++) {
+      const dx = pts[i * 2] - x;
+      const dz = pts[i * 2 + 1] - z;
+      const dd = dx * dx + dz * dz;
+      if (dd < dMin2) dMin2 = dd;
+    }
+    const dMin = Math.sqrt(dMin2);
+    if (dMin < clear) continue;
+    // "districts": towers cluster where a smooth field is high
+    const field = 0.5 + 0.5 * (Math.sin(x * 0.0021 + 1.3) * Math.sin(z * 0.0019 + 0.7) + 0.5 * Math.sin((x + z) * 0.004 + 2.1)) / 1.5;
+    if (rng.next() > 0.2 + 0.85 * field) continue;
+    const prox = smooth01(clear, clear + 650, dMin);
+    const h = (26 + Math.pow(rng.next(), 2.1) * 290) * (0.22 + 0.78 * prox) * (0.6 + 0.6 * field);
+    pos.set(x, CONFIG.GROUND_Y - 1, z);
+    quat.setFromAxisAngle(yAxis, rng.range(0, Math.PI));
+    scl.set(w, h, d);
+    matrices.push(new THREE.Matrix4().compose(pos, quat, scl));
+    color.setHex(TINTS[Math.floor(rng.next() * TINTS.length)]);
+    tints.push(color.r, color.g, color.b);
+    seeds.push(rng.next());
+  }
+  return { matrices, tints, seeds };
+}
+
+
 /** Sky dome, neon grid ground, distant mountains, an instanced procedural skyline and Blender landmarks. */
 export class NeonBayTheme implements WorldTheme {
   readonly id = 'neon-bay';
@@ -514,6 +569,49 @@ export class NeonBayTheme implements WorldTheme {
       const j = Math.floor(rng.next() * (i + 1));
       [out[i], out[j]] = [out[j], out[i]];
     }
+    return [...out, ...this.nearDressing(track, out)];
+  }
+
+  /**
+   * §S: dressing near the road, from its own random stream and after today's props (which do not move):
+   * streetlights lining the road, tall neon signs beside it, and more palms closer in.
+   */
+  private nearDressing(track: TrackData, old: readonly PropInstance[]): PropInstance[] {
+    const rng = new Rng((track.seed ^ 0x5ce4e5e1) >>> 0);
+    const plan = trackPlan(track);
+    const taken = takenFrom(old, { tower_0: 30, tower_1: 25, tower_2: 35, pyramid_0: 60, palm_0: 4, palm_1: 4, palm_2: 4 });
+    // The skyline's boxes near the road (half their diagonal).
+    for (const m of skylinePlan(track).matrices) {
+      const e = m.elements;
+      const w = Math.hypot(e[0], e[1], e[2]);
+      const d = Math.hypot(e[8], e[9], e[10]);
+      if (nearestTrack(plan, e[12], e[14]).dist < 260) taken.push({ x: e[12], z: e[14], r: 0.71 * Math.max(w, d) });
+    }
+    const out: PropInstance[] = [];
+    const tint = () => new THREE.Color(NEON_TINTS[Math.floor(rng.next() * NEON_TINTS.length)]);
+
+    // Streetlights: a pair every 140 m, from the ground to 10 m above the deck beside them, the arm reaching toward the road.
+    const pairs = lineTrack(track, rng, { spacing: 140, lateral: [33, 37], sides: 'both', plan });
+    for (const i of strideOrder(pairs.length)) {
+      const t = tint();
+      for (const p of pairs[i]) {
+        const height = p.deckY + 10 - CONFIG.GROUND_Y;
+        const yaw = Math.atan2(p.right.z * p.side, -p.right.x * p.side);
+        out.push({ prop: 'lamp_0', matrix: placement(p.position.x, CONFIG.GROUND_Y, p.position.z, yaw, 1.2, height / 37, 1.2), neon: t });
+        taken.push({ x: p.position.x, z: p.position.z, r: 2 });
+      }
+    }
+
+    // Tall neon signs beside the road, the panel at about deck height, facing the oncoming ships.
+    for (const s of nearScatter(track, plan, rng, { count: 24, clear: [40, 150], footprint: 6.5, scale: [1, 1], taken })) {
+      const f = track.sampleAt(s.u).forward;
+      const scale = (s.y + rng.range(-4, 12) - CONFIG.GROUND_Y) / 72;
+      out.push({ prop: 'sign_0', matrix: placement(s.x, CONFIG.GROUND_Y, s.z, Math.atan2(-f.x, -f.z) + rng.range(-0.35, 0.35), scale), neon: tint() });
+    }
+
+    // More palms, closer in.
+    const palms = nearScatter(track, plan, rng, { count: 24, clear: [35, 150], footprint: 4, scale: [2.6, 3.8], taken });
+    palms.forEach((s, k) => out.push({ prop: `palm_${k % 3}`, matrix: placement(s.x, CONFIG.GROUND_Y - 1, s.z, rng.range(0, Math.PI * 2), s.scale), neon: tint() }));
     return out;
   }
 
@@ -549,52 +647,7 @@ export class NeonBayTheme implements WorldTheme {
       this.towers.dispose();
       this.towers = null;
     }
-    const rng = new Rng((track.seed * 2654435761) ^ 0x51ed270b);
-    const step = 4;
-    const pts: number[] = [];
-    for (let i = 0; i < track.samples.length; i += step) pts.push(track.samples[i].position.x, track.samples[i].position.z);
-    const n = pts.length / 2;
-
-    const maxTowers = 950;
-    const attempts = 9000;
-    const spread = 3000;
-    const matrices: THREE.Matrix4[] = [];
-    const tints: number[] = [];
-    const seeds: number[] = [];
-    const pos = new THREE.Vector3();
-    const quat = new THREE.Quaternion();
-    const scl = new THREE.Vector3();
-    const yAxis = new THREE.Vector3(0, 1, 0);
-    const color = new THREE.Color();
-
-    for (let k = 0; k < attempts && matrices.length < maxTowers; k++) {
-      const x = rng.range(-spread, spread);
-      const z = rng.range(-spread, spread);
-      const w = rng.range(12, 44);
-      const d = rng.range(12, 44);
-      const clear = 80 + 0.75 * Math.max(w, d);
-      let dMin2 = Infinity;
-      for (let i = 0; i < n; i++) {
-        const dx = pts[i * 2] - x;
-        const dz = pts[i * 2 + 1] - z;
-        const dd = dx * dx + dz * dz;
-        if (dd < dMin2) dMin2 = dd;
-      }
-      const dMin = Math.sqrt(dMin2);
-      if (dMin < clear) continue;
-      // "districts": towers cluster where a smooth field is high
-      const field = 0.5 + 0.5 * (Math.sin(x * 0.0021 + 1.3) * Math.sin(z * 0.0019 + 0.7) + 0.5 * Math.sin((x + z) * 0.004 + 2.1)) / 1.5;
-      if (rng.next() > 0.2 + 0.85 * field) continue;
-      const prox = smooth01(clear, clear + 650, dMin);
-      const h = (26 + Math.pow(rng.next(), 2.1) * 290) * (0.22 + 0.78 * prox) * (0.6 + 0.6 * field);
-      pos.set(x, CONFIG.GROUND_Y - 1, z);
-      quat.setFromAxisAngle(yAxis, rng.range(0, Math.PI));
-      scl.set(w, h, d);
-      matrices.push(new THREE.Matrix4().compose(pos, quat, scl));
-      color.setHex(TINTS[Math.floor(rng.next() * TINTS.length)]);
-      tints.push(color.r, color.g, color.b);
-      seeds.push(rng.next());
-    }
+    const { matrices, tints, seeds } = skylinePlan(track);
 
     const geo = new THREE.BoxGeometry(1, 1, 1);
     geo.translate(0, 0.5, 0);

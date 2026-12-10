@@ -216,6 +216,8 @@ export interface LinePost {
   lateral: number;
   /** World position at the road's height (the deck point + right × side × lateral). */
   position: THREE.Vector3;
+  /** The road's height beside the post: its centre, or its edge on the post's side where that is higher (banked corners). */
+  deckY: number;
   /** The road's frame at d. */
   forward: THREE.Vector3;
   right: THREE.Vector3;
@@ -270,6 +272,7 @@ export function lineTrack(track: TrackData, rng: Rng, opts: LineTrackOptions): L
         side,
         lateral,
         position: s.position.clone().addScaledVector(s.right, side * lateral),
+        deckY: s.position.y + Math.max(0, s.right.y * side * track.halfWidth),
         forward: s.forward.clone(),
         right: s.right.clone(),
         up: s.up.clone(),
@@ -303,6 +306,8 @@ export interface NearScatterOptions {
 export interface NearSpot {
   x: number;
   z: number;
+  /** Where along the lap (0..1) the spot was sampled from (a cluster's members share their centre's). */
+  u: number;
   /** Height of the nearest centre-line point. */
   y: number;
   scale: number;
@@ -322,28 +327,29 @@ export function nearScatter(track: TrackData, plan: Float64Array, rng: Rng, opts
   const gap = opts.gap ?? 6;
   const [cMin, cMax] = opts.cluster ?? [1, 1];
   const spread = opts.spread ?? 18;
-  const tryAt = (x: number, z: number, scale: number): boolean => {
+  const tryAt = (x: number, z: number, scale: number, u: number): boolean => {
     const r = opts.footprint * scale;
     const { dist, y } = nearestTrack(plan, x, z);
     if (dist < opts.clear[0] + r || dist > opts.clear[1]) return false;
     if (opts.taken.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + r + gap)) return false;
     opts.taken.push({ x, z, r });
-    out.push({ x, z, y, scale, dist });
+    out.push({ x, z, u, y, scale, dist });
     return true;
   };
   const maxTries = opts.count * NEAR_SCATTER_TRIES;
   for (let tries = 0; tries < maxTries && out.length < opts.count; tries++) {
-    const s = track.sampleAt(rng.next());
+    const u = rng.next();
+    const s = track.sampleAt(u);
     const side = rng.next() < 0.5 ? -1 : 1;
     const lat = side * rng.range(opts.clear[0], opts.clear[1]);
     const x = s.position.x + s.right.x * lat;
     const z = s.position.z + s.right.z * lat;
-    if (!tryAt(x, z, rng.range(opts.scale[0], opts.scale[1]))) continue;
+    if (!tryAt(x, z, rng.range(opts.scale[0], opts.scale[1]), u)) continue;
     const members = rng.int(cMin, cMax) - 1;
     for (let m = 0, t = 0; m < members && t < members * 6 && out.length < opts.count; t++) {
       const a = rng.range(0, Math.PI * 2);
       const rr = rng.range(spread * 0.3, spread);
-      if (tryAt(x + Math.cos(a) * rr, z + Math.sin(a) * rr, rng.range(opts.scale[0], opts.scale[1]))) m++;
+      if (tryAt(x + Math.cos(a) * rr, z + Math.sin(a) * rr, rng.range(opts.scale[0], opts.scale[1]), u)) m++;
     }
   }
   return out;

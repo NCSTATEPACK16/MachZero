@@ -5,7 +5,9 @@
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../../../core/rng';
 import { DENSITY_STEPS, NEAR_SCATTER_TRIES, lineTrack, nearScatter, nearestTrack, strideOrder, trackPlan, type TakenSpot } from '../WorldTheme';
-import { OLD_WORLDS, layoutHash, propRoles, worldLayout, worldTrack, type OldWorld } from './sceneryFixtures';
+import * as THREE from 'three';
+import { skylinePlan } from '../neonBay';
+import { OLD_WORLDS, layoutHash, propDrawCalls, propRoles, propsPerKm, worldLayout, worldTrack, type OldWorld } from './sceneryFixtures';
 
 /** Nothing new comes closer to the centre line than this (m; the road is 28 m wide). */
 const NEAR_LIMIT = 26;
@@ -25,6 +27,12 @@ describe('today\'s props do not move (§S decision 3)', () => {
     const { count, hash } = BEFORE[world];
     expect(layout.length).toBeGreaterThanOrEqual(count);
     expect(layoutHash(layout.slice(0, count))).toBe(hash);
+  });
+
+  it('Neon Bay\'s procedural skyline is unchanged (its generator became a pure function for §S)', () => {
+    const p = skylinePlan(worldTrack('neon-bay'));
+    const hash = p.matrices.map((m) => m.elements.map((e) => Math.round(e * 1000))).flat().reduce((a, b) => (a * 31 + b) | 0, 7);
+    expect([p.matrices.length, hash, p.tints.length, p.seeds.reduce((a, b) => a + b, 0).toFixed(9)]).toEqual([950, -817207040, 2850, '478.118182757']);
   });
 
   it('the layouts are deterministic per track', () => {
@@ -206,4 +214,124 @@ it('the shared helpers allocate nothing per frame (they are build-time only: no 
     const update = src.slice(src.indexOf('  update('), src.indexOf('\n  }\n', src.indexOf('  update(')));
     expect(update).not.toMatch(/lineTrack|nearScatter|strideOrder/);
   }
+});
+
+// ---------------------------------------------------------------------------
+// Each world's dressing (§S steps 3–7): one world per commit
+// ---------------------------------------------------------------------------
+
+/** The worlds dressed so far. */
+const DRESSED: OldWorld[] = ['neon-bay'];
+
+/** §S "Budgets" (per world, every preset). */
+const BUDGET: Record<OldWorld, { calls: number; tris: number; glbGrowth: number }> = {
+  'neon-bay': { calls: 4, tris: 25_000, glbGrowth: 25 * 1024 },
+  'sunset-mesa': { calls: 3, tris: 25_000, glbGrowth: 25 * 1024 },
+  'cryo-station': { calls: 3, tris: 25_000, glbGrowth: 25 * 1024 },
+  'jade-ruins': { calls: 2, tris: 15_000, glbGrowth: 20 * 1024 },
+  'orbital-ring': { calls: 4, tris: 25_000, glbGrowth: 25 * 1024 },
+};
+/** props.glb on `main` before §S (bytes). */
+const GLB_BEFORE: Record<OldWorld, number> = { 'neon-bay': 36616, 'sunset-mesa': 79892, 'cryo-station': 47560, 'jade-ruins': 46796, 'orbital-ring': 45336 };
+/** Props within 150 m of the road per km: at least this many on High and on Low (§14.2). */
+const PER_KM = { high: 20, low: 7 };
+/**
+ * How far each new instance reaches from its origin in plan at scale 1 (m), for the 26 m rule: the lamp's arm,
+ * a sign's panel, a palm's fronds, a cargo pod's length (it turns at random), and so on.
+ */
+const REACH: Record<string, number> = {
+  lamp_0: 4.6, sign_0: 4.4, palm_0: 4, palm_1: 4, palm_2: 4,
+  boulder_0: 5, chevron_0: 5.2, cactus_0: 2, cactus_1: 2, pylon_0: 2.4,
+  icerock_0: 8, crate_0: 6.5, spire_1: 9,
+  lantern_0: 1.4, statue_0: 3,
+  beacon_0: 1.8, cargo_0: 10, module_0: 20, dish_0: 9,
+};
+
+type Report = Record<string, number>;
+let report: Report | null = null;
+async function triangles(world: OldWorld, prop: string): Promise<number> {
+  if (!report) {
+    const mod = (await import(/* @vite-ignore */ `${'../../../../scripts/check-assets.mjs'}`)) as { checkAssets(): Promise<{ report: Report }> };
+    report = (await mod.checkAssets()).report;
+  }
+  const n = report[`${world}/${prop}`];
+  if (n === undefined) throw new Error(`no triangle count for ${world}/${prop}`);
+  return n;
+}
+
+describe.each(DRESSED)('%s dressing (§S)', (world) => {
+  const layout = worldLayout(world);
+  const head = layout.slice(0, BEFORE[world].count);
+  const tail = layout.slice(BEFORE[world].count);
+  const oldProps = new Set(head.map((p) => p.prop));
+  const newTypes = [...new Set(tail.map((p) => p.prop))].filter((p) => !oldProps.has(p));
+
+  it('adds dressing after today\'s props', () => {
+    expect(tail.length).toBeGreaterThan(0);
+  });
+
+  it(`adds at most its draw calls (one per role of each new prop type), at most its triangles on High, and props.glb grows within budget`, async () => {
+    const calls = newTypes.reduce((a, p) => a + propDrawCalls(world, p), 0);
+    expect(calls).toBeLessThanOrEqual(BUDGET[world].calls);
+    let tris = 0;
+    for (const p of tail) tris += await triangles(world, p.prop);
+    expect(tris).toBeLessThanOrEqual(BUDGET[world].tris);
+    const { statSync } = await import('node:fs');
+    expect(statSync(`public/game/worlds/${world}/props.glb`).size - GLB_BEFORE[world]).toBeLessThanOrEqual(BUDGET[world].glbGrowth);
+  });
+
+  it(`has at least ${PER_KM.high} props per km within 150 m of the road on High and ${PER_KM.low} on Low`, () => {
+    expect(propsPerKm(world, layout, 1)).toBeGreaterThanOrEqual(PER_KM.high);
+    expect(propsPerKm(world, layout, DENSITY_STEPS[0])).toBeGreaterThanOrEqual(PER_KM.low);
+  });
+
+  it(`puts nothing new within ${NEAR_LIMIT} m of any part of the road, at each instance's scale`, () => {
+    const fine = trackPlan(worldTrack(world), 1);
+    for (const p of tail) {
+      const e = p.matrix.elements;
+      const reach = (REACH[p.prop] ?? Number.NaN) * Math.hypot(e[0], e[1], e[2]);
+      expect(nearestTrack(fine, e[12], e[14]).dist - reach, `${p.prop} at ${e[12].toFixed(0)}, ${e[14].toFixed(0)}`).toBeGreaterThanOrEqual(NEAR_LIMIT);
+    }
+  });
+
+  it('is deterministic per track', () => {
+    expect(layoutHash(worldLayout(world))).toBe(layoutHash(layout));
+  });
+});
+
+describe('Neon Bay (§S step 3)', () => {
+  const layout = worldLayout('neon-bay').slice(BEFORE['neon-bay'].count);
+  const of = (prop: string) => layout.filter((p) => p.prop === prop);
+
+  it('streetlights line the road in pairs, rising 10 m above the deck, arms toward the road; Low keeps an even rhythm', () => {
+    const lamps = of('lamp_0');
+    expect(lamps.length).toBeGreaterThanOrEqual(46); // "about 50" (§S)
+    expect(lamps.length % 2).toBe(0);
+    const track = worldTrack('neon-bay');
+    const plan = trackPlan(track, 1);
+    for (const l of lamps) {
+      const e = l.matrix.elements;
+      // 10 m above the road beside it: its centre, or its raised edge on a banked corner (at most half the road's width up).
+      const top = e[13] + 37 * Math.hypot(e[4], e[5], e[6]);
+      const { y } = nearestTrack(plan, e[12], e[14]);
+      expect(top - y).toBeGreaterThanOrEqual(10 - 0.5);
+      expect(top - y).toBeLessThanOrEqual(10 + track.halfWidth);
+      // The arm (+X) points toward the road: a step along it gets closer.
+      const ax = e[0] / Math.hypot(e[0], e[1], e[2]);
+      const az = e[2] / Math.hypot(e[0], e[1], e[2]);
+      expect(nearestTrack(plan, e[12] + ax * 3, e[14] + az * 3).dist).toBeLessThan(nearestTrack(plan, e[12], e[14]).dist);
+    }
+    // Low draws the first 35%: their stations round the lap leave no gap over twice the mean (the stride keeps 1.5×
+    // between stations; skipped stretches such as the corkscrew and the start straight add the rest).
+    const low = lamps.slice(0, Math.round(lamps.length * DENSITY_STEPS[0]));
+    const at = [...new Set(low.map((l) => Math.round(track.project(new THREE.Vector3(l.matrix.elements[12], track.sampleAt(0).position.y, l.matrix.elements[14])).u * track.length / 10)))].sort((a, b) => a - b);
+    const gaps = at.map((d, i) => ((at[(i + 1) % at.length] - d + track.length / 10) % (track.length / 10)));
+    const mean = track.length / 10 / at.length;
+    expect(Math.max(...gaps) / mean).toBeLessThanOrEqual(2);
+  });
+
+  it('24 signs and 24 more palms, closer in than today\'s', () => {
+    expect(of('sign_0').length).toBe(24);
+    expect(of('palm_0').length + of('palm_1').length + of('palm_2').length).toBe(24);
+  });
 });
