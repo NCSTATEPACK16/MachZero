@@ -12,7 +12,7 @@ import type { TrackData } from '../../core/contracts';
 import { Rng } from '../../core/rng';
 import { FOG_GLSL, type FogUniforms } from '../shaders/fog';
 import type { EnvFxSpec } from '../envfx/EnvFxSpec';
-import { PropInstancer, nearestTrack, placement, planBounds, trackPlan, type PropInstance, type ThemeLighting, type WorldTheme } from './WorldTheme';
+import { PropInstancer, lineTrack, nearScatter, nearestTrack, placement, planBounds, strideOrder, takenFrom, trackPlan, type PropInstance, type ThemeLighting, type WorldTheme } from './WorldTheme';
 
 const SKY_RADIUS = 6000;
 
@@ -206,6 +206,11 @@ const NEON_TINTS = [0x2bffa8, 0xffd23a, 0xb04dff, 0x7dff3a];
 /** Canopy trees: crowns of three crossed leaf cards on dark trunks. */
 const TREE_COUNT = 420;
 const GLYPH_COUNT = 34;
+/** §S: the stone lanterns' scale, and the radius of the karst pillar each stands on (m). */
+const LANTERN_SCALE = 1.1;
+const LANTERN_PILLAR = 2.5;
+/** The lanterns' jade glow (the world's two greens). */
+const JADE_GLOW = [0x2bffa8, 0x7dff3a];
 const FIREFLY_COUNT = 1800;
 
 export class JadeRuinsTheme implements WorldTheme {
@@ -472,6 +477,48 @@ export class JadeRuinsTheme implements WorldTheme {
     for (let i = out.length - 1; i > 0; i--) {
       const j = Math.floor(rng.next() * (i + 1));
       [out[i], out[j]] = [out[j], out[i]];
+    }
+    return [...out, ...this.nearDressing(track, out)];
+  }
+
+  /**
+   * §S: dressing near the road, from its own random stream and after today's props (which do not move): stone
+   * lanterns on karst pillars beside the road (the lamp at about deck height), and more statues close in. Their
+   * pillars join the outcrop rocks (no new draw call).
+   */
+  private nearDressing(track: TrackData, old: readonly PropInstance[]): PropInstance[] {
+    const rng = new Rng((track.seed ^ 0x4cf5ad43) >>> 0);
+    const plan = trackPlan(track);
+    const taken = takenFrom(old, { temple_0: 70, temple_1: 45, column_0: 4, column_1: 6, column_2: 6, statue_0: 6, fern_0: 10, fern_1: 14 });
+    // The glyph panels hover at these stations (alternate sides, 22–30 m out): keep the lanterns clear of them.
+    for (let i = 0; i < GLYPH_COUNT; i++) {
+      const s = track.sampleAt(((i + 0.5) / GLYPH_COUNT) % 1);
+      const lat = (i % 2 ? 1 : -1) * 26;
+      taken.push({ x: s.position.x + s.right.x * lat, z: s.position.z + s.right.z * lat, r: 9 });
+    }
+    const out: PropInstance[] = [];
+    const tint = () => new THREE.Color(NEON_TINTS[Math.floor(rng.next() * NEON_TINTS.length)]);
+
+    // Lanterns: one every 100 m on alternating sides, on a pillar, the lamp (9.4–11.6 m up the post) at the deck.
+    const posts = lineTrack(track, rng, { spacing: 100, lateral: [31, 35], sides: 'alternate', plan }).map(([p]) => p);
+    const kept = posts.filter(
+      (p) =>
+        nearestTrack(plan, p.position.x, p.position.z).dist >= 26 + LANTERN_PILLAR + 1 && // the pillar's edge, on the inside of a bend too
+        !taken.some((t) => Math.hypot(t.x - p.position.x, t.z - p.position.z) < t.r + LANTERN_PILLAR + 2),
+    );
+    for (const i of strideOrder(kept.length)) {
+      const p = kept[i];
+      const base = p.deckY - 10.5 * LANTERN_SCALE;
+      out.push({ prop: 'lantern_0', matrix: placement(p.position.x, base, p.position.z, Math.atan2(p.forward.x, p.forward.z), LANTERN_SCALE), neon: new THREE.Color(JADE_GLOW[i % 2]) });
+      this.outcrops.push({ x: p.position.x, z: p.position.z, top: base, r: LANTERN_PILLAR });
+      taken.push({ x: p.position.x, z: p.position.z, r: LANTERN_PILLAR });
+    }
+
+    // More statues close in, on their own pillars a little below the deck, as today's.
+    for (const s of nearScatter(track, plan, rng, { count: 4, clear: [30, 60], footprint: 6, scale: [1, 1.6], taken })) {
+      const base = s.y - 10;
+      out.push({ prop: 'statue_0', matrix: placement(s.x, base, s.z, rng.range(0, Math.PI * 2), s.scale), neon: tint() });
+      this.outcrops.push({ x: s.x, z: s.z, top: base, r: 6 * s.scale * 1.25 });
     }
     return out;
   }

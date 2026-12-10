@@ -9,6 +9,8 @@ import * as THREE from 'three';
 import { skylinePlan } from '../neonBay';
 import { tightBends } from '../sunsetMesa';
 import { CONFIG } from '../../../core/config';
+import { createFogUniforms } from '../../shaders/fog';
+import { createTheme } from '..';
 import { OLD_WORLDS, layoutHash, propDrawCalls, propRoles, propsPerKm, worldLayout, worldTrack, type OldWorld } from './sceneryFixtures';
 
 /** Nothing new comes closer to the centre line than this (m; the road is 28 m wide). */
@@ -223,7 +225,7 @@ it('the shared helpers allocate nothing per frame (they are build-time only: no 
 // ---------------------------------------------------------------------------
 
 /** The worlds dressed so far. */
-const DRESSED: OldWorld[] = ['neon-bay', 'sunset-mesa', 'cryo-station'];
+const DRESSED: OldWorld[] = ['neon-bay', 'sunset-mesa', 'cryo-station', 'jade-ruins'];
 
 /** §S "Budgets" (per world, every preset). */
 const BUDGET: Record<OldWorld, { calls: number; tris: number; glbGrowth: number }> = {
@@ -403,5 +405,37 @@ describe('Cryo Station (§S step 5)', () => {
     // Rows: most containers have a neighbour 6.5 m away.
     const inRow = ground.filter((c) => ground.some((g) => g !== c && Math.abs(Math.hypot(g.matrix.elements[12] - c.matrix.elements[12], g.matrix.elements[14] - c.matrix.elements[14]) - 6.5) < 0.01));
     expect(inRow.length / ground.length).toBeGreaterThan(0.6);
+  });
+});
+
+describe('Jade Ruins (§S step 6)', () => {
+  const track = worldTrack('jade-ruins');
+  const theme = createTheme('jade-ruins', createFogUniforms(0, 0.001));
+  const layout = theme.sceneryLayout!(track).slice(BEFORE['jade-ruins'].count);
+  const outcrops = (theme as unknown as { outcrops: { x: number; z: number; top: number; r: number }[] }).outcrops;
+  const of = (prop: string) => layout.filter((p) => p.prop === prop);
+
+  it('stone lanterns beside the road, each on a karst pillar, the lamp at about deck height, glowing jade', () => {
+    const lanterns = of('lantern_0');
+    expect(lanterns.length).toBeGreaterThanOrEqual(36);
+    const plan = trackPlan(track, 1);
+    const jade = new Set([0x2bffa8, 0x7dff3a]);
+    for (const l of lanterns) {
+      const e = l.matrix.elements;
+      const scale = Math.hypot(e[4], e[5], e[6]);
+      const lamp = e[13] + 10.5 * scale;
+      const { y } = nearestTrack(plan, e[12], e[14]);
+      expect(lamp - y).toBeGreaterThanOrEqual(-0.5);
+      expect(lamp - y).toBeLessThanOrEqual(track.halfWidth);
+      expect(outcrops.some((o) => Math.hypot(o.x - e[12], o.z - e[14]) < 0.01 && Math.abs(o.top - e[13]) < 0.01)).toBe(true);
+      expect(jade.has(l.neon!.getHex())).toBe(true);
+    }
+  });
+
+  it('4 more statues close in, on their own pillars; the pillars keep the 26 m rule too', () => {
+    expect(of('statue_0').length).toBe(4);
+    const fine = trackPlan(track, 1);
+    const fresh = outcrops.slice(outcrops.length - of('lantern_0').length - 4);
+    for (const o of fresh) expect(nearestTrack(fine, o.x, o.z).dist - o.r).toBeGreaterThanOrEqual(NEAR_LIMIT);
   });
 });
