@@ -7,6 +7,7 @@ import { Rng } from '../../../core/rng';
 import { DENSITY_STEPS, NEAR_SCATTER_TRIES, lineTrack, nearScatter, nearestTrack, strideOrder, trackPlan, type TakenSpot } from '../WorldTheme';
 import * as THREE from 'three';
 import { skylinePlan } from '../neonBay';
+import { tightBends } from '../sunsetMesa';
 import { OLD_WORLDS, layoutHash, propDrawCalls, propRoles, propsPerKm, worldLayout, worldTrack, type OldWorld } from './sceneryFixtures';
 
 /** Nothing new comes closer to the centre line than this (m; the road is 28 m wide). */
@@ -221,7 +222,7 @@ it('the shared helpers allocate nothing per frame (they are build-time only: no 
 // ---------------------------------------------------------------------------
 
 /** The worlds dressed so far. */
-const DRESSED: OldWorld[] = ['neon-bay'];
+const DRESSED: OldWorld[] = ['neon-bay', 'sunset-mesa'];
 
 /** §S "Budgets" (per world, every preset). */
 const BUDGET: Record<OldWorld, { calls: number; tris: number; glbGrowth: number }> = {
@@ -333,5 +334,47 @@ describe('Neon Bay (§S step 3)', () => {
   it('24 signs and 24 more palms, closer in than today\'s', () => {
     expect(of('sign_0').length).toBe(24);
     expect(of('palm_0').length + of('palm_1').length + of('palm_2').length).toBe(24);
+  });
+});
+
+describe('Sunset Mesa (§S step 4)', () => {
+  const track = worldTrack('sunset-mesa');
+  const layout = worldLayout('sunset-mesa').slice(BEFORE['sunset-mesa'].count);
+  const of = (prop: string) => layout.filter((p) => p.prop === prop);
+
+  it('chevron boards stand on the outside of the tight bends, facing the ships, arrows into the turn, the board just above the deck', () => {
+    const bends = tightBends(track);
+    expect(bends.length).toBeGreaterThanOrEqual(4);
+    const boards = of('chevron_0');
+    expect(boards.length).toBeGreaterThanOrEqual(bends.length * 3 - 6);
+    expect(boards.length).toBeLessThanOrEqual(40);
+    const q = new THREE.Quaternion();
+    const pos = new THREE.Vector3();
+    const scl = new THREE.Vector3();
+    for (const b of boards) {
+      b.matrix.decompose(pos, q, scl);
+      const proj = track.project(pos.clone().setY(track.sampleAt(0).position.y));
+      const s = track.sampleAt(proj.u);
+      // The road curves the bend's way where the board stands (not into a chicane's next bend).
+      const bend = { turn: Math.sign(s.curvature) };
+      expect(Math.abs(s.curvature)).toBeGreaterThan(0);
+      // Outside: on the side away from the turn.
+      const lateral = new THREE.Vector3().subVectors(pos, s.position).setY(0).dot(new THREE.Vector3(s.right.x, 0, s.right.z).normalize());
+      expect(Math.sign(lateral)).toBe(-bend.turn);
+      // A face toward the ships; the arrows (slabs through the board, so the same from either face) point into the turn.
+      const front = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+      const arrows = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+      expect(Math.abs(front.dot(s.forward))).toBeGreaterThan(0.7);
+      expect(arrows.dot(s.right) * bend.turn).toBeGreaterThan(0.5);
+      // The board (the top 1.6 m of 37) stands just above the deck.
+      const boardBase = pos.y + 35.4 * scl.y;
+      expect(boardBase - s.position.y).toBeGreaterThan(0);
+      expect(boardBase - s.position.y).toBeLessThan(12 + track.halfWidth);
+    }
+  });
+
+  it('60 boulders in clusters and 16 more cacti', () => {
+    expect(of('boulder_0').length).toBe(60);
+    expect(of('cactus_0').length + of('cactus_1').length).toBe(16);
   });
 });

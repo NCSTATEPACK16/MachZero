@@ -290,17 +290,19 @@ def build_boulder(name, seed):
 
 
 def build_chevron(name):
-    """§S: a corner board for the outside of a tight bend: a chrome panel with two neon chevrons on each face,
-    pointing +X (seen from the -Y face; from the +Y face they point the other way). Base on z = 0; a pylon stilt
-    holds it up at the deck."""
+    """§S: a corner board for the outside of a tight bend, on its own chrome pole: 37 m tall like the pylons (the
+    theme stretches it so the board stands just above the deck; the board is modelled 1.6 m tall so the stretch
+    makes it about 4 m). Two neon chevrons, slabs through the panel, point along +X from either face."""
     pb = PropBuilder(name)
-    w, h, t = 10.0, 4.0, 0.3
-    box(pb, -w / 2, w / 2, -t, t, 0, h, "chrome", (1, 1, 1))
-    # Each bar is one slab through the panel, so it shows on both faces.
+    sq = lambda s: [(-s, -s), (s, -s), (s, s), (-s, s)]  # noqa: E731
+    w, t, z0, h = 10.0, 0.3, 35.4, 1.6
+    frustum(pb, sq(0.35), sq(0.25), 0, z0, "chrome", (1, 1, 1), cap_bottom=True, cap_top=False)
+    box(pb, -w / 2, w / 2, -t, t, z0, z0 + h, "chrome", (1, 1, 1))
     e = t + 0.06
+    lo, mid, hi = z0 + 0.15, z0 + h / 2, z0 + h - 0.15
     for cx in (-1.8, 1.4):
-        slab(pb, [(cx - 1.2, h - 0.5), (cx, h / 2), (cx + 1.0, h / 2), (cx - 0.2, h - 0.5)][::-1], -e, e, "neon", (1, 1, 1))
-        slab(pb, [(cx - 1.2, 0.5), (cx - 0.2, 0.5), (cx + 1.0, h / 2), (cx, h / 2)], -e, e, "neon", (1, 1, 1))
+        slab(pb, [(cx - 1.2, hi), (cx, mid), (cx + 1.0, mid), (cx - 0.2, hi)][::-1], -e, e, "neon", (1, 1, 1))
+        slab(pb, [(cx - 1.2, lo), (cx - 0.2, lo), (cx + 1.0, mid), (cx, mid)], -e, e, "neon", (1, 1, 1))
     return pb.done()
 
 

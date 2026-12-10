@@ -11,7 +11,7 @@ import type { TrackData } from '../../core/contracts';
 import { Rng } from '../../core/rng';
 import { FOG_GLSL, type FogUniforms } from '../shaders/fog';
 import type { EnvFxSpec } from '../envfx/EnvFxSpec';
-import { PropInstancer, nearestTrack, placement, planBounds, trackPlan, type PropInstance, type ThemeLighting, type WorldTheme } from './WorldTheme';
+import { PropInstancer, nearScatter, nearestTrack, placement, planBounds, strideOrder, takenFrom, trackPlan, type PropInstance, type ThemeLighting, type WorldTheme } from './WorldTheme';
 
 const SKY_RADIUS = 6000;
 
@@ -158,6 +158,40 @@ const RIDGE_FRAG = /* glsl */ `
 `;
 
 const NEON_TINTS = [0xff4f6e, 0xffa13a, 0xff2bd6, 0xfff06a];
+
+/** §S: at most this many chevron boards on a lap. */
+const CHEVRON_MAX = 40;
+/** A bend is tight where |curvature| reaches 1 / TIGHT_RADIUS; it runs while |curvature| stays over 1 / BEND_RADIUS. */
+const TIGHT_RADIUS = 350;
+const BEND_RADIUS = 600;
+
+/** The tight bends of a lap: where each one's curvature peaks (m along the lap), its length (m) and its turn (+1 right, -1 left). */
+export function tightBends(track: TrackData): { apex: number; length: number; turn: 1 | -1 }[] {
+  const step = 5;
+  const n = Math.floor(track.length / step);
+  const k = (i: number) => track.sampleAt((((i * step) / track.length) % 1 + 1) % 1).curvature;
+  // Start the scan on a straight so no bend is split across the start line.
+  let i0 = 0;
+  while (i0 < n && Math.abs(k(i0)) > 1 / BEND_RADIUS) i0++;
+  const out: { apex: number; length: number; turn: 1 | -1 }[] = [];
+  for (let j = 0; j < n; ) {
+    const i = i0 + j;
+    if (Math.abs(k(i)) <= 1 / BEND_RADIUS) {
+      j++;
+      continue;
+    }
+    const sign = Math.sign(k(i));
+    let peak = i;
+    let len = 0;
+    while (j < n && Math.abs(k(i0 + j)) > 1 / BEND_RADIUS && Math.sign(k(i0 + j)) === sign) {
+      if (Math.abs(k(i0 + j)) > Math.abs(k(peak))) peak = i0 + j;
+      j++;
+      len += step;
+    }
+    if (Math.abs(k(peak)) >= 1 / TIGHT_RADIUS) out.push({ apex: (peak * step) % track.length, length: len, turn: sign > 0 ? 1 : -1 });
+  }
+  return out;
+}
 const SIGNS: readonly { text: string; sub: string; a: string; b: string }[] = [
   { text: 'MACHZERO', sub: 'ANTI-GRAVITY RACING', a: '#ff4fd0', b: '#ffd23a' },
   { text: 'TURBO COLA', sub: 'ICE COLD · 2 CREDITS', a: '#19f0ff', b: '#ff4f6e' },
@@ -435,7 +469,60 @@ export class SunsetMesaTheme implements WorldTheme {
       const j = Math.floor(rng.next() * (i + 1));
       [out[i], out[j]] = [out[j], out[i]];
     }
-    return { instances: out, billboards };
+    return { instances: [...out, ...this.nearDressing(track, out)], billboards };
+  }
+
+  /**
+   * §S: dressing near the road, from its own random stream and after today's props (which do not move): chevron
+   * boards on the outside of the tight bends, boulder clusters on the desert floor, and more cacti closer in.
+   */
+  private nearDressing(track: TrackData, old: readonly PropInstance[]): PropInstance[] {
+    const rng = new Rng((track.seed ^ 0x7f4a7c15) >>> 0);
+    const plan = trackPlan(track);
+    const taken = takenFrom(old, { mesa_0: 75, mesa_1: 100, mesa_2: 60, spire_0: 14, spire_1: 10, cactus_0: 3, cactus_1: 3, pylon_0: 3, billboard_0: 14 });
+    const out: PropInstance[] = [];
+    const tint = () => new THREE.Color(NEON_TINTS[Math.floor(rng.next() * NEON_TINTS.length)]);
+
+    // Chevron boards: 3–5 round the apex of each tight bend, on the outside, facing the oncoming ships, the arrows
+    // pointing into the turn; the board just above the deck on its own pole from the desert floor.
+    const boards: PropInstance[] = [];
+    for (const bend of tightBends(track)) {
+      const n = Math.min(5, Math.max(3, Math.round(bend.length / 40)));
+      const t = tint();
+      for (let k = 0; k < n && boards.length < CHEVRON_MAX; k++) {
+        const d = bend.apex + (k - (n - 1) / 2) * 28;
+        const u = (((d / track.length) % 1) + 1) % 1;
+        if (track.surfaceKindAt(u, 0) === 'air') continue;
+        const s = track.sampleAt(u);
+        if (Math.sign(s.curvature) !== bend.turn) continue; // a chicane's next bend: not this one's outside
+        const side = bend.turn > 0 ? -1 : 1; // the outside of the bend
+        const lat = side * rng.range(32, 36);
+        const x = s.position.x + s.right.x * lat;
+        const z = s.position.z + s.right.z * lat;
+        if (nearestTrack(plan, x, z).dist < 32 - 1) continue;
+        if (taken.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 5.5 + 2)) continue;
+        const deckY = s.position.y + Math.max(0, s.right.y * side * track.halfWidth);
+        // A face toward the ships, and the arrows (along the prop's +X, through the board) into the turn: turned
+        // half round when the turn goes the other way, so the board's other face is the one the ships see.
+        let yaw = Math.atan2(-s.forward.x, -s.forward.z);
+        const turnX = s.right.x * bend.turn;
+        const turnZ = s.right.z * bend.turn;
+        if (Math.cos(yaw) * turnX - Math.sin(yaw) * turnZ < 0) yaw += Math.PI;
+        boards.push({ prop: 'chevron_0', matrix: placement(x, CONFIG.GROUND_Y, z, yaw, 1, (deckY + 6 - CONFIG.GROUND_Y) / 37, 1), neon: t });
+        taken.push({ x, z, r: 5.5 });
+      }
+    }
+    for (const i of strideOrder(boards.length)) out.push(boards[i]);
+
+    // Boulders in clusters of 3–5 on the desert floor near the road.
+    for (const s of nearScatter(track, plan, rng, { count: 60, clear: [30, 150], footprint: 5, scale: [1, 2.5], taken, cluster: [3, 5], spread: 22 }))
+      out.push({ prop: 'boulder_0', matrix: placement(s.x, CONFIG.GROUND_Y - 0.5, s.z, rng.range(0, Math.PI * 2), s.scale, s.scale * rng.range(0.7, 1.2), s.scale) });
+
+    // More cacti, closer in.
+    nearScatter(track, plan, rng, { count: 16, clear: [35, 150], footprint: 3, scale: [2.2, 3.4], taken }).forEach((s, k) =>
+      out.push({ prop: `cactus_${k % 2}`, matrix: placement(s.x, CONFIG.GROUND_Y - 2, s.z, rng.range(0, Math.PI * 2), s.scale), neon: tint() }),
+    );
+    return out;
   }
 
   private buildSigns(billboards: THREE.Matrix4[], screen: THREE.Vector3): void {
