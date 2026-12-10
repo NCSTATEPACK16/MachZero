@@ -584,9 +584,9 @@ The owner asked for race vehicles that look more impressive and upgrades that fe
 - No part, price, stat, save field or sim result changes.
 - The owner approves the look of the garage on both devices and the look of the accent lines in races.
 
-## 14. Scenery pass on the five 2.0 worlds (proposed 2026-12-09, waiting on the owner's approval)
+## 14. Scenery pass on the five 2.0 worlds (approved 2026-12-09; built 2026-12-10, waiting on the owner's look approval and device gate)
 
-> Status: **proposed.** The owner picked "more scenery, old worlds" on 2026-12-09 and asked for a short design pass to approve before anything is built. [`IMPLEMENTATION.md`](IMPLEMENTATION.md) §S has the build plan, the budgets and the measurements behind them. It changes **no** track, hazard, part, price, stat, save field or sim result, and it adds nothing per ship.
+> Status: **built** on branch `v2/s-scenery` (2026-12-10), waiting on the owner's look approval per world and the device gate. The owner picked "more scenery, old worlds" on 2026-12-09 and approved the design by merging #63. Within 150 m of the road, High now has 21–36 props per km on every world and Low 7.3–12.0 (IMPLEMENTATION §S "As built"). [`IMPLEMENTATION.md`](IMPLEMENTATION.md) §S has the build plan, the budgets and the measurements behind them. It changes **no** track, hazard, part, price, stat, save field or sim result, and it adds nothing per ship.
 
 ### 14.1 What it adds, and why
 
