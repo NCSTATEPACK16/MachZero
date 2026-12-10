@@ -72,7 +72,8 @@ interface GlbNode {
 }
 interface Glb {
   nodes: GlbNode[];
-  meshes: { primitives: unknown[] }[];
+  meshes: { primitives: { material?: number }[] }[];
+  materials?: { name?: string }[];
 }
 const glbs = new Map<string, Glb>();
 /** The JSON chunk of a world's props.glb. */
@@ -99,4 +100,19 @@ export function propDrawCalls(world: string, prop: string): number {
   };
   visit(root);
   return n;
+}
+
+/** The material roles of a prop (one per primitive), in the order props.glb lists them. */
+export function propRoles(world: string, prop: string): string[] {
+  const g = propsGlb(world);
+  const root = g.nodes.findIndex((n) => n.name === prop);
+  if (root < 0) throw new Error(`${world}/props.glb has no "${prop}"`);
+  const roles: string[] = [];
+  const visit = (i: number) => {
+    const node = g.nodes[i];
+    if (node.mesh !== undefined) for (const p of g.meshes[node.mesh].primitives) roles.push((g.materials?.[p.material ?? -1]?.name ?? '?').replace(/\.\d+$/, ''));
+    node.children?.forEach(visit);
+  };
+  visit(root);
+  return roles;
 }

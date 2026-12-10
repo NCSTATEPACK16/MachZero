@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../../../core/rng';
 import { DENSITY_STEPS, NEAR_SCATTER_TRIES, lineTrack, nearScatter, nearestTrack, strideOrder, trackPlan, type TakenSpot } from '../WorldTheme';
-import { OLD_WORLDS, layoutHash, worldLayout, worldTrack, type OldWorld } from './sceneryFixtures';
+import { OLD_WORLDS, layoutHash, propRoles, worldLayout, worldTrack, type OldWorld } from './sceneryFixtures';
 
 /** Nothing new comes closer to the centre line than this (m; the road is 28 m wide). */
 const NEAR_LIMIT = 26;
@@ -29,6 +29,27 @@ describe('today\'s props do not move (§S decision 3)', () => {
 
   it('the layouts are deterministic per track', () => {
     for (const world of OLD_WORLDS) expect(layoutHash(worldLayout(world))).toBe(layoutHash(worldLayout(world)));
+  });
+});
+
+/** The nine new props (§S "What each world gets"): their world and their roles, which are their draw calls. */
+const NEW_PROPS: Record<string, { world: OldWorld; roles: string[] }> = {
+  lamp_0: { world: 'neon-bay', roles: ['chrome', 'neon'] },
+  sign_0: { world: 'neon-bay', roles: ['dark', 'neon'] },
+  boulder_0: { world: 'sunset-mesa', roles: ['sandstone'] },
+  chevron_0: { world: 'sunset-mesa', roles: ['chrome', 'neon'] },
+  icerock_0: { world: 'cryo-station', roles: ['ice'] },
+  crate_0: { world: 'cryo-station', roles: ['dark', 'neon'] },
+  lantern_0: { world: 'jade-ruins', roles: ['neon', 'sandstone'] },
+  beacon_0: { world: 'orbital-ring', roles: ['chrome', 'neon'] },
+  cargo_0: { world: 'orbital-ring', roles: ['dark', 'neon'] },
+};
+
+describe('the nine new props (§S step 2)', () => {
+  it.each(Object.entries(NEW_PROPS))('%s is in its world\'s props.glb with exactly its roles (at most 2)', (prop, { world, roles }) => {
+    const got = propRoles(world, prop).sort();
+    expect(got).toEqual(roles);
+    expect(got.length).toBeLessThanOrEqual(2);
   });
 });
 
