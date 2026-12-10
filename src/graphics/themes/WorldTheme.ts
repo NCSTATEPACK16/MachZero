@@ -88,6 +88,18 @@ export function nearestTrack(plan: Float64Array, x: number, z: number): { dist: 
   return { dist: Math.sqrt(best), y };
 }
 
+/** Distance in 3D from (x, y, z) to the nearest centerline point (for props that float, where plan distance says too little). */
+export function nearestTrack3d(plan: Float64Array, x: number, y: number, z: number): number {
+  let best = Infinity;
+  for (let i = 0; i < plan.length; i += 3) {
+    const dx = plan[i] - x;
+    const dy = plan[i + 1] - y;
+    const dz = plan[i + 2] - z;
+    best = Math.min(best, dx * dx + dy * dy + dz * dz);
+  }
+  return Math.sqrt(best);
+}
+
 /** Bounds of the track in plan (for scatter areas). */
 export function planBounds(plan: Float64Array): { minX: number; maxX: number; minZ: number; maxZ: number; cx: number; cz: number } {
   let minX = Infinity;
@@ -239,6 +251,8 @@ export interface LineTrackOptions {
   includeJumps?: boolean;
   /** With the plan, a post is dropped when another leg of the road comes closer than lateral[0] (crossings, hairpins). */
   plan?: Float64Array;
+  /** Floating posts: measure that clearance in 3D, from `lift` m above the deck along its up (default: in plan), and drop only the blocked post of a pair. */
+  floating?: { lift: number };
   /** Skip stations where the road's up.y is below this (default 0.8: rolled sections such as a corkscrew). Ignored by stations in loops when includeLoops. */
   minUp?: number;
 }
@@ -279,8 +293,14 @@ export function lineTrack(track: TrackData, rng: Rng, opts: LineTrackOptions): L
       };
     });
     const plan = opts.plan;
-    if (plan && posts.some((p) => nearestTrack(plan, p.position.x, p.position.z).dist < opts.lateral[0] - 1)) continue;
-    out.push(posts);
+    const lift = opts.floating?.lift;
+    const near = (p: LinePost): number =>
+      lift === undefined ? nearestTrack(plan!, p.position.x, p.position.z).dist : nearestTrack3d(plan!, p.position.x + p.up.x * lift, p.position.y + p.up.y * lift, p.position.z + p.up.z * lift);
+    // A ground post blocked by another leg drops its pair (lamps stand in pairs); a floating one only itself
+    // (beside a loop, one side is the loop's other half).
+    const clear = plan ? posts.filter((p) => near(p) >= opts.lateral[0] - 1) : posts;
+    if (clear.length === 0 || (lift === undefined && clear.length < posts.length)) continue;
+    out.push(clear);
   }
   return out;
 }

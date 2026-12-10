@@ -225,7 +225,7 @@ it('the shared helpers allocate nothing per frame (they are build-time only: no 
 // ---------------------------------------------------------------------------
 
 /** The worlds dressed so far. */
-const DRESSED: OldWorld[] = ['neon-bay', 'sunset-mesa', 'cryo-station', 'jade-ruins'];
+const DRESSED: OldWorld[] = ['neon-bay', 'sunset-mesa', 'cryo-station', 'jade-ruins', 'orbital-ring'];
 
 /** §S "Budgets" (per world, every preset). */
 const BUDGET: Record<OldWorld, { calls: number; tris: number; glbGrowth: number }> = {
@@ -437,5 +437,49 @@ describe('Jade Ruins (§S step 6)', () => {
     const fine = trackPlan(track, 1);
     const fresh = outcrops.slice(outcrops.length - of('lantern_0').length - 4);
     for (const o of fresh) expect(nearestTrack(fine, o.x, o.z).dist - o.r).toBeGreaterThanOrEqual(NEAR_LIMIT);
+  });
+});
+
+describe('Orbital Ring (§S step 7)', () => {
+  const track = worldTrack('orbital-ring');
+  const all = worldLayout('orbital-ring');
+  const layout = all.slice(BEFORE['orbital-ring'].count);
+  const of = (prop: string) => layout.filter((p) => p.prop === prop);
+
+  it('nav beacons float beside the road (in pairs; one side only beside the loop), 4 m above the deck and square to its up, clear of the ribs', () => {
+    const beacons = of('beacon_0');
+    expect(beacons.length).toBeGreaterThanOrEqual(50);
+    const ribs = all.filter((p) => p.prop === 'rib_0').map((p) => new THREE.Vector3().setFromMatrixPosition(p.matrix));
+    const pos = new THREE.Vector3();
+    const q = new THREE.Quaternion();
+    const scl = new THREE.Vector3();
+    let inLoop = 0;
+    for (const b of beacons) {
+      b.matrix.decompose(pos, q, scl);
+      const centre = pos.clone().addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(q), 3 * scl.y);
+      const proj = track.project(centre);
+      const s = track.sampleAt(proj.u);
+      // 4 m above the deck along its up, and the beacon's axis along that up.
+      const off = centre.clone().sub(s.position);
+      expect(off.dot(s.up)).toBeCloseTo(4, 0);
+      expect(new THREE.Vector3(0, 1, 0).applyQuaternion(q).dot(s.up)).toBeGreaterThan(0.98);
+      if (track.loops.some((l) => proj.u >= l.uStart && proj.u <= l.uEnd)) inLoop++;
+      expect(ribs.every((r) => r.distanceTo(s.position) > 10)).toBe(true);
+    }
+    expect(inLoop).toBeGreaterThan(0);
+  });
+
+  it('30 cargo pods drift in clusters 10–40 m above or below the road; 6 more modules and 6 more dishes', () => {
+    const pods = of('cargo_0');
+    expect(pods.length).toBe(30);
+    const plan = trackPlan(track, 1);
+    for (const p of pods) {
+      const e = p.matrix.elements;
+      const dy = Math.abs(e[13] - nearestTrack(plan, e[12], e[14]).y);
+      expect(dy).toBeGreaterThanOrEqual(10 - 3); // measured from the nearest centre-line point, not the sample the pod came from
+      expect(dy).toBeLessThanOrEqual(40 + 3);
+    }
+    expect(of('module_0').length).toBe(6);
+    expect(of('dish_0').length).toBe(6);
   });
 });

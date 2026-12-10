@@ -13,12 +13,14 @@ import { wrap01 } from '../../core/math';
 import { Rng } from '../../core/rng';
 import type { FogUniforms } from '../shaders/fog';
 import type { EnvFxSpec } from '../envfx/EnvFxSpec';
-import { PropInstancer, nearestTrack, planBounds, trackPlan, type PropInstance, type ThemeLighting, type WorldTheme } from './WorldTheme';
+import { PropInstancer, lineTrack, nearScatter, nearestTrack, planBounds, strideOrder, takenFrom, trackPlan, type PropInstance, type ThemeLighting, type WorldTheme } from './WorldTheme';
 
 const SKY_RADIUS = 6000;
 /** Station ribs: spacing along the track (m), and the stretch kept clear round loops and jump gaps. */
 const RIB_SPACING = 180;
 const RIB_CLEAR = 120;
+/** §S: the nav beacons' scale. */
+const BEACON_SCALE = 1.2;
 
 const SKY_VERT = /* glsl */ `
   varying vec3 vDir;
@@ -276,6 +278,55 @@ export class OrbitalRingTheme implements WorldTheme {
       const j = Math.floor(rng.next() * (i + 1));
       [out[i], out[j]] = [out[j], out[i]];
     }
+    return [...out, ...this.nearDressing(track, out)];
+  }
+
+  /**
+   * §S: dressing near the road, from its own random stream and after today's props (which do not move): nav
+   * beacons floating beside the road (loops and jump gaps too), drifting cargo pod clusters near it, and more
+   * modules and dishes closer in.
+   */
+  private nearDressing(track: TrackData, old: readonly PropInstance[]): PropInstance[] {
+    const rng = new Rng((track.seed ^ 0x68e31da4) >>> 0);
+    const plan = trackPlan(track);
+    const ribs = old.filter((p) => p.prop === 'rib_0').map((p) => new THREE.Vector3().setFromMatrixPosition(p.matrix));
+    const taken = takenFrom(
+      old.filter((p) => p.prop !== 'rib_0'),
+      { truss_0: 60, solar_0: 40, module_0: 20, dish_0: 12 },
+    );
+    const out: PropInstance[] = [];
+    const tint = () => new THREE.Color(NEON_TINTS[Math.floor(rng.next() * NEON_TINTS.length)]);
+
+    // Beacons: a pair every 140 m, 4 m above the deck, square to the road's up; none where a rib's hoop stands.
+    const centre = new THREE.Vector3();
+    const pairs = lineTrack(track, rng, { spacing: 140, lateral: [29, 33], sides: 'both', includeLoops: true, includeJumps: true, plan, floating: { lift: 4 } }).filter(
+      (pair) => !ribs.some((r) => r.distanceTo(centre.copy(pair[0].position).addScaledVector(pair[0].right, -pair[0].side * pair[0].lateral)) < 14),
+    );
+    const basis = new THREE.Matrix4();
+    const back = new THREE.Vector3();
+    for (const i of strideOrder(pairs.length)) {
+      const t = tint();
+      for (const p of pairs[i]) {
+        const base = p.position.clone().addScaledVector(p.up, 4 - 3 * BEACON_SCALE);
+        basis.makeBasis(p.right, p.up, back.copy(p.forward).negate()).scale(new THREE.Vector3(BEACON_SCALE, BEACON_SCALE, BEACON_SCALE)).setPosition(base);
+        out.push({ prop: 'beacon_0', matrix: basis.clone(), neon: t });
+      }
+    }
+
+    // Drifting hardware near the road, at any attitude.
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    const drift = (prop: string, x: number, y: number, z: number, scale: number) => {
+      e.set(rng.range(-Math.PI, Math.PI), rng.range(0, Math.PI * 2), rng.range(-Math.PI, Math.PI));
+      q.setFromEuler(e);
+      out.push({ prop, matrix: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(scale, scale, scale)), neon: tint() });
+    };
+    // Cargo pods in clusters of 3–4, 10–40 m above or below the road.
+    for (const s of nearScatter(track, plan, rng, { count: 30, clear: [40, 180], footprint: 10, scale: [1, 1], taken, cluster: [3, 4], spread: 15 }))
+      drift('cargo_0', s.x, s.y + (rng.next() < 0.5 ? -1 : 1) * rng.range(10, 40), s.z, 1);
+    // More modules and dishes, closer in than today's.
+    for (const [prop, footprint, scale] of [['module_0', 20, [0.8, 1.4]], ['dish_0', 12, [0.8, 1.3]]] as const)
+      for (const s of nearScatter(track, plan, rng, { count: 6, clear: [50, 200], footprint, scale, taken })) drift(prop, s.x, s.y + rng.range(-60, 40), s.z, s.scale);
     return out;
   }
 
