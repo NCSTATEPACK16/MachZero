@@ -1,6 +1,7 @@
 // Size budget gate (CI). Three budgets:
 //  - app JS (our code + three.js), gzipped
-//  - the Rapier physics chunk, gzipped (rapier3d-compat embeds its WASM as base64, ~1.6 MB gz on its own)
+//  - Rapier, gzipped: its JS chunk plus its .wasm file (separate since 2026-12-10; the app build aliases the compat
+//    package, which embedded the WASM as base64 at ~1.6 MB gz, to @dimforge/rapier3d: see src/physics/rapierWeb.ts)
 //  - game content in public/game/ (GLB models, audio, ghosts), raw bytes
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -8,7 +9,9 @@ import { gzipSync } from 'node:zlib';
 
 const root = new URL('..', import.meta.url).pathname;
 const APP_JS_GZIP_BUDGET = 600 * 1024;
-const RAPIER_GZIP_BUDGET = 1.7 * 1024 * 1024;
+const RAPIER_GZIP_BUDGET = 1.2 * 1024 * 1024;
+// Rapier's JS alone (the bindings, ~54 KB gz). Over this, the base64 WASM has crept back into the bundle.
+const RAPIER_JS_GZIP_MAX = 100 * 1024;
 const CONTENT_BUDGET = 15 * 1024 * 1024;
 // M6 (IMPLEMENTATION §M6.5): app JS may grow by at most 45 KB gzip (raised from 25 KB by the owner on M6b, once the synthesiser and the first songs were measured) over the build before M6, the render Worker
 // included. Chunks loaded only on demand are reported but not counted against it (the owner's size call on M6b):
@@ -47,15 +50,22 @@ if (!existsSync(dist)) {
 let appGzip = 0;
 let onDemandGzip = 0;
 let rapierGzip = 0;
+let rapierJsGzip = 0;
+let rapierWasmGzip = 0;
+for (const f of walk(dist).filter((f) => /[\\/]rapier_wasm3d_bg-[^\\/]*\.wasm$/.test(f))) {
+  rapierWasmGzip += gzipSync(readFileSync(f)).length;
+  console.log(`  rapier ${relative(root, f).padEnd(46)} ${kb(rapierWasmGzip)} gz`);
+}
 for (const f of walk(dist).filter((f) => f.endsWith('.js'))) {
   const gz = gzipSync(readFileSync(f)).length;
   const isRapier = /[\\/]rapier-[^\\/]*\.js$/.test(f);
   const onDemand = !isRapier && ON_DEMAND.test(f);
-  if (isRapier) rapierGzip += gz;
+  if (isRapier) rapierJsGzip += gz;
   else appGzip += gz;
   if (onDemand) onDemandGzip += gz;
   console.log(`  ${isRapier ? 'rapier' : onDemand ? 'lazy  ' : 'app   '} ${relative(root, f).padEnd(46)} ${kb(gz)} gz`);
 }
+rapierGzip = rapierJsGzip + rapierWasmGzip;
 const content = walk(join(root, 'public', 'game')).reduce((sum, f) => sum + statSync(f).size, 0);
 
 console.log(`\napp JS (gzip): ${kb(appGzip)} / ${kb(APP_JS_GZIP_BUDGET)}`);
@@ -70,7 +80,7 @@ const sGrowth = appGzip - PRE_S_APP_GZIP;
 const g = appGzip - Math.max(0, sGrowth) - PRE_G_APP_GZIP;
 console.log(`  G so far:    ${g >= 0 ? '+' : ''}${kb(g)} / +${kb(G_BUDGET)} (left: ${kb(G_BUDGET - g)})`);
 console.log(`  S so far:    ${sGrowth >= 0 ? '+' : ''}${kb(sGrowth)} / +${kb(S_BUDGET)} (left: ${kb(S_BUDGET - sGrowth)})`);
-console.log(`rapier (gzip): ${kb(rapierGzip)} / ${kb(RAPIER_GZIP_BUDGET)}`);
+console.log(`rapier (gzip): ${kb(rapierGzip)} / ${kb(RAPIER_GZIP_BUDGET)} (JS ${kb(rapierJsGzip)} + .wasm ${kb(rapierWasmGzip)})`);
 console.log(`public/game:   ${kb(content)} / ${kb(CONTENT_BUDGET)}`);
 let ok = true;
 if (appGzip > APP_JS_GZIP_BUDGET) {
@@ -93,8 +103,16 @@ if (rapierGzip === 0) {
   console.error('✗ no rapier chunk found — check build.rolldownOptions.output.codeSplitting in vite.config.ts');
   ok = false;
 }
+if (rapierWasmGzip === 0) {
+  console.error('✗ no rapier_wasm3d_bg-*.wasm in dist/ — check the rapier-wasm plugin and the alias in vite.config.ts');
+  ok = false;
+}
+if (rapierJsGzip > RAPIER_JS_GZIP_MAX) {
+  console.error(`✗ rapier JS is ${kb(rapierJsGzip)} gz (over ${kb(RAPIER_JS_GZIP_MAX)}): is the compat package's base64 WASM back in the bundle?`);
+  ok = false;
+}
 if (rapierGzip > RAPIER_GZIP_BUDGET) {
-  console.error('✗ rapier chunk over budget');
+  console.error('✗ rapier (JS + .wasm) over budget');
   ok = false;
 }
 if (content > CONTENT_BUDGET) {
