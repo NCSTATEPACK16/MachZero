@@ -8,6 +8,7 @@ import { DENSITY_STEPS, NEAR_SCATTER_TRIES, lineTrack, nearScatter, nearestTrack
 import * as THREE from 'three';
 import { skylinePlan } from '../neonBay';
 import { tightBends } from '../sunsetMesa';
+import { CONFIG } from '../../../core/config';
 import { OLD_WORLDS, layoutHash, propDrawCalls, propRoles, propsPerKm, worldLayout, worldTrack, type OldWorld } from './sceneryFixtures';
 
 /** Nothing new comes closer to the centre line than this (m; the road is 28 m wide). */
@@ -222,7 +223,7 @@ it('the shared helpers allocate nothing per frame (they are build-time only: no 
 // ---------------------------------------------------------------------------
 
 /** The worlds dressed so far. */
-const DRESSED: OldWorld[] = ['neon-bay', 'sunset-mesa'];
+const DRESSED: OldWorld[] = ['neon-bay', 'sunset-mesa', 'cryo-station'];
 
 /** §S "Budgets" (per world, every preset). */
 const BUDGET: Record<OldWorld, { calls: number; tris: number; glbGrowth: number }> = {
@@ -376,5 +377,31 @@ describe('Sunset Mesa (§S step 4)', () => {
   it('60 boulders in clusters and 16 more cacti', () => {
     expect(of('boulder_0').length).toBe(60);
     expect(of('cactus_0').length + of('cactus_1').length).toBe(16);
+  });
+});
+
+describe('Cryo Station (§S step 5)', () => {
+  const layout = worldLayout('cryo-station').slice(BEFORE['cryo-station'].count);
+  const of = (prop: string) => layout.filter((p) => p.prop === prop);
+
+  it('60 ice shard clusters and 6 more ice spires', () => {
+    expect(of('icerock_0').length).toBe(60);
+    expect(of('spire_1').length).toBe(6);
+  });
+
+  it('30 containers in yards: each on the ground or squarely on another, side by side in rows', () => {
+    const crates = of('crate_0');
+    expect(crates.length).toBe(30);
+    const ground = crates.filter((c) => Math.abs(c.matrix.elements[13] - CONFIG.GROUND_Y) < 0.01);
+    const stacked = crates.filter((c) => c.matrix.elements[13] > CONFIG.GROUND_Y + 1);
+    expect(ground.length + stacked.length).toBe(30);
+    expect(stacked.length).toBeGreaterThan(0);
+    for (const c of stacked) {
+      expect(c.matrix.elements[13] - CONFIG.GROUND_Y).toBeCloseTo(5.35, 5);
+      expect(ground.some((g) => Math.hypot(g.matrix.elements[12] - c.matrix.elements[12], g.matrix.elements[14] - c.matrix.elements[14]) < 0.01)).toBe(true);
+    }
+    // Rows: most containers have a neighbour 6.5 m away.
+    const inRow = ground.filter((c) => ground.some((g) => g !== c && Math.abs(Math.hypot(g.matrix.elements[12] - c.matrix.elements[12], g.matrix.elements[14] - c.matrix.elements[14]) - 6.5) < 0.01));
+    expect(inRow.length / ground.length).toBeGreaterThan(0.6);
   });
 });

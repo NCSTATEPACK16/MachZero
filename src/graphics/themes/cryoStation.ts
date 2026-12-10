@@ -11,7 +11,7 @@ import type { TrackData } from '../../core/contracts';
 import { Rng } from '../../core/rng';
 import { FOG_GLSL, type FogUniforms } from '../shaders/fog';
 import type { EnvFxSpec } from '../envfx/EnvFxSpec';
-import { PropInstancer, nearestTrack, placement, planBounds, trackPlan, type PropInstance, type ThemeLighting, type WorldTheme } from './WorldTheme';
+import { PropInstancer, nearScatter, nearestTrack, placement, planBounds, takenFrom, trackPlan, type PropInstance, type ThemeLighting, type WorldTheme } from './WorldTheme';
 
 const SKY_RADIUS = 6000;
 
@@ -132,6 +132,9 @@ const PEAK_FRAG = /* glsl */ `
 `;
 
 const NEON_TINTS = [0x7fe8ff, 0xb98cff, 0x4dffb0, 0xf4f7ff];
+/** §S: cargo containers near the road, and how far one reaches from its centre in plan (half its 12 m length, plus). */
+const CRATE_COUNT = 30;
+const CRATE_REACH = 6.5;
 
 export class CryoStationTheme implements WorldTheme {
   readonly id = 'cryo-station';
@@ -317,6 +320,72 @@ export class CryoStationTheme implements WorldTheme {
       const j = Math.floor(rng.next() * (i + 1));
       [out[i], out[j]] = [out[j], out[i]];
     }
+    return [...out, ...this.nearDressing(track, out)];
+  }
+
+  /**
+   * §S: dressing near the road, from its own random stream and after today's props (which do not move): ice
+   * shard clusters, cargo container yards (beside the domes and towers near the road, then along it), and more
+   * ice spires closer in.
+   */
+  private nearDressing(track: TrackData, old: readonly PropInstance[]): PropInstance[] {
+    const rng = new Rng((track.seed ^ 0x1b873593) >>> 0);
+    const plan = trackPlan(track);
+    const footprints: Record<string, number> = { glacier_0: 90, glacier_1: 140, spire_0: 12, spire_1: 9, spire_2: 16, dome_0: 28, tower_0: 8, mast_0: 2 };
+    const taken = takenFrom(old, footprints);
+    const out: PropInstance[] = [];
+    const tint = () => new THREE.Color(NEON_TINTS[Math.floor(rng.next() * NEON_TINTS.length)]);
+
+    // Ice shard clusters on the ice floor near the road.
+    for (const s of nearScatter(track, plan, rng, { count: 60, clear: [30, 150], footprint: 8, scale: [0.7, 1.3], taken, cluster: [2, 3], spread: 20 }))
+      out.push({ prop: 'icerock_0', matrix: placement(s.x, CONFIG.GROUND_Y - 1, s.z, rng.range(0, Math.PI * 2), s.scale) });
+
+    // Container yards: rows of containers (long side along the road), a third of them with a second on top.
+    const crates: PropInstance[] = [];
+    type TakenSpotLike = (typeof taken)[number];
+    const container = (x: number, z: number, yaw: number, t: THREE.Color): void => {
+      crates.push({ prop: 'crate_0', matrix: placement(x, CONFIG.GROUND_Y, z, yaw, 1), neon: t });
+      if (crates.length < CRATE_COUNT && rng.next() < 0.33) crates.push({ prop: 'crate_0', matrix: placement(x, CONFIG.GROUND_Y + 5.35, z, yaw + rng.range(-0.08, 0.08), 1), neon: t });
+    };
+    const fits = (x: number, z: number): boolean => {
+      const { dist } = nearestTrack(plan, x, z);
+      return dist >= 40 + CRATE_REACH && dist <= 150 && !taken.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + CRATE_REACH + 3);
+    };
+    /** A row of up to n containers side by side (across their 5 m width), from (cx, cz); the row is checked as a whole against what is already there. */
+    const yard = (cx: number, cz: number, yaw: number, n: number): void => {
+      const t = tint();
+      const row: TakenSpotLike[] = [];
+      for (let k = 0; k < n && crates.length < CRATE_COUNT; k++) {
+        const x = cx + Math.sin(yaw) * k * 6.5;
+        const z = cz + Math.cos(yaw) * k * 6.5;
+        if (!fits(x, z)) break;
+        container(x, z, yaw, t);
+        row.push({ x, z, r: CRATE_REACH });
+      }
+      taken.push(...row);
+    };
+    // Beside the domes and control towers that stand within 150 m of the road.
+    for (const o of old) {
+      if (crates.length >= CRATE_COUNT / 2 || (o.prop !== 'dome_0' && o.prop !== 'tower_0')) continue;
+      const e = o.matrix.elements;
+      if (nearestTrack(plan, e[12], e[14]).dist > 150 + footprints[o.prop] * 1.3) continue;
+      const a = rng.range(0, Math.PI * 2);
+      const r = footprints[o.prop] * Math.hypot(e[0], e[1], e[2]) + 12;
+      yard(e[12] + Math.cos(a) * r, e[14] + Math.sin(a) * r, rng.range(0, Math.PI), rng.int(2, 4));
+    }
+    // Then yards along the road, the containers' long side along it.
+    for (let tries = 0; crates.length < CRATE_COUNT && tries < 40; tries++) {
+      const [s] = nearScatter(track, plan, rng, { count: 1, clear: [40, 150], footprint: CRATE_REACH, scale: [1, 1], taken });
+      if (!s) break;
+      taken.pop(); // the yard checks its own spot
+      const f = track.sampleAt(s.u).forward;
+      yard(s.x, s.z, Math.atan2(-f.z, f.x) + rng.range(-0.15, 0.15), rng.int(2, 6));
+    }
+    out.push(...crates);
+
+    // More ice spires, closer in.
+    for (const s of nearScatter(track, plan, rng, { count: 6, clear: [45, 150], footprint: 9, scale: [0.8, 1.5], taken }))
+      out.push({ prop: 'spire_1', matrix: placement(s.x, CONFIG.GROUND_Y - 2, s.z, rng.range(0, Math.PI * 2), s.scale), neon: tint() });
     return out;
   }
 
