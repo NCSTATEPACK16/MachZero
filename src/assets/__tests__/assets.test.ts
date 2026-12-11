@@ -15,8 +15,9 @@ describe('game assets (public/game)', () => {
     const { problems, report } = await (await load()).checkAssets();
     expect(problems).toEqual([]);
     // 6 ships × (2 LODs + a hull size) + the trim and ship-asset totals + 32 parts (16 A, 12 B, 4 Aero) + Neon Bay's 8 (with the X2 airship), Sunset Mesa's 10
-    // (with the X7 dust devil), Cryo Station's 8, Jade Ruins' 8 and Orbital Ring's 6 (with the X7 shuttle) props, + the §S near-track props (2, 2, 2, 1, 2).
-    expect(Object.keys(report).length).toBe(6 * 3 + 2 + 32 + (8 + 2) + (10 + 2) + (8 + 2) + (8 + 1) + (6 + 2));
+    // (with the X7 dust devil), Cryo Station's 8, Jade Ruins' 8 and Orbital Ring's 6 (with the X7 shuttle) props, + the §S near-track props (2, 2, 2, 1, 2),
+    // + Tempest Spire's 4 (§X4: two deco towers, the lightning rod and the searchlight platform).
+    expect(Object.keys(report).length).toBe(6 * 3 + 2 + 32 + (8 + 2) + (10 + 2) + (8 + 2) + (8 + 1) + (6 + 2) + 4);
     // §V.4 budgets: the trim sheet ≤ 400 KB and every ship asset together ≤ 2 MB.
     expect(report.trimKB).toBeLessThanOrEqual(400);
     expect(report.shipAssetsKB).toBeLessThanOrEqual(2048);

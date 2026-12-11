@@ -1024,6 +1024,167 @@ def build_orbital_ring(out_dir):
     ]
     export(out_dir, "orbital-ring", objs)
 
+# ---------------------------------------------------------------------------
+# Tempest Spire (IMPLEMENTATION §X4; assets/reference/worlds/tempest-spire/chosen.jpg)
+# ---------------------------------------------------------------------------
+
+def deco_stone(lo, hi):
+    """Storm-lit deco stone: a violet slate, darker at the foot of each block."""
+    return lambda x, y, z: lerp3((0.06, 0.05, 0.1), (0.15, 0.13, 0.22), min(1.0, max(0.0, (z - lo) / max(hi - lo, 1.0))))
+
+
+def window_strips(pb, w, d, z0, z1, n, role, width=1.2, proud=0.25, spread=0.8):
+    """`n` lit vertical window strips up each face of a w x d block (over `spread` of its width), `proud` m off the wall."""
+    for i in range(n):
+        t = (i + 0.5) / n - 0.5
+        x = t * w * spread
+        y = t * d * spread
+        box(pb, x - width / 2, x + width / 2, -d / 2 - proud, -d / 2, z0, z1, role, (1, 1, 1))
+        box(pb, x - width / 2, x + width / 2, d / 2, d / 2 + proud, z0, z1, role, (1, 1, 1))
+        box(pb, -w / 2 - proud, -w / 2, y - width / 2, y + width / 2, z0, z1, role, (1, 1, 1))
+        box(pb, w / 2, w / 2 + proud, y - width / 2, y + width / 2, z0, z1, role, (1, 1, 1))
+
+
+def corner_fins(pb, w, d, z0, z1, role, color, size=2.2):
+    """Pilasters: a fin up each corner of a w x d block, a little taller than it."""
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            cx, cy = sx * w / 2, sy * d / 2
+            box(pb, cx - size / 2, cx + size / 2, cy - size / 2, cy + size / 2, z0, z1 + 3.0, role, color)
+
+
+def build_deco_tower(name, seed, tiers, crown, spire, wings=None, fins=True):
+    """
+    Art-deco skyscraper rising out of the clouds: stepped setbacks (`tiers`: (width, depth, height) from the foot)
+    with lit window strips up every face, chrome pilaster fins at the corners (if `fins`), optional low side wings
+    ((width, depth, height)), a stepped glowing crown (`crown` steps tall) and a mast of `spire` m.
+    """
+    rng = random.Random(seed)
+    pb = PropBuilder(name)
+    z = 0.0
+    if wings:
+        ww, wd, wh = wings
+        for sx in (-1, 1):
+            x0, x1 = sorted((sx * tiers[0][0] / 2, sx * (tiers[0][0] / 2 + ww)))
+            box(pb, x0, x1, -wd / 2, wd / 2, 0, wh, "dark", deco_stone(0, wh))
+            frustum(pb, [(x0, -wd / 2 - 0.3), (x1, -wd / 2 - 0.3), (x1, wd / 2 + 0.3), (x0, wd / 2 + 0.3)], [(x0, -wd / 2 - 0.3), (x1, -wd / 2 - 0.3), (x1, wd / 2 + 0.3), (x0, wd / 2 + 0.3)], wh - 1.2, wh - 0.2, "neon", (1, 1, 1), cap_top=False)
+    for i, (w, d, h) in enumerate(tiers):
+        box(pb, -w / 2, w / 2, -d / 2, d / 2, z, z + h, "dark", deco_stone(z, z + h))
+        n = max(2, int(w // 9))
+        window_strips(pb, w, d, z + 3.0, z + h - 3.0, n, "neon", width=rng.uniform(0.9, 1.4))
+        if fins:
+            corner_fins(pb, w, d, z, z + h, "chrome", (1, 1, 1))
+        # A gold cornice at each setback.
+        frustum(pb, [(-w / 2 - 0.5, -d / 2 - 0.5), (w / 2 + 0.5, -d / 2 - 0.5), (w / 2 + 0.5, d / 2 + 0.5), (-w / 2 - 0.5, d / 2 + 0.5)], [(-w / 2 - 0.5, -d / 2 - 0.5), (w / 2 + 0.5, -d / 2 - 0.5), (w / 2 + 0.5, d / 2 + 0.5), (-w / 2 - 0.5, d / 2 + 0.5)], z + h - 1.0, z + h, "neon", (1, 1, 1), cap_top=False)
+        z += h
+    # Crown: glowing steps narrowing to the mast.
+    w, d, _ = tiers[-1]
+    for k in range(crown):
+        w *= 0.78
+        d *= 0.78
+        box(pb, -w / 2, w / 2, -d / 2, d / 2, z, z + 4.0, "neon", (1, 1, 1))
+        box(pb, -w / 2 + 0.6, w / 2 - 0.6, -d / 2 + 0.6, d / 2 - 0.6, z + 4.0, z + 6.0, "dark", (0.08, 0.07, 0.12))
+        z += 6.0
+    frustum(pb, ring(0, 0, 1.6, 6), ring(0, 0, 0.3, 6), z, z + spire, "chrome" if fins else "dark", (1, 1, 1) if fins else (0.1, 0.1, 0.14))
+    box(pb, -0.9, 0.9, -0.9, 0.9, z + spire * 0.82, z + spire * 0.82 + 1.8, "neon", (1, 1, 1))
+    return pb.done()
+
+
+def strut(pb, a, b, t, role, color):
+    """A square member of half-width t from point a to point b (b above a)."""
+    sq = lambda c: [(c[0] - t, c[1] - t), (c[0] + t, c[1] - t), (c[0] + t, c[1] + t), (c[0] - t, c[1] + t)]  # noqa: E731
+    frustum(pb, sq(a), sq(b), a[2], b[2], role, color, cap_top=False)
+
+
+def build_lightning_rod(name):
+    """
+    Lightning-rod mast, 130 m tall: a splayed lattice tower (four legs, X-braces, crossbars) on a plinth, a gold
+    collar, a stack of chrome insulator discs and a spike with a glowing tip (the strike point).
+    """
+    pb = PropBuilder(name)
+    lat = (0.05, 0.05, 0.08)
+    box(pb, -9, 9, -9, 9, 0, 3, "dark", (0.07, 0.06, 0.1))
+    top, foot, h = 2.6, 8.0, 70.0
+    half = lambda z: foot + (top - foot) * (z - 3.0) / (h - 3.0)  # noqa: E731
+    corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    for (sx, sy) in corners:
+        strut(pb, (sx * foot, sy * foot, 3.0), (sx * top, sy * top, h), 0.55, "dark", lat)
+    levels = [3.0, 14.0, 26.0, 37.0, 47.0, 56.0, 64.0, h]
+    for i in range(len(levels) - 1):
+        z0, z1 = levels[i], levels[i + 1]
+        r0, r1 = half(z0), half(z1)
+        for k in range(4):
+            (ax, ay), (bx, by) = corners[k], corners[(k + 1) % 4]
+            # One diagonal per face per bay, alternating, so the faces read as X-bracing up the tower.
+            if (i + k) % 2:
+                strut(pb, (ax * r0, ay * r0, z0), (bx * r1, by * r1, z1), 0.3, "dark", lat)
+            else:
+                strut(pb, (bx * r0, by * r0, z0), (ax * r1, ay * r1, z1), 0.3, "dark", lat)
+        r = r1
+        frustum(pb, [(-r, -r), (r, -r), (r, r), (-r, r)], [(-r, -r), (r, -r), (r, r), (-r, r)], z1 - 0.5, z1 + 0.5, "dark", lat, cap_top=False)
+    # Gold collar, then the insulator stack.
+    frustum(pb, ring(0, 0, 3.4, 8), ring(0, 0, 3.4, 8), h, h + 2.0, "neon", (1, 1, 1), cap_bottom=True)
+    frustum(pb, ring(0, 0, 1.3, 8), ring(0, 0, 1.0, 8), h + 2.0, 114.0, "dark", (0.1, 0.1, 0.14), cap_top=False)
+    z = h + 4.0
+    while z < 112.0:
+        frustum(pb, ring(0, 0, 4.2, 10), ring(0, 0, 2.0, 10), z, z + 1.4, "chrome", (1, 1, 1), cap_bottom=True)
+        z += 3.4
+    frustum(pb, ring(0, 0, 2.6, 8), ring(0, 0, 2.6, 8), 114.0, 115.5, "neon", (1, 1, 1), cap_bottom=True)
+    frustum(pb, ring(0, 0, 0.9, 6), ring(0, 0, 0.25, 6), 115.5, 127.0, "chrome", (1, 1, 1), cap_top=False)
+    frustum(pb, ring(0, 0, 0.9, 6), ring(0, 0, 0.05, 6), 126.5, 130.0, "neon", (1, 1, 1), cap_bottom=True)
+    return pb.done()
+
+
+# Searchlight lamp heads, in Blender coordinates (x, y, z): the theme aims its beams from them (graphics/themes/
+# tempestSpire.ts SEARCHLIGHT_LAMPS, in glTF axes: x, z, -y).
+SEARCHLIGHT_LAMPS = ((29.0, -6.5, 95.0), (29.0, 6.5, 95.0))
+
+
+def build_searchlight(name):
+    """
+    Searchlight platform: a stepped deco pier rising from the clouds, its deck 90 m up cantilevered out on trussed
+    brackets, gold railing trim, and two lamp heads at the end of the cantilever.
+    """
+    pb = PropBuilder(name)
+    box(pb, -11, 11, -11, 11, 0, 40, "dark", deco_stone(0, 40))
+    box(pb, -9, 9, -9, 9, 40, 72, "dark", deco_stone(40, 72))
+    box(pb, -10, 10, -10, 10, 72, 88, "dark", deco_stone(72, 88))
+    window_strips(pb, 18, 18, 44, 68, 3, "neon", width=1.0)
+    window_strips(pb, 22, 22, 6, 36, 4, "neon", width=1.0)
+    for z in (40.0, 72.0):
+        frustum(pb, [(-11.5, -11.5), (11.5, -11.5), (11.5, 11.5), (-11.5, 11.5)], [(-11.5, -11.5), (11.5, -11.5), (11.5, 11.5), (-11.5, 11.5)], z - 0.8, z, "neon", (1, 1, 1), cap_top=False)
+    # Deck and its gold edge.
+    box(pb, -12, 36, -12, 12, 88, 90, "dark", (0.1, 0.09, 0.15))
+    frustum(pb, [(-12.3, -12.3), (36.3, -12.3), (36.3, 12.3), (-12.3, 12.3)], [(-12.3, -12.3), (36.3, -12.3), (36.3, 12.3), (-12.3, 12.3)], 88.2, 89.0, "neon", (1, 1, 1), cap_top=False)
+    # Railing: posts and a top rail round the cantilever.
+    for x in range(-10, 37, 6):
+        for y in (-11.6, 11.6):
+            box(pb, x - 0.2, x + 0.2, y - 0.2, y + 0.2, 90, 92, "dark", (0.12, 0.11, 0.16))
+    for y in (-11.6, 11.6):
+        box(pb, -12, 36, y - 0.25, y + 0.25, 92, 92.5, "neon", (1, 1, 1))
+    box(pb, 35.5, 36, -11.6, 11.6, 92, 92.5, "neon", (1, 1, 1))
+    # Brackets under the cantilever: a diagonal and a vertical-ish strut each side.
+    for y in (-8.0, 8.0):
+        strut(pb, (10.5, y, 58.0), (34.0, y, 88.0), 0.9, "dark", (0.07, 0.06, 0.1))
+        strut(pb, (10.5, y, 74.0), (22.0, y, 88.0), 0.7, "dark", (0.07, 0.06, 0.1))
+    # Lamp heads: a big dark drum on a pedestal with a glowing lens, tilted up and out.
+    for (lx, ly, lz) in SEARCHLIGHT_LAMPS:
+        box(pb, lx - 2.2, lx + 2.2, ly - 2.2, ly + 2.2, 90, lz - 2.5, "dark", (0.1, 0.1, 0.14))
+        frustum(pb, ring(lx - 1.0, ly, 3.2, 12), ring(lx + 1.2, ly, 3.6, 12), lz - 2.5, lz + 2.5, "dark", (0.08, 0.08, 0.12), cap_bottom=True, cap_top=False)
+        frustum(pb, ring(lx + 1.2, ly, 3.3, 12), ring(lx + 1.2, ly, 3.3, 12), lz + 2.5, lz + 3.0, "neon", (1, 1, 1))
+    return pb.done()
+
+
+def build_tempest_spire(out_dir):
+    C.reset_scene()
+    objs = [
+        build_deco_tower("deco_0", 503, [(56, 44, 110), (44, 36, 70), (32, 27, 55), (22, 19, 35)], 3, 30, wings=(8, 30, 60)),
+        build_deco_tower("deco_1", 509, [(36, 36, 120), (28, 28, 80), (20, 20, 40)], 3, 26, fins=False),
+        build_lightning_rod("rod_0"),
+        build_searchlight("searchlight_0"),
+    ]
+    export(out_dir, "tempest-spire", objs)
+
 
 # ---------------------------------------------------------------------------
 
@@ -1038,7 +1199,7 @@ def export(out_dir, world, objs):
     print(f"[props] {world}: {sum(tris.values())} tris {tris} -> {path}")
 
 
-WORLDS = {"sunset-mesa": build_sunset_mesa, "neon-bay": build_neon_bay, "cryo-station": build_cryo_station, "jade-ruins": build_jade_ruins, "orbital-ring": build_orbital_ring}
+WORLDS = {"sunset-mesa": build_sunset_mesa, "neon-bay": build_neon_bay, "cryo-station": build_cryo_station, "jade-ruins": build_jade_ruins, "orbital-ring": build_orbital_ring, "tempest-spire": build_tempest_spire}
 
 
 def main():
