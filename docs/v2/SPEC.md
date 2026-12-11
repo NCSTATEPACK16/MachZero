@@ -624,9 +624,9 @@ The pass gives each world:
 - No sim, track, hazard or save test changes.
 - **The owner approves each world's look** (before and after shots at Med and Low, and the preview).
 
-## 15. Beta feedback: the tutorial prompt, sound after an app switch, wall and low-energy sounds (proposed 2026-12-11)
+## 15. Beta feedback: the tutorial prompt, sound after an app switch, wall and low-energy sounds (approved 2026-12-11)
 
-> Status: **proposed**, waiting on the owner's answers and approval. TestFlight beta testers reported three problems. [`IMPLEMENTATION.md`](IMPLEMENTATION.md) §BF has the facts, the root causes, the build plan and the questions. It changes **no** track, part, price, stat, damage number or sim result. The one possible save change is a settings field, the "sound in silent mode" toggle, if the owner picks it.
+> Status: **approved** (2026-12-11), not built. TestFlight beta testers reported three problems. The owner listened to the prototypes, picked **scenario A** (the metal grind and the klaxon alarm), and took every recommended default (IMPLEMENTATION §BF.6). [`IMPLEMENTATION.md`](IMPLEMENTATION.md) §BF has the facts, the root causes and the build plan. It changes **no** track, part, price, stat, damage number or sim result. The one save change is a settings field, "Sound in silent mode" (off by default).
 
 ### 15.1 What the testers reported, and what we found
 
@@ -638,35 +638,35 @@ The pass gives each world:
 
 ### 15.2 What changes
 
-**1. The tutorial prompt moves to the top left**, under the position box ("3rd / 8"), on every screen. It stays clear of the ship, the lap box, the minimap, the touch buttons and the strip, on every iPhone from the SE to the Pro Max, on iPad, left- or right-handed, and at each touch-control size. It slides in from the left. The SKIP button keeps its 44-point target. Mock: `docs/v2/shots/b/tutorial-iphone13-mock.jpg`.
+**1. The tutorial prompt moves to the top left**, under the position box ("3rd / 8"), on every screen (phones, iPad and desktop). The DRAFT, WIND and EMP chips move off the ship too, to just under the lap box. It stays clear of the ship, the lap box, the minimap, the touch buttons and the strip, on every iPhone from the SE to the Pro Max, on iPad, left- or right-handed, and at each touch-control size. It slides in from the left. The SKIP button keeps its 44-point target. Mock: `docs/v2/shots/b/tutorial-iphone13-mock.jpg`.
 
 **2. Sound always comes back.** When the app is in front, music and effects play, including in the pause menu, where the music is quieter and muffled by design.
 - The game checks that sound is really running after every return, every interruption (a call, Siri, an alarm, Control Center) and every audio-device change (AirPods).
 - If sound is stuck, the next touch or key press restarts it. If that fails too, the game rebuilds its audio and the music picks up where it was.
-- Sound is never left off without the game trying to bring it back.
+- Sound is never left off without the game trying to bring it back. If it still can't, a "Tap for sound" chip says so (this also covers pad-only play, where a button press may not count as a gesture).
+- **A new setting, "Sound in silent mode" (off):** on, the game plays with the iPhone's switch on silent, and other apps' music stops while it plays. Off, as today, the switch mutes the game.
 
 **3. Walls sound like walls.** Every contact that costs energy makes a sound you hear over the engine and wind:
 - **An impact** in three strengths (tap, knock, slam): a body thump, a metal clang and a crunch, with a short synth "zap" that says energy was lost. Harder hits are louder, brighter and longer.
-- **A scrape** while the ship slides along the barrier: a grinding loop whose pitch, brightness and loudness follow the slide speed, with sparks that crackle more at speed. It comes from the side of the wall (left or right).
+- **A scrape** while the ship slides along the barrier: a metal grinding loop (prototype A) whose pitch, brightness and loudness follow the slide speed, with sparks that crackle more at speed. It comes from the side of the wall (left or right).
 - **An energy-drain whine** under the scrape: its loudness follows how fast energy is going, and its pitch falls as the bar empties.
-- The wind dips a little while you scrape, so the grind cuts through. Haptics follow the same three strengths.
-- Two sound styles to choose from (§15.3): **A, a metal grind**, or **B, a synth grind**.
+- The wind dips a little while you scrape, so the grind cuts through; the music does not dip. Haptics follow the same three strengths, with light ticks while scraping.
+- Rivals' knocks and slams play at their distance; their taps and scrapes don't.
 
 **4. A health warning in the red.** The energy bar and the sound agree on what "red" means:
-- **Low (below 25%)**: the bar turns fully red and flashes (as now, only redder), a **power-down sting** plays once on entering, and a **low alarm** repeats. Today's three quiet beeps are replaced.
-- **Critical (below 10%)**: a faster, higher alarm and a red pulse at the screen edges.
+- **Low (below 25%)**: the bar turns fully red and flashes (as now, only redder), a **power-down sting** plays once on entering, and the **klaxon** (two falling tones) repeats. Today's three quiet beeps are replaced.
+- **Critical (below 10%)**: a faster, higher klaxon and a red pulse at the screen edges.
 - The alarm stops in the pit lane, during pause, the countdown and the results. It re-arms only after the bar is back above 30%, so it doesn't chatter at the line.
-- Two alarm styles to choose from: **1, a klaxon** (two falling tones), or **2, a heartbeat** with a chirp.
 
-### 15.3 Prototype sounds (listen before choosing)
+### 15.3 Prototype sounds (the owner chose A: `14-scenario-A-metal-klaxon.wav`)
 
 In `docs/v2/sounds/b/` (rendered by `render.mjs` in that folder; `node docs/v2/sounds/b/render.mjs docs/v2/sounds/b` rebuilds them in under a second):
 
 | File | What |
 |---|---|
 | `13-scenario-TODAY.wav` | 11 s of racing **as the game sounds now**: a glance at 1 s, a 2.5 s scrape, a slam at 4.8 s, red at 5.3 s, critical from 8 s |
-| `14-scenario-A-metal-klaxon.wav` | The same 11 s with option **A** (metal grind) and alarm **1** (klaxon) |
-| `15-scenario-B-synth-heartbeat.wav` | The same with option **B** (synth grind) and alarm **2** (heartbeat) |
+| `14-scenario-A-metal-klaxon.wav` | **The chosen sound:** the same 11 s with option **A** (metal grind) and alarm **1** (klaxon) |
+| `15-scenario-B-synth-heartbeat.wav` | The same with option B (synth grind) and alarm 2 (heartbeat): not chosen |
 | `01`–`03` | The impact at three strengths: tap, knock, slam |
 | `04`, `05`, `06` | A 4 s scrape (60 → 140 → 70 m/s): A metal, B synth, today's |
 | `07`–`12` | Today's alarm; the sting entering red; klaxon low and critical; heartbeat low and critical |
@@ -679,5 +679,5 @@ The game builds its final sounds from code at load, as every M6 sound is. These 
 - **Sound after a switch:** in the device checklist (home, lock, app switcher, Control Center, a call, Siri, a timer alarm, AirPods in and out, in the menu, the countdown, a race and the pause menu), sound plays within 1 s of return, or on the first touch where iOS requires one. The music picks up the cue it was on. **0 failures** in the checklist on the iPhone and the iPad.
 - **Walls:** every contact that costs energy plays an impact or a scrape. At 140 m/s the scrape is **at least 6 dB above** the engine and wind, the slam at least 9 dB above, and nothing clips (true peak at most −1 dBTP on the master in the offline mix test).
 - **Warning:** the sting plays once per entry into the red; the alarm repeats at the chosen pace and stops in the pit; every warning has its visual twin (§M6.6).
-- **No sim or save diff** beyond the optional settings field. No per-frame allocation. App JS grows by no more than 3 KB gzip. The sounds add no asset files.
+- **No sim or save diff** beyond the new settings field. No per-frame allocation. App JS grows by no more than 3 KB gzip. The sounds add no asset files.
 - **The owner approves the sounds by ear** on the device, and the testers' three reports are closed.
