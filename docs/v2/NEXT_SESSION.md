@@ -17,7 +17,7 @@
   - triangles: High 156k → 243k, Low 108k → 146k;
   - `props.glb`: 49.9 KB;
   - app JS: +3.0 KB gzip.
-- **The size check:** `check-size`'s S line counts all growth since S, so this PR puts it at +6.7 of 4 KB. The owner decides how to handle it (see the PR).
+- **The size check:** `check-size`'s S line now stops at `main` (462,503 bytes); a `looks` line reports the X4–X6 looks' app JS, with no limit of its own under the 600 KB total (the owner, 2026-12-11).
 - **Waiting on the owner:**
   - **the look:** shots in `docs/v2/shots/x4/`, and a race on Tempest Spire on a device (`VITE_FEATURES=expansion` build);
   - **the device gate:** 60 fps on both devices, with p95 no more than 1 ms above the build before. If it misses, the levers are the skyline tower count (`FAR_TOWERS`) and the window strips.

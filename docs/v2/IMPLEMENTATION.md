@@ -1354,7 +1354,7 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
   | Low | 119 → 137 | 108k → 146k | 13 | 2 |
 
   The placeholder drew 1 call for the theme and none for effects. The props cast no shadows. The skyline's 56 towers carry most of the triangles; the levers are `FAR_TOWERS` and the window strips per tier.
-- **Sizes:** `public/game` 1,657.5 KB (+49.9 KB); app JS **+3.0 KB** gzip (462,503 → 465,526 bytes; 454.6 of 600 KB).
+- **Sizes:** `public/game` 1,657.5 KB (+49.9 KB); app JS **+3.0 KB** gzip (462,503 → 465,526 bytes; 454.6 of 600 KB). `check-size`'s S line now stops at `main` (462,503 bytes), as G's stops at S. A `looks` line reports the X4–X6 looks' growth with no limit of its own, under the 600 KB total (the owner's choice, 2026-12-11).
 - **Shots:** `docs/v2/shots/x4/`: `tempest-spire-{high,low}-t{10,34}.jpg`, `tempest-spire-high-t16.jpg` (over the jump, a flash on), and `tempest-spire-props.jpg` (the four props).
 - **Deviations from the plan:**
   - **No `shafts` in the `envfx`** (step 8 listed "searchlight shafts"). The beams come from the searchlights, aim from their lamps and sweep, which the effect set's sun-leaning cards cannot do. They are the theme's own single draw call.
