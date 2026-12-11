@@ -155,6 +155,12 @@ export class EnvFx {
     this.weather?.setWind(x, z);
   }
 
+  /** The gust has passed: the weather returns to the world's own slant (its spec's wind), not to still air. */
+  resetWeatherWind(): void {
+    const w = this.world.spec.weather?.wind;
+    this.weather?.setWind(w?.[0] ?? 0, w?.[1] ?? 0);
+  }
+
   update(camera: THREE.Camera, time: number, dt: number): void {
     this.weather?.update(camera, time, dt);
     this.fog?.update(camera, time);

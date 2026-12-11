@@ -96,7 +96,6 @@ export const WORLDS: readonly WorldDef[] = [
     ui: { from: '#8a5cff', to: '#ffe14d' },
     built: true,
     expansion: true,
-    props: false,
   },
   {
     id: 'cinder-forge',
