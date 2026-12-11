@@ -1,6 +1,84 @@
-# Next-session brief: MachZero (2.0 live, iOS 1.1.0; M6 audio done: M6a–M6d merged, #57 on 2026-12-01; the Garage redesign "Hangar Bay" is built: G1 #59, G2 #60, G3 steps 1–4 #61, step 5 (`hangar` on, the flag and the old garage removed) #62; the owner's device gates close §G; the scenery pass on the five 2.0 worlds is built (SPEC §14, IMPLEMENTATION §S, branch `v2/s-scenery`), waiting on the owner's look approval and device gate; later the X4–X6 world looks when their images arrive)
+# Next-session brief: MachZero (2.0 live, iOS 1.1.0; M6 audio done: M6a–M6d merged, #57 on 2026-12-01; the Garage redesign "Hangar Bay" is built: G1 #59, G2 #60, G3 steps 1–4 #61, step 5 (`hangar` on, the flag and the old garage removed) #62; the owner's device gates close §G; the scenery pass on the five 2.0 worlds is built (SPEC §14, IMPLEMENTATION §S, branch `v2/s-scenery`), waiting on the owner's look approval and device gate; the X4 Tempest Spire look built (#66), waiting on the owner; beta feedback (SPEC §15, IMPLEMENTATION §BF) approved 2026-12-11, not built; next: the X5 and X6 world looks, then §BF)
 
 **MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is merged** (#56, 2026-11-29, its listening checklist blank: M6d's PR carries the listening approval of the whole sound set). **M6d is merged** (#57, 2026-12-01): the engine voices, the rivals, the ambience, the crowd, the echo, the mix, the meter; `music` removed as a flag with v1's graph. **M6 is done.** **The Garage redesign is specified** (layout A "Hangar Bay": SPEC §13, IMPLEMENTATION §G, 2026-12-07). **G1 is merged** (#59). **G2 merged into G1's branch** (#60), so it reaches `main` with G3's PR. **G3 steps 1–4 are built** (the accent lines), waiting on the owner's approvals; **next: G3 step 5** (`hangar` on and the old garage removed), after them. The 2.1 prompt at the bottom of this file continues the world looks.
+
+## Beta feedback approved; next, the new racetracks' looks (2026-12-11)
+
+### The new racetracks: Cinder Forge (X5) and Abyss Line (X6) looks
+
+- **Where they stand:** both tracks are on `main` and race on placeholder scenery behind the `expansion` flag (off): the track, the hazards, the AI, the sims and the songs. What is missing is the look: the theme, the props, the effect set, the perf table and the shots (IMPLEMENTATION §X5 and §X6, build step 8).
+- **The images are in:** `assets/reference/worlds/{cinder-forge,abyss-line}/chosen.jpg`, committed on `v2/x4-tempest-look` (PR #66, open), with X4's.
+- **The pattern to follow:** X4's look, IMPLEMENTATION §X4 "As built: the look" (on the #66 branch). It covers the tests first, the props in Blender with the PyPI `bpy`, the theme with the sky, floor and set pieces, the `envfx`, the perf audit, the shots, and the `looks` size line.
+- **Order:** Cinder Forge first, then Abyss Line. One world per session, one PR each, and stop for the owner after each.
+
+#### Paste this prompt to build the next racetrack's look (run it twice: X5, then X6)
+
+> Build the look of the next 2.1 world that still runs on its placeholder theme: **Cinder Forge (IMPLEMENTATION §X5)** first; if Cinder Forge's real theme already exists, build **Abyss Line (§X6)** instead. The gameplay half is on `main` (track, hazards, AI, sims); the look is build step 8 of that section: `themes/<world>.ts`, its props in `blender/props/build_props.py`, and its `envfx` set.
+>
+> Read first: the world's section in IMPLEMENTATION (the "Look" line, step 8, "As built: the gameplay half" and "Done when"), and **§X4 "As built: the look"**, the pattern to follow. Its theme test, layout rules, prop roles, draw-call count, perf audit, shots and size reporting are the template.
+>
+> **Branch:** if PR #66 (`v2/x4-tempest-look`) is not merged, branch `v2/x5-cinder-look` (or `v2/x6-abyss-look`) from the newest of `v2/x4-tempest-look` or the previous look branch, and say "stacked on #N" in the PR body. Otherwise branch from `main`. The concept image is `assets/reference/worlds/<world>/chosen.jpg` (on the #66 branch). Match it: its palette, its landmarks and its mood. The world palettes in the section stay (Cinder Forge: ember orange, cobalt blue and basalt black, with molten yellow vents; Abyss Line: aqua, brass gold and coral pink).
+>
+> **Build steps, tests first, one commit per step:**
+> 1. The theme test (`themes/__tests__/<world>.test.ts`): the parts of the concept; at most 3 roles per prop; `props.glb` ≤ 150 KB with footprints covering each prop; a deterministic layout and its counts; every prop at least 26 m clear of the road past its footprint (and the Plunge or Spine kept clear of anything over or into it); the scenery's draw calls ≤ 14; set pieces built with the scenery (nothing compiles mid-race); the effect set's numbers within X2's budget per preset; Low and reduced motion.
+> 2. The props in Blender with the PyPI `bpy` (as in X7 and X4): low-poly, vertex colours, the world's roles. `check-assets` lists them, and `assets.test.ts` counts them.
+> 3. The theme: the sky, the floor or the water and the set pieces from step 8 of the section. Then the `envfx`: for Cinder Forge, embers, heat shimmer, a lava-lit height fog, sparks behind ships, drifting crucible gantries and light shafts through smoke; for Abyss Line, bubbles, a deep-blue grade, water-haze height fog, light shafts from the surface, drifting fish schools, and the glass tunnel over the back-straight S-bend. Register the theme in `themes/index.ts`, and delete `props: false` and the placeholder line from the world entry.
+> 4. Perf, shots and docs:
+>    - `node scripts/perf-desktop.mjs --audit --world <id> --features expansion --quality high,med,low` (8 ships; SwiftShader, so report draw calls and triangles, not fps), main → look;
+>    - the shots in `docs/v2/shots/x5/` (or `x6/`): High and Low at two moments, one on the Plunge or the Spine, and a props sheet;
+>    - the section's "As built: the look", in X4's format with the deviations; the status line; NEXT_SESSION; `npm run codebase`.
+>
+> **For Abyss Line only:** the Storm Cup plays start to finish by pad on web (the iOS check is the owner's). **Do not flip `expansion`.** Ask the owner in the PR whether it turns on now that all three worlds have looks (the plan's default was on with X6).
+>
+> **Rules:**
+> - Tests first, one commit per build step; never loosen an assertion.
+> - No change to any track, hazard, part, price, stat, save field or sim result. No per-frame allocation.
+> - Before every push run `npm run typecheck && npm test && npm run build && npm run size && npm run smoke`. smoke runs against dist/: rebuild before e2e, and never rebuild while a smoke run is going.
+> - The app JS growth is reported on `check-size`'s `looks` line, under the 600 KB total. Never edit a size budget: ask the owner.
+> - Context7 is not available: confirm library APIs (three.js r186) by web search or a browser run, and say which in the PR.
+> - No session ids, model names or attribution lines in commits or the PR body.
+> - Never commit `ios/App/App.xcodeproj/project.pbxproj`; leave `docs/v2/FABLE_PROMPT*.md` alone; run `npm run codebase` at the end.
+> - Never merge; never push to `main`. Open the PR with `gh api -X POST repos/NCSTATEPACK16/MachZero/pulls -f title=... -f head=... -f base=... -F body=@file --jq .html_url`.
+> - Report the PR link, sizes, the perf table, and what the owner checks (the look against `chosen.jpg`; the device gate on the iPhone and iPad). STOP for the owner.
+
+### Beta feedback approved: the tutorial prompt, sound after an app switch, wall and low-energy sounds (SPEC §15, IMPLEMENTATION §BF)
+
+- **What the testers reported:**
+  - the first-race tutorial prompts cover the ship on iPhones;
+  - the sound goes out after leaving the app and coming back;
+  - hitting a wall makes no sound although it costs energy.
+
+  The owner added a warning sound when energy goes red.
+- **Approved on 2026-12-11:** the owner picked **scenario A** (the metal grind and the klaxon, `docs/v2/sounds/b/14-scenario-A-metal-klaxon.wav`) and every recommended default (§BF.6).
+  - The prompt moves top-left under the position box, everywhere, and the DRAFT, WIND and EMP chips move under the lap box.
+  - Audio gets one recovery path: a heartbeat on `currentTime`, then a gesture, then a rebuild, and a "Tap for sound" chip as the last resort. There is a new "Sound in silent mode" setting (off).
+  - Walls get three impact tiers, the metal scrape loop, sparks and an energy-drain whine.
+  - Energy gets a low (25%) and a critical (10%) klaxon, with a sting on entering red; the bar is fully red at 25%.
+- **Evidence:** shots in `docs/v2/shots/b/`; the prototype sounds and `render.mjs` in `docs/v2/sounds/b/`.
+- **Next:** build §BF (independent of the world looks; either can go first).
+
+#### Paste this prompt to build the beta fixes
+
+> Build IMPLEMENTATION §BF (SPEC §15), the beta feedback fixes, on branch `v2/bf-beta-feedback` from `main`, as one PR into `main`. The owner approved scenario A (the metal grind and the klaxon) and every default in §BF.6.
+>
+> Follow §BF.7's steps in order, tests first, one commit per step:
+> - step 0 measures the wall contacts in the sims and sets the tier thresholds;
+> - step 1 is the tutorial placement and the chips;
+> - steps 2–3 are the audio recovery path, the rebuild and the `silentModeSound` setting;
+> - steps 4–7 are the wall sounds;
+> - step 8 is the health warning;
+> - step 9 is docs and the PR.
+>
+> The reference sounds are `docs/v2/sounds/b/`, rendered by `render.mjs` there (`scrape('metal', …)`, `impact(…)`, `klaxon(…)`, `sting()`). Port them to the game's preset code (`src/audio/sfx/presets.ts`, `renderPreset`, `foldLoop`), not as asset files.
+>
+> - Every assertion as written, never loosened. The sims' results must not change. No change to any track, part, price, stat, damage number or save field except the new `settings.silentModeSound`. No per-frame allocation.
+> - `check-size` needs a `BF` line for the +3 KB: ask the owner before editing any size budget.
+> - Before every push run `npm run typecheck && npm test && npm run build && npm run size && npm run smoke` (smoke runs against dist/: rebuild before e2e, and never rebuild while a smoke run is going).
+> - Context7 is not available: confirm Web Audio and WebKit behaviour by web search or a browser run, and say which in the PR.
+> - No session ids, model names or attribution lines in commits or the PR body.
+> - Never commit `ios/App/App.xcodeproj/project.pbxproj`; leave `docs/v2/FABLE_PROMPT*.md` alone; run `npm run codebase` at the end.
+> - Never merge; never push to `main`.
+> - Report the PR link, sizes, the measured sound margins, and the device checklist of §BF.2 for the owner (with the iOS build command). STOP for the owner.
 
 ## Rapier's WASM as its own file (2026-12-10, branch `v2/rapier-wasm`, PR into `main`)
 
