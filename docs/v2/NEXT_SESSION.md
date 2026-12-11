@@ -2,6 +2,25 @@
 
 **MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is merged** (#56, 2026-11-29, its listening checklist blank: M6d's PR carries the listening approval of the whole sound set). **M6d is merged** (#57, 2026-12-01): the engine voices, the rivals, the ambience, the crowd, the echo, the mix, the meter; `music` removed as a flag with v1's graph. **M6 is done.** **The Garage redesign is specified** (layout A "Hangar Bay": SPEC §13, IMPLEMENTATION §G, 2026-12-07). **G1 is merged** (#59). **G2 merged into G1's branch** (#60), so it reaches `main` with G3's PR. **G3 steps 1–4 are built** (the accent lines), waiting on the owner's approvals; **next: G3 step 5** (`hangar` on and the old garage removed), after them. The 2.1 prompt at the bottom of this file continues the world looks.
 
+## Beta feedback designed: the tutorial prompt, sound after an app switch, wall and low-energy sounds (2026-12-11, branch `claude/zen-knuth-uw6y2i`, docs only)
+
+- **What the testers reported:**
+  - the first-race tutorial prompts cover the ship on iPhones;
+  - the sound goes out after leaving the app and coming back;
+  - hitting a wall makes no sound although it costs energy.
+
+  The owner added a warning sound when energy goes red.
+- **The design:** SPEC §15 says what; IMPLEMENTATION §BF has the facts, the root causes, the build plan and 13 questions (the defaults in bold).
+  - The prompt moves top-left under the position box.
+  - Audio gets one recovery path: a heartbeat on `currentTime`, then a gesture, then a rebuild.
+  - Walls get three impact tiers, a scrape loop, sparks and an energy-drain whine.
+  - Energy gets a low (25%) and a critical (10%) warning, with a sting on entering red.
+- **Evidence:**
+  - shots in `docs/v2/shots/b/` (today and the mock, at iPhone 13 and SE sizes);
+  - prototype sounds in `docs/v2/sounds/b/` (today's mix against options A and B; `render.mjs` rebuilds them).
+- **Waiting on the owner:** listen to `13`–`15` in `docs/v2/sounds/b/`, answer §BF.6, and approve.
+- **Next:** build §BF on `v2/bf-beta-feedback` (step 0 first: measure the wall contacts in the sims). The X4 look (PR #66) and the §G and §S device gates are independent of it.
+
 ## Rapier's WASM as its own file (2026-12-10, branch `v2/rapier-wasm`, PR into `main`)
 
 - **What:** the app loads Rapier's physics as a real `.wasm` file instead of 3 MB of base64 inside the JS. It is 404 KB less to download (Rapier 1,605.7 → 1,201.9 KB gzip), and it compiles while it streams in. Most of the gain is on phones, on the first race of a launch.

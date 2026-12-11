@@ -1,6 +1,6 @@
 # MachZero 2.0 — Implementation Guide (for the Opus 5.5 build sessions)
 
-Read [`SPEC.md`](SPEC.md) first (the *what*). This file is the *how*: operating rules, target architecture, interface changes, and milestones **M0 → M8** pinned to v1's real files. **M7 and M8 were designed on 2026-11-16** (SPEC §11 and §12) and are full build plans, in the style of §X. v1's architecture and its corkscrew-physics notes are in [`../TDD.md`](../TDD.md) §7. The **2.1 expansion** (SPEC §10: cups, environment effects, upgrades, three new worlds) is section **X**, after §V. The **Garage redesign, Hangar Bay** (SPEC §13, designed 2026-12-07) is section **G**, after §M8. The **scenery pass on the five 2.0 worlds** (SPEC §14, proposed 2026-12-09) is section **S**, after §G.
+Read [`SPEC.md`](SPEC.md) first (the *what*). This file is the *how*: operating rules, target architecture, interface changes, and milestones **M0 → M8** pinned to v1's real files. **M7 and M8 were designed on 2026-11-16** (SPEC §11 and §12) and are full build plans, in the style of §X. v1's architecture and its corkscrew-physics notes are in [`../TDD.md`](../TDD.md) §7. The **2.1 expansion** (SPEC §10: cups, environment effects, upgrades, three new worlds) is section **X**, after §V. The **Garage redesign, Hangar Bay** (SPEC §13, designed 2026-12-07) is section **G**, after §M8. The **scenery pass on the five 2.0 worlds** (SPEC §14, proposed 2026-12-09) is section **S**, after §G. The **beta feedback** fixes (SPEC §15, proposed 2026-12-11: the tutorial prompt, sound after an app switch, wall and low-energy sounds) are section **BF**, after §S.
 
 ---
 
@@ -3989,6 +3989,240 @@ SPEC §14 says what and why. This section is the how. The owner picked "more sce
 - **Jade Ruins is still the heaviest frame.** Frame times on SwiftShader say nothing about a device, so the device gate is the owner's.
 
 ---
+
+## BF — Beta feedback: the tutorial prompt, sound after an app switch, wall and low-energy sounds (designed 2026-12-11) — 🟠 PROPOSED (waiting on the owner's answers, §BF.6)
+
+SPEC §15 says what and why. This section is the how. TestFlight beta testers reported three problems: the first-race tutorial prompts cover the ship on iPhones; the sound goes out after leaving the app and coming back; and hitting a wall makes no sound although it costs energy. The owner added a warning sound for when energy goes red. **The answers to §BF.6 settle the open choices; the defaults are in bold.** Planned as one branch, `v2/bf-beta-feedback`, in one PR, or three if the owner wants the tutorial fix shipped to TestFlight first (BF.1 is independent of the rest). It is **presentation only**: any sim, track, damage, economy or save diff (other than the optional `silentModeSound` field) is a bug.
+
+**Facts checked on 2026-12-11 (`main` at `279936c`):**
+
+- **The tutorial prompt.** `Tutorial.ts` shows five prompts (steer, boost, airbrake, pit, item) in the first World Tour race of a new Rookie profile. The race is never paused. The prompt is `.mz-tutorial` in `HUD.ts`, with a SKIP button.
+  - On touch screens (`html.mz-touch`), `hud.css` places it bottom-centre, 280 px wide, just above the touch strip (`bottom: calc(12px + 48px + 10px)` on short screens).
+  - The chase camera puts the ship in the lower middle of the screen, so the prompt covers it.
+  - Reproduced at 844 × 390 (iPhone 13) and 667 × 375 (iPhone SE), touch, `deviceScaleFactor` 2, in the steer prompt: `docs/v2/shots/b/tutorial-iphone13-today.jpg` and `tutorial-iphoneSE-today.jpg`.
+- **The top-left corner.**
+  - `.mz-pos` (the "3rd / 8" box) sits at top 2.2em, left 2.4em inside `.mz-race`, which is inset by the safe areas.
+  - The lap box (`.mz-lapbox`) is top-centre, 22em wide; the minimap (`.mz-mapbox`) is top-right.
+  - Measured at 667 × 375: the position box is 24, 22, 102 × 48 px. A 250 px prompt under it, at 31, 78, is clear of the ship and the road (`tutorial-iphoneSE-mock.jpg`, `tutorial-iphone13-mock.jpg`).
+  - On the SE the mock's top-right corner (x up to 281, top 78) touches the lap box's bottom-left (from x 239, bottom 89), so the prompt's width or top must follow the lap box.
+  - The emulation has no notch. A real iPhone 13 in landscape adds about 47 pt of safe area on the notch side, which `.mz-race` already absorbs.
+  - Also bottom-centre, above the strip, and able to touch the ship: the DRAFT and WIND chips, the EMP warning, and the toasts. The toasts sit at 24% from the top (centre), clear of the ship. "LOW POWER" is a sticky toast.
+- **How sound pauses and resumes** (`AudioEngine.ts`):
+  - There is one `AudioContext`. `setAmbientSession()` sets `navigator.audioSession.type = 'ambient'`, which mixes with other apps' audio and obeys the ringer switch.
+  - On `visibilitychange` to hidden, `hiddenHandler` pauses the race and the context is suspended.
+  - On visible, the master gain ramps from 0 over `RESUME_FADE` (0.5 s) and `resume()` is called. Only if the state is not `running` once that promise settles are the first-input unlock listeners (`keydown`, `touchstart`, `touchend`) added again. `unlock` calls `resume()` and removes the listeners once the state reads `running`.
+  - **Nothing else:** no `statechange` listener, no check that sound really flows, no handling of an interruption without a visibility change (a call, Siri, a timer alarm, Control Center, AirPods), and no way to rebuild the context.
+  - The music (`MusicPlayer`) is buffer sources looping in the context: if the context runs, the music runs. `onContext(cb)` listeners build the music chain, the SFX bank and the voices when the context is created.
+- **What WebKit does** (web search, 2026-12-11; WebKit bugs [240646](https://bugs.webkit.org/show_bug.cgi?id=240646), [237322](https://bugs.webkit.org/show_bug.cgi?id=237322), [264473](https://bugs.webkit.org/show_bug.cgi?id=264473) and Apple developer forum threads; reports differ by iOS version, so the device checklist is the judge):
+  - WebKit exposes a non-standard `interrupted` state. After an interruption or a return from the background, the context can stay `interrupted`, and `resume()` can fail, even from a gesture, mostly in a `WKWebView` (our app), less in Safari.
+  - The context can also read `running` while silent, with `currentTime` **not advancing**. That is the reliable test.
+  - The workarounds reported: resume on `visibilitychange`; suspend, then resume; and close and recreate the context.
+  - `audioSession.type`: `auto` acts as `ambient` in Safari. `ambient` mixes with other apps and is muted by the ringer switch. `playback` plays with the switch on silent but stops other apps' audio (Spotify).
+- **Why the walls are silent** (`ShipController.applyWallContact`, `RaceSounds`):
+  - Contact physics:
+    - an impact (closing speed over `IMPACT_MIN_SPEED` 0.8 m/s) bounces at `RAIL_RESTITUTION` 0.35 and costs `RAIL_DAMAGE_PER_MS` 0.11 × `damageTakenScale` × closing energy (of `ENERGY_MAX` 100);
+    - a slide drags at `WALL_SCRAPE_DRAG` 0.9/s and costs `WALL_SCRAPE_DAMAGE` 0.006 × tangential speed per second, so about 0.7 energy/s at 120 m/s.
+  - The `ship:railHit` event `{ shipId, point, normal, intensity }`:
+    - it is throttled to `RAIL_EVENT_INTERVAL` (1/15 s), forced only when the bounce is over `RAIL_EVENT_FORCE_SPEED` 8 m/s;
+    - `intensity = clamp01(max(bounce / 40, 0.08 + 0.3 × tangent / 140))`, so a pure slide peaks near 0.38, and the closing speed itself is lost.
+  - `RaceSounds.onRailHit` feeds `scrape = max(scrape, intensity × nearness)`, which decays at 5/s.
+    - **The scrape voice** is looped white noise through a band-pass (Q 1.6, 900 + 3200 × scrape Hz) at gain `scrape × 0.32`: at most about 0.12. That is the same kind of noise as the wind voice (level 0.28 × (speed / top)², 350–2950 Hz), so the wind covers it.
+    - **The impact one-shot** (`hit.rail`, v1: 0.2 s of low-passed noise plus a 120 → 45 Hz sine) plays only when `intensity > 0.35`, that is a bounce of about 14 m/s or more, at most every 0.15 s. Most glancing hits never play it.
+  - Measured on the prototype mix (`docs/v2/sounds/b/13-scenario-TODAY.wav`, today's voices over the engine and wind at their in-game balance, RMS by segment): engine and wind −13.6 dB; **with the scrape −13.3 dB (+0.3 dB)**; with the low alarm −13.9 dB. You cannot hear either.
+  - Other listeners of `ship:railHit`: haptics (the player, `intensity > 0.25`, light or heavy over 0.7), `Rumble.ts`, and the sparks in `GraphicsSystem`.
+- **The low-energy warning today:**
+  - The **alarm** is `alarm.energy` (v1: three 1200 Hz square pips, 90 ms each, level 0.09). It repeats every 1.1 s while driving below `LOW_ENERGY_THRESHOLD` (25%).
+  - `ship:lowEnergy` fires once per race (`lowEnergyFired`, never re-armed). It shows a sticky "LOW POWER" toast and plays the alarm.
+  - The **energy bar's** hue is `round(clamp(e / 60, 0, 1) × 130 / 4) × 4`: green at 60% and up, amber near 30%, red only near 0. It flashes (`low`) below 25% while racing. **At 25% the bar is orange, not red.** §M6.6 pairs every priority-0 warning with a visual twin (here, the flash).
+
+**Prototype sounds:** `docs/v2/sounds/b/` (rendered by `render.mjs` there, in pure JS with no dependencies; SPEC §15.3 lists the files). Measured RMS by segment over the same engine and wind bed (−20.4 dB in these two mixes):
+
+| Mix | Glance | Scrape | Slam | Low alarm | Critical |
+|---|---|---|---|---|---|
+| Today | +0.4 | +0.3 | +0.6 | −0.3 | −0.3 |
+| A: metal and klaxon | +2.3 | **+6.5** | **+10.7** | +2.5 | +4.1 |
+| B: synth and heartbeat | +2.2 | **+7.6** | **+10.6** | +0.9 | +2.9 |
+
+(The alarms are short and tonal, so RMS undersells them. In the listening they cut through.)
+
+### BF.1 The tutorial prompt goes top-left
+
+**Design decisions (proposed):**
+1. **On every screen** (touch, mouse and pad alike), `.mz-tutorial` sits under `.mz-pos`, left-aligned with it: `top = pos.bottom + 8 px`, `left = pos.left`, no transform. **(Q2: desktop too — default yes, one place to look.)**
+2. **Width:** `min(280 px, lapbox.left − pos.left − 12 px)`, at least 200 px. If 200 px does not fit, the prompt drops below the lap box instead (`top = lapbox.bottom + 8 px`), at up to 280 px. The text wraps; the font size stays.
+3. **The placement is computed once** when a prompt shows, and again on `resize` and when the HUD size or the touch layout changes, from `getBoundingClientRect` of the two boxes. Never per frame. It sets two CSS variables on the element.
+4. It **slides in from the left** (`translateX(−12px)` → 0, 0.25 s; none under reduced motion). The SKIP button stays a 44-point target.
+5. **Mid-screen chips (Q3, default: move them too).** DRAFT, WIND and the EMP warning move from bottom-centre to just under the lap box (top-centre), where nothing else lives during a race. If the owner prefers, BF.1 leaves them.
+
+**The geometry test** (`e2e/tutorialPlacement.spec.ts`):
+- Viewports: 667 × 375 (SE), 812 × 375 (13 mini), 844 × 390 (13, 14), 932 × 430 (15 Pro Max), 1180 × 820 (iPad Air), 1280 × 720 (desktop, mouse).
+- Each touch size runs at button sizes S, M and L, right- and left-handed.
+- Each phone viewport runs twice: as is, and with `.mz-race` padded 47 px on one side and 21 px at the bottom (the notch and home indicator in landscape; the emulator has no `env()` insets).
+- For each of the five prompts (forced through `__machzero.tutorial()`; the hook gains a `show(step)` for tests), assert:
+  - 0 px of overlap with the lap box, the minimap, every touch button, the strip, the chips and the ship's on-screen box;
+  - the whole prompt inside the viewport and the padded insets;
+  - SKIP at least 44 × 44 CSS px.
+- The ship's box comes from a new debug hook, `__machzero.shipScreenBox()`: the player hull's bounding box projected through the chase camera, read once.
+
+### BF.2 Sound after an app switch
+
+**Root cause (most likely first; the device checklist proves which):**
+- (a) the context stays `interrupted` or `suspended`, and `resume()` without a gesture is refused, so the unlock listeners wait for a touch;
+- (b) the context reads `running` but is silent, with `currentTime` frozen, so nothing re-arms at all;
+- (c) an interruption without a visibility change (a call, Siri, an alarm, Control Center) is never handled;
+- (d) a player using a game pad only has no touch or key event to unlock with: WebKit does not count pad buttons as a gesture.
+
+Also, the race is paused on return by design, and the pause menu muffles the music (−12 dB, a 1.2 kHz low-pass). It is still playing, but a tester could hear that as "gone". **(Q4: keep the muffled pause music — default yes.)**
+
+**Design decisions (proposed):**
+1. **One recovery path, `AudioEngine.ensureRunning(reason)`**, called on:
+   - `visibilitychange` to visible, `pageshow`, `focus`;
+   - the context's `statechange`;
+   - `navigator.mediaDevices`' `devicechange` (AirPods), where it exists.
+
+   It runs these steps in order:
+   1. If the state is not `running`, call `resume()`.
+   2. **Heartbeat:** read `currentTime`, then read it again 300 ms later (one `setTimeout`, not per frame). Sound is healthy if it moved by at least 0.2 s.
+   3. If it is not healthy, **arm the gesture unlock**: `touchend`, `pointerup`, `keydown` and `click`, once each. On the gesture: `suspend()`, then `resume()`, then the heartbeat again.
+   4. If it is still not healthy, **rebuild**: `close()` the old context, build a new graph, re-run every `onContext` listener, and apply the master level with the usual 0.5 s fade.
+   5. No more than **one rebuild per 10 s**. After two failed rebuilds, show a small "Tap for sound" chip (top-centre, 44-pt) that does steps 3 and 4 on tap.
+2. **A rebuild loses nothing:**
+   - `MusicPlayer` restarts the cue that was playing, at its loop position (`(now − loopStart) mod loopLength`), with a 1 s fade, using the rendered PCM it already keeps in `BufferCache`. No re-render.
+   - `SfxBank` keeps its `AudioBuffer`s: in the Web Audio spec a buffer is not tied to a context, so the new context plays them. If WebKit disagrees on the device, the bank re-renders its presets, which it can do at load anyway.
+   - The live voices (engine, wind, scrape, hum, ambience, rivals) rebuild through their `onContext` hooks, as at first start.
+   - The volumes, the mono setting and the active ducks are re-applied from state, never read from the old nodes.
+3. **The heartbeat also runs on every unpause**, so a context that went silent during the pause is caught before the race resumes.
+4. **Game pad players (d):**
+   - In the iOS app, a pad button runs `ensureRunning('pad')`, because in a `WKWebView` the app may allow playback without a gesture. The device checklist settles whether it works.
+   - If it doesn't, the "Tap for sound" chip names the problem, rather than leaving silence.
+5. **The ringer switch (Q1).** Today's `ambient` session goes silent when the iPhone's switch is on silent, which some testers will read as "no sound".
+   - **Default: a setting, "Sound in silent mode" (off).** On, it sets `audioSession.type = 'playback'`: the game plays with the switch on silent, and other apps' music stops while it plays.
+   - It is one new `settings.silentModeSound: boolean`, sanitized with a default (no `SAVE_VERSION` bump, as `haptics` was added).
+   - The alternatives are to keep `ambient` as is, or to switch to `playback` for everyone.
+6. **No Capacitor plugin.** `visibilitychange` fires in the `WKWebView` on background and foreground. `@capacitor/app` is added only if the checklist finds a case the web events miss. **(Q5.)**
+7. **Web (Safari on iPhone and iPad, desktop browsers):** the same path. Safari on iOS shares WebKit's behaviour; desktop browsers just resume.
+
+**Tests:**
+- **Unit** (`audioResume.test.ts`, with a fake `AudioContext` whose state, `currentTime` and `resume()` the test drives):
+  - `interrupted` → `statechange` arms the listeners;
+  - a frozen `currentTime` after `resume()` resolves → a gesture does suspend and resume;
+  - still frozen → a rebuild, with every `onContext` listener called once more;
+  - a music cue restarts at its loop position;
+  - at most one rebuild per 10 s;
+  - no timer runs while healthy;
+  - `silentModeSound` maps to the session type.
+- **e2e** (`e2e/audioResume.spec.ts`):
+  - in a race, fake a hidden and a visible page (override `document.hidden` and dispatch the event);
+  - make the context stuck (`resume` a no-op, `currentTime` frozen);
+  - tap; assert that the context was rebuilt, the music bus has a source playing, and the engine voice has gain.
+- **Device checklist** (the owner, on the iPhone and the iPad, TestFlight build). Do each of these in the menu, the countdown, a race and the pause menu, and note whether sound returns and how (by itself, or on the first touch):
+  - home and back; lock and unlock; the app switcher;
+  - Control Center down and up; a phone call or FaceTime; Siri; a timer alarm going off; a notification banner;
+  - AirPods connected and disconnected mid-race;
+  - the ringer switch on silent with "Sound in silent mode" off, then on;
+  - the same in Safari on the web build.
+
+### BF.3 Wall contact sounds
+
+**Design decisions (proposed):**
+1. **The physics event carries what sound needs.** `ship:railHit` gains `impact` (closing speed into the wall at this contact, m/s; 0 for a pure slide), `slide` (tangential speed, m/s), `damage` (energy taken this step) and `side` (−1 wall on the ship's left, 1 on its right: the sign of `normal · right`).
+   - `intensity` stays exactly as it is, so haptics, rumble and sparks are unchanged until step 7.
+   - **The throttle no longer drops impacts:** an event is also forced when this step has `impact > 2` m/s and the last emitted event had none.
+   - No new allocation: the numbers go on the payload object the event already builds.
+   - The sims' results are unchanged; the sim tests prove it.
+2. **Three impact tiers**, by `impact`. The starting thresholds below are tuned in step 0 from the sims, so that in a typical 8-ship race taps are common, knocks occasional and slams rare.
+
+   | Tier | Closing speed | Sound (prototype `01`–`03`) | Haptic |
+   |---|---|---|---|
+   | Tap | 0.8–4 m/s | A short thump, a dull clang (2 partials), a light crunch; −9 dB | light |
+   | Knock | 4–12 m/s | Thump, a 4-partial clang, a crunch, the energy zap; −5 dB | medium |
+   | Slam | 12 m/s and up | Pitch-dropping thump, a full 7-partial clang (0.8 s ring), a heavy crunch, soft clipping, the zap; −1 dB | heavy |
+
+   - Within a tier the gain scales with the closing speed. Each tier has **3 variants** (different seeds: clang pitch and partial phases) chosen in turn, so repeats don't sound identical.
+   - At most one impact per ship every 0.08 s, unless the new one is a higher tier.
+3. **The scrape loop replaces today's hiss.** It is option **A (metal grind)** or **B (synth grind)** (Q6), rendered once at load as a 2 s seamless loop by the preset code (`foldLoop`), then shaped live:
+   - **A, metal grind:**
+     - noise through two resonant band-passes (the barrier ringing, about 1.6–3.4 and 3.3–5.5 kHz);
+     - stick-slip chatter (a 20–55 Hz jittery pulse);
+     - a low grind tone (70–140 Hz).
+   - **B, synth grind:** a detuned saw pair at 55–85 Hz, ring-modulated by a 0.9–1.8 kHz square, bit-crushed and sample-held, through a sweeping band-pass, with an 18–38 Hz pulse.
+   - **Live shaping**, both options: playback rate 0.85–1.2 and filter cutoff follow `slide`; the level follows `slide` (attack 20 ms, release 120 ms after the last event); a **stereo pan of ±0.35 by `side`** (centred in mono).
+   - **Sparks:** a separate crackle loop (band-passed clicks at about 5 kHz) whose level grows with the square of `slide`.
+   - **Level:** full slide is +6 dB or more over engine and wind at 140 m/s (in `mixLevels.ts`; the offline mix test checks it).
+4. **The energy-drain whine** (both options): a square and sine pair through a 2.4 kHz low-pass with an 11 Hz tremolo.
+   - Pitch: `260 + 900 × energy fraction` Hz, so it falls as the bar empties.
+   - Level: the smoothed damage rate (50 ms), reaching full at 6 energy/s. Impacts add a short burst.
+   - The player only. Oscillators run only while the level is above 0 (started on contact, stopped 0.3 s after).
+5. **The wind dips while you scrape:** the wind gain × `(1 − 0.4 × scrapeLevel)`. **(Q7: also dip the music 2 dB while scraping — default no.)**
+6. **Rivals:** their impacts play at their distance (`nearness`), panned, priority 2, knock and slam only. No scrape loop for rivals. **(Q8: default as described.)**
+7. **Haptics** follow the tiers (light, medium, heavy) instead of today's `intensity` test. While the slide is over 40 m/s, a light tick every 120 ms. They follow the `haptics` setting. **(Q9: scrape ticks — default yes.)** `Rumble.ts` uses the same tiers.
+8. **The sound table:** `ship:railHit` maps to `wall.tap`, `wall.knock` and `wall.slam` (source `bf`, priority 1 for the player). The v1 `hit.rail` stays in `v1Sounds.ts` but is no longer played.
+
+### BF.4 The health warning
+
+**Design decisions (proposed):**
+1. **One meaning of "red."**
+   - **Low:** below `LOW_ENERGY_THRESHOLD` (25%, unchanged).
+   - **Critical:** below 10% (new `CRITICAL_ENERGY_THRESHOLD`, presentation only).
+   - **The bar's colour** reaches full red at 25%: hue `round(clamp((e − 25) / 35, 0, 1) × 130 / 4) × 4`, green at 60%, amber at about 40%, red at 25% and below. **(Q10: default yes.)**
+   - It flashes below 25% as now, and twice as fast below 10%.
+2. **Sound:**
+   - **Entering low** plays the **power-down sting** (`08`, a synth sweep down, 0.75 s) once, with the warning duck (−4 dB on the music).
+   - **While low**, the **low alarm** repeats: alarm **1, klaxon** (880 → 660 Hz, every 1.2 s) or **2, heartbeat** (a lub-dub with a 620 Hz chirp, every 1.0 s). **(Q6.)**
+   - **While critical**, the **critical alarm**: klaxon 1175 → 880 Hz every 0.6 s, or heartbeat with a 900 Hz chirp every 0.55 s. It replaces the low alarm.
+   - The alarms are priority 0 and are not ducked by anything. Today's `alarm.energy` beeps are retired from play.
+3. **Hysteresis:** the low state ends at 30%, the critical state at 13%. The sting re-arms only after 30%, so a ship hovering at the line does not chatter.
+   - `ship:lowEnergy` keeps firing once per race for the "LOW POWER" toast, as now. The new tiers are read from the player's energy in `RaceSounds` and `HUD` (no new event, no allocation).
+4. **Silence:** no alarm in the pit lane (energy is filling), while paused, during the countdown, after the finish, or once retired.
+5. **Visual twins (§M6.6):**
+   - the sting and low alarm: the bar's flash;
+   - the critical alarm: a **red pulse at the screen edges** (a CSS vignette on `.mz-race`, its opacity pulsing in step with the alarm, at most 0.35; a steady 0.25 under reduced motion). **(Q11: default yes.)**
+
+### BF.5 Budgets
+
+- **App JS:** at most +3 KB gzip for all of BF (`check-size.mjs` gets a `BF` line, as S and G did). **No new asset files:** every sound is rendered by code at load.
+- **Load:** the new presets add at most 40 ms of render time on the container (timed in the build session on the container, as the M6 render times were). The scrape loops are rendered in the audio worker with the others.
+- **Audio graph:** at most +6 nodes always present (scrape loop, sparks loop, their filters and the panner). The drain oscillators exist only during contact.
+- **Per frame:** no allocation; the new voices use `ParamSender` like the others. The HUD computes the prompt placement and the vignette only on change, never per frame.
+- **No sim, track, damage, economy or save diff**, except `settings.silentModeSound` if Q1 says so.
+
+### BF.6 Questions for the owner (defaults in bold)
+
+1. **The ringer switch:** sound with the iPhone on silent? **Add a "Sound in silent mode" setting, off** / always play (stops Spotify) / keep today (silent).
+2. **Tutorial on desktop and iPad too?** **Yes, top-left everywhere** / touch phones only.
+3. **Move the DRAFT, WIND and EMP chips** off the ship to under the lap box? **Yes** / leave them.
+4. **The pause menu's music:** **keep it quieter and muffled** / full volume.
+5. **`@capacitor/app`:** **only if the device checklist finds a gap** / add it now.
+6. **Which sounds:** scrape **A (metal)** or B (synth); alarm **1 (klaxon)** or 2 (heartbeat). Mixing is fine (e.g. A with 2).
+7. **Music dip while scraping:** **no** / 2 dB.
+8. **Rivals' wall hits:** **knocks and slams at their distance** / none / everything.
+9. **Haptic ticks while scraping:** **yes** / impacts only.
+10. **The bar fully red at 25%:** **yes** / keep today's colours (red only near empty).
+11. **Critical tier at 10%** with the red edge pulse: **yes** / sound only / no critical tier.
+12. **"Intro run"** means the tutorial prompts in the first World Tour race? **Yes** / something else (say what).
+13. **Ship it as:** **one PR** / the tutorial fix first as its own PR and TestFlight build, then the sound.
+
+### BF.7 Build steps (tests first, one commit each, every gate green before each push)
+
+0. **Measure.** A headless-sim audit script (`scripts/wall-audit.mjs`) over 20 races per world: the closing speeds, slide speeds and durations, and damage per contact, for the player's autopilot and the AI. Set the tier thresholds from it (taps the majority; slams under 5% of contacts) and record the table here. No game change.
+1. **The tutorial placement** (BF.1) with `tutorialPlacement.spec.ts` and the `shipScreenBox` hook; the chips move if Q3 says so. Shots before and after on the SE, 13 and iPad.
+2. **The resume path** (BF.2: `ensureRunning`, the heartbeat, the gesture step, the rebuild and its cap, the "Tap for sound" chip) with `audioResume.test.ts`.
+3. **Rebuild-safe listeners:** the music restarts at its loop position; the SFX bank, voices and ducks rebuild from state. Plus `e2e/audioResume.spec.ts`. Then the `silentModeSound` setting (if Q1), in the Audio settings, with its sanitize test.
+4. **The event payload** (BF.3 decision 1): `impact`, `slide`, `damage`, `side` and the forced impact emit. Tests: the payload values in scripted contacts (a 3, 8 and 20 m/s hit; a 120 m/s slide on each side); every sim's result hash unchanged.
+5. **The impact tiers** (presets `wall.tap/knock/slam` with 3 variants each, the sound table, the spacing rule). The offline tests check: each tier's true peak, the loudness order tap < knock < slam, and that variants differ.
+6. **The scrape, sparks and drain** (the chosen option), the wind dip and the pan. The offline mix test renders the scenario of `14-scenario-…` through the game's own presets and levels and checks the +6 dB and +9 dB margins and −1 dBTP.
+7. **Haptics and rumble** on the tiers, and the scrape ticks (if Q9).
+8. **The health warning** (BF.4): tiers with hysteresis, the sting, the alarms, the silences, the bar colour and the critical vignette. Tests: a scripted energy curve (40 → 22 → 9 → pit → 35%) gives exactly one sting, the right alarm per tier, none in the pit, and the HUD classes in step.
+9. **Docs, shots, gates and the PR:**
+   - SPEC §15 and this section's "As built"; `npm run codebase`;
+   - the PR body: the device checklist (BF.2), what to listen for, sizes, and the iOS build command;
+   - stop for the owner.
+
+**Done when:**
+- every SPEC §15.4 criterion holds;
+- the device checklist passes on the iPhone and the iPad;
+- the owner approves the sounds by ear on the device;
+- the testers' three reports are closed.
 
 ## Appendix A — Stats (Balanced/Stock = v1 `CONFIG` values)
 
