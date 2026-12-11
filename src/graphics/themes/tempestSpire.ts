@@ -27,6 +27,8 @@ const SEARCHLIGHT_LAMPS: readonly (readonly [number, number, number])[] = [
 ];
 /** Extra clearance kept over the tests' lines, for the coarser plan the layout samples (m). */
 const MARGIN = 3;
+/** Towers on the skyline, 600 m to 3.2 km from the road. */
+const FAR_TOWERS = 56;
 /** Beam length and end radius (m). */
 const BEAM_LENGTH = 620;
 const BEAM_RADIUS = 34;
@@ -405,8 +407,9 @@ export class TempestSpireTheme implements WorldTheme {
     for (const [prop, count, scale] of [['deco_0', 16, [0.8, 1.25]], ['deco_1', 18, [0.9, 1.4]]] as const)
       for (const s of nearScatter(track, plan, rng, { count, clear: [60 + MARGIN, 520], footprint: TEMPEST_FOOTPRINT[prop], scale, taken, gap: 20 })) tower(prop, s.x, s.z, s.scale);
     const b = planBounds(plan);
-    for (let k = 0, placed = 0; k < 70 * 30 && placed < 70; k++) {
-      const prop = placed % 2 ? 'deco_1' : 'deco_0';
+    // The skyline: 56 towers, two in three of them the lighter deco_1 (most stand deep in the fog).
+    for (let k = 0, placed = 0; k < FAR_TOWERS * 30 && placed < FAR_TOWERS; k++) {
+      const prop = placed % 3 ? 'deco_1' : 'deco_0';
       const x = rng.range(b.minX - 3000, b.maxX + 3000);
       const z = rng.range(b.minZ - 3000, b.maxZ + 3000);
       const sc = rng.range(1, 1.9);
@@ -435,7 +438,7 @@ export class TempestSpireTheme implements WorldTheme {
     if (m) return m;
     switch (role) {
       case 'neon':
-        m = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 1.8, 1.8) });
+        m = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 1.4, 1.4) });
         break;
       case 'chrome':
         m = new THREE.MeshStandardMaterial({ color: 0xb8bcd0, metalness: 0.9, roughness: 0.25 });

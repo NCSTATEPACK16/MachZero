@@ -1035,14 +1035,19 @@ def deco_stone(lo, hi):
 
 def window_strips(pb, w, d, z0, z1, n, role, width=1.2, proud=0.25, spread=0.8):
     """`n` lit vertical window strips up each face of a w x d block (over `spread` of its width), `proud` m off the wall."""
+    def strip(x0, x1, y0, y1):
+        # An open tube: its end caps are too thin to see (8 triangles instead of a box's 12).
+        q = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+        frustum(pb, q, q, z0, z1, role, (1, 1, 1), cap_top=False)
+
     for i in range(n):
         t = (i + 0.5) / n - 0.5
         x = t * w * spread
         y = t * d * spread
-        box(pb, x - width / 2, x + width / 2, -d / 2 - proud, -d / 2, z0, z1, role, (1, 1, 1))
-        box(pb, x - width / 2, x + width / 2, d / 2, d / 2 + proud, z0, z1, role, (1, 1, 1))
-        box(pb, -w / 2 - proud, -w / 2, y - width / 2, y + width / 2, z0, z1, role, (1, 1, 1))
-        box(pb, w / 2, w / 2 + proud, y - width / 2, y + width / 2, z0, z1, role, (1, 1, 1))
+        strip(x - width / 2, x + width / 2, -d / 2 - proud, -d / 2)
+        strip(x - width / 2, x + width / 2, d / 2, d / 2 + proud)
+        strip(-w / 2 - proud, -w / 2, y - width / 2, y + width / 2)
+        strip(w / 2, w / 2 + proud, y - width / 2, y + width / 2)
 
 
 def corner_fins(pb, w, d, z0, z1, role, color, size=2.2):
