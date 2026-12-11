@@ -2,6 +2,16 @@
 
 **MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is merged** (#56, 2026-11-29, its listening checklist blank: M6d's PR carries the listening approval of the whole sound set). **M6d is merged** (#57, 2026-12-01): the engine voices, the rivals, the ambience, the crowd, the echo, the mix, the meter; `music` removed as a flag with v1's graph. **M6 is done.** **The Garage redesign is specified** (layout A "Hangar Bay": SPEC §13, IMPLEMENTATION §G, 2026-12-07). **G1 is merged** (#59). **G2 merged into G1's branch** (#60), so it reaches `main` with G3's PR. **G3 steps 1–4 are built** (the accent lines), waiting on the owner's approvals; **next: G3 step 5** (`hangar` on and the old garage removed), after them. The 2.1 prompt at the bottom of this file continues the world looks.
 
+## Rapier's WASM as its own file (2026-12-10, branch `v2/rapier-wasm`, PR into `main`)
+
+- **What:** the app loads Rapier's physics as a real `.wasm` file instead of 3 MB of base64 inside the JS. It is 404 KB less to download (Rapier 1,605.7 → 1,201.9 KB gzip), and it compiles while it streams in. Most of the gain is on phones, on the first race of a launch.
+- **No gameplay change:** the WASM is byte-identical to the one the tests and sims run (`rapierSplit.test.ts` holds it). The game's code and the tests are unchanged; `vite.config.ts` swaps the package for the app build only.
+- **Rapier budget** is now the planned 1.2 MB, counting the JS and the `.wasm` together (IMPLEMENTATION §M0).
+- **Waiting on the owner:**
+  - a TestFlight build;
+  - a race on each device: the first race of a launch starts as before, or quicker, and nothing changes in play.
+- **Next:** the X4–X6 world looks once their `chosen.jpg` images arrive (the Gemini prompts are in `docs/v2/WORLD_CONCEPTS.md`); the §G and §S device gates.
+
 ## Scenery pass built: more dressing near the track on the five 2.0 worlds (2026-12-10, branch `v2/s-scenery`, PR into `main`)
 
 - **What it is:** nine new low-poly props and more copies of a few existing ones, placed near the road:
@@ -745,7 +755,7 @@ Stack each branch on the previous PR if that PR is still open (write "stacked on
 - **M8, modes and polish (#12):** designed 2026-11-16 (SPEC §12, IMPLEMENTATION §M8). Ready to build after M7.
 - **Smaller ideas worth raising with the user:**
   - more scenery for the existing worlds;
-  - the optional separate-WASM Rapier task (IMPLEMENTATION §M0), which would cut about 1.6 MB of base64 from the JS;
+  - ~~the optional separate-WASM Rapier task~~ (built 2026-12-10: IMPLEMENTATION §M0);
   - PR screenshots embedded in PR bodies (none so far).
 
 ## Environment facts (already verified; don't rediscover)
