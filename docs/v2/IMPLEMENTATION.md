@@ -1074,7 +1074,7 @@ SPEC §10 says what and why. This section is the how. **Design decisions (grilli
 | X1 | Cups groundwork | `v2/x1-cups` | v5 → v6 | Device check (pad-only cup) |
 | X2 ✅ built (#34) | Environment effects framework | `v2/x2-envfx` | — | Look approval of Neon Bay; device gate (fps) |
 | X3 ✅ built (#35) | Upgrades: sidegrades and the Aero slot | `v2/x3-upgrades` | v6 → v7 | Look approval of the new parts; device gate |
-| X4 🟡 gameplay half built (PR #37) | World 6, Tempest Spire | `v2/x4-tempest-spire` | — | **`chosen.jpg`** (the look waits for it); then look approval and the device gate |
+| X4 🟡 gameplay (PR #37) and look built | World 6, Tempest Spire | `v2/x4-tempest-spire`, look on `v2/x4-tempest-look` | — | the owner's look approval and the device gate |
 | X5 🟡 gameplay half built (PR #38) | World 7, Cinder Forge | `v2/x5-cinder-forge` | — | **`chosen.jpg`** (the look waits for it); then look approval and the device gate |
 | X6 🟡 gameplay half built (PR #39) | World 8, Abyss Line (and the Storm Cup) | `v2/x6-abyss-line` | — | `chosen.jpg`; look approval; device gate |
 | X7 ✅ built (#52) | Effects polish on the five 2.0 worlds | `v2/x7-old-world-fx` | — | Look approval per world; device gate |
@@ -1305,7 +1305,61 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
 
 ---
 
-### X4 — World 6: Tempest Spire (crosswinds and lightning) — 🟡 GAMEPLAY HALF BUILT (PR #37, draft; the look waits for `assets/reference/worlds/tempest-spire/chosen.jpg`)
+### X4 — World 6: Tempest Spire (crosswinds and lightning) — 🟡 BUILT (gameplay PR #37; the look on `v2/x4-tempest-look`, 2026-12-11), waiting on the owner's look approval and device gate
+
+**As built: the look (branch `v2/x4-tempest-look`, from `main` at `279936c`)** (read before X5's and X6's looks):
+- **Source:** `assets/reference/worlds/tempest-spire/chosen.jpg` (the owner's Gemini pick, committed with Cinder Forge's and Abyss Line's, resized to 2000 × 1125). Art-deco towers in a violet storm, a lightning-rod mast and a searchlight platform on the concept sheet; yellow and teal rails (the world palette already had them, unchanged).
+- **Theme** (`graphics/themes/tempestSpire.ts`, `TempestSpireTheme`, registered in `themes/index.ts`; `props: false` is gone from the world entry):
+  - **Sky:** a violet storm ceiling. Cloud masses drift on a ceiling plane over a near-black zenith, and the horizon takes the fog's colour. A forked bolt (a jagged core, one branch, the cloud lit where it leaves it) may appear in each 1.9 s slot somewhere round the horizon.
+  - **Cloud floor** (`cloud-floor`): a plane at `CLOUD_Y` = 0, 56–75 m under the road, following the camera. Billows at two scales drift with the wind. Cells of 900 m flicker with in-cloud lightning, violet or now and then teal. It fades into the fog. There is no ground: tower, mast and pier feet stand in the cloud, and so do the track's pylons.
+  - **Beams** (`beams`): one instanced draw call of open additive cones, two per searchlight, aimed from the lamp lenses. They lean out from the vertical and sweep slowly in the vertex shader. They are built with the scenery (from the layout, even without `props.glb`), so nothing compiles mid-race.
+  - **Reduced motion:** no bolts in the sky or the clouds, and the beams hold still (`setReducedMotion`).
+  - **Layout** (deterministic, `sceneryLayout`):
+    - 90 deco towers: 34 within 520 m of the road, at least 60 m clear past their footprint, and 56 on the skyline 600 m–3.2 km out, two in three of them the lighter `deco_1`. Their bases are 15–120 m (× scale) under the cloud floor.
+    - 19 lightning-rod masts: three along each lightning field, within 60 m of its strike line, plus one every 300 m elsewhere. The tips stand 40–55 m over the deck.
+    - 9 searchlight platforms (10 tried round the lap; one found no clear ground): the deck is at the road's height and the cantilever reaches toward the road.
+    - Every prop is at least 26 m clear of the road past its footprint (`TEMPEST_FOOTPRINT`).
+- **Props** (`blender/props/build_props.py` `build_tempest_spire`; `props.glb` **49.9 KB**, 2,916 triangles):
+  - `deco_0` (892 triangles; dark, chrome, neon): four setbacks with lit window strips up every face, gold cornices, chrome corner fins, low side wings, a three-step glowing crown and a chrome mast.
+  - `deco_1` (448; dark, neon): a slimmer three-setback tower with the same crown and a dark mast.
+  - `rod_0` (860; dark, chrome, neon): 130 m tall. A splayed lattice tower with X-bracing, a gold collar, chrome insulator discs and a spike with a glowing tip.
+  - `searchlight_0` (716; dark, neon): a stepped pier, a 90 m-high deck cantilevered on brackets, gold railings and two lamp drums (`SEARCHLIGHT_LAMPS`; the theme reads the same positions).
+- **Effects (`envfx`):**
+  - rain: 3,400 drops falling at 42 m/s, slanting [6, 2] even between gusts;
+  - lightning 5 times a minute;
+  - a wet deck (gloss 0.7) with spray;
+  - violet mist banks with their base at 22 m, on the cloud floor;
+  - a cool, slightly desaturated grade.
+
+  They use 2 draw calls (rain and mist) on every preset, within X2's 6. Low drops the wet deck; reduced motion drops the flashes.
+- **Gust end:** `EnvFx.resetWeatherWind()` returns the rain to the spec's slant. `GraphicsSystem` calls it on `ship:wind` with `active: false`, replacing `setWeatherWind(0, 0)` (the deviation below).
+- **Tests:** `themes/__tests__/tempestSpire.test.ts` (16) holds:
+  - the parts of the concept;
+  - the roles (at most 3 per prop);
+  - `props.glb` ≤ 150 KB, and footprints that cover each prop;
+  - a deterministic layout and the counts;
+  - clearances (26 m; towers 60 m), and tower feet under the cloud;
+  - rods by each field with their tips 15 m over the deck, and searchlight decks within 25 m of the road;
+  - the scenery's draw calls ≤ 14 (13: sky, cloud floor, beams and 10 prop meshes);
+  - the beams built with the scenery;
+  - the storm's numbers, its budget per preset, and Low and reduced motion.
+
+  `EnvFx.test.ts` holds the gust reset. `assets.test.ts` counts the four props. 1,441 unit and sim tests in total (main: 1,424).
+- **Desktop perf** (`perf-desktop --audit --world tempest-spire --features expansion`, 8 ships; SwiftShader in a cloud container, so fps is not meaningful here and the device gate is the owner's):
+
+  | Preset | Race median draw calls (main → look) | Race-frame triangles (main → look) | Theme draw calls | Effects draw calls |
+  |---|---|---|---|---|
+  | High | 154 → 169 | 156k → 243k | 13 | 2 |
+  | Med | — → 169 | — → 191k | 13 | 2 |
+  | Low | 119 → 137 | 108k → 146k | 13 | 2 |
+
+  The placeholder drew 1 call for the theme and none for effects. The props cast no shadows. The skyline's 56 towers carry most of the triangles; the levers are `FAR_TOWERS` and the window strips per tier.
+- **Sizes:** `public/game` 1,657.5 KB (+49.9 KB); app JS **+3.0 KB** gzip (462,503 → 465,526 bytes; 454.6 of 600 KB).
+- **Shots:** `docs/v2/shots/x4/`: `tempest-spire-{high,low}-t{10,34}.jpg`, `tempest-spire-high-t16.jpg` (over the jump, a flash on), and `tempest-spire-props.jpg` (the four props).
+- **Deviations from the plan:**
+  - **No `shafts` in the `envfx`** (step 8 listed "searchlight shafts"). The beams come from the searchlights, aim from their lamps and sweep, which the effect set's sun-leaning cards cannot do. They are the theme's own single draw call.
+  - **The window glow is 1.4** (Orbital Ring's neon is 3). Towers beside the road bloomed to white under a flash at 1.8.
+
 
 **As built: the gameplay half (PR #37)** (read before X5, and before building the look):
 - **What is done:** build steps 1–7, the placeholder theme of step 8 and the HUD chip of step 9. **What is left (commit point 5):** the real theme, the props, the effect set, the perf table on the real look and the shots. All of it needs `chosen.jpg`.
@@ -1335,7 +1389,7 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
   The track visual is 17 draw calls on Tempest Spire against 9 on Neon Bay: 4 for the wind and lightning telegraphs, the rest for the jump. Ship draw calls did not change.
 - **Deviations from the plan:**
   - The lightning flash and the weather slant are wired in `GraphicsSystem.attachBus`, where every other event effect is, not in `RaceSession`. No pass-through methods were needed.
-  - **`setWeatherWind(0, 0)` on the end of a gust clears the theme's own base wind.** The placeholder has no weather, so nothing shows it. When the real theme has rain, restore the spec's `weather.wind` at the end of a gust instead.
+  - **`setWeatherWind(0, 0)` on the end of a gust clears the theme's own base wind.** The placeholder has no weather, so nothing shows it. When the real theme has rain, restore the spec's `weather.wind` at the end of a gust instead. *(Done with the look: `EnvFx.resetWeatherWind()`.)*
   - `LightningFeature` has `lane` (as the mine fields do). The plan's type did not list it, and "always leaving a clear lane" needs it.
   - No track-count assertion failed: `assets.test.ts` only changes when the world has props.
   - The hold sim uses a zone on Neon Bay, so it does not depend on the new track.
@@ -1400,8 +1454,8 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
 - [x] The wind hold test and the hazard tests pass; hazards are deterministic.
 - [x] The 4-tier sims pass: all 8 ships finish, order roughly follows tier, the SPEC §9 balance targets hold.
 - [x] `tracks:check` passes; the SVG preview is committed; lap 30–45 s.
-- [ ] World assets ≤ 2.5 MB; `public/game` ≤ 15 MB; effects within X2's budget. *(Waits for the look: the world has no assets yet.)*
-- [ ] **The user approves the look**, and the **device gate** passes on Tempest Spire. *(Waits for `chosen.jpg`.)*
+- [x] World assets ≤ 2.5 MB; `public/game` ≤ 15 MB; effects within X2's budget. *(The look: `props.glb` 49.9 KB; `public/game` 1.66 MB; 2 effect draw calls of 6.)*
+- [ ] **The user approves the look**, and the **device gate** passes on Tempest Spire. *(Built on `v2/x4-tempest-look`; shots in `docs/v2/shots/x4/`.)*
 
 ---
 
