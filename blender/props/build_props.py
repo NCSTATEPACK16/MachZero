@@ -39,9 +39,14 @@ class PropBuilder(C.MeshBuilder):
     def __init__(self, name):
         super().__init__(name)
         self.colors = {}
+        self.kept = []
 
-    def add(self, verts, faces, role, color):
-        """color: (r, g, b) or a function (x, y, z) -> (r, g, b)."""
+    def add(self, verts, faces, role, color, keep=False):
+        """
+        color: (r, g, b) or a function (x, y, z) -> (r, g, b). keep: these faces face the way they are wound
+        (counter-clockwise seen from the front), whatever the normal recalculation decides: a lone panel has no
+        inside for it to find (done_by_role restores them).
+        """
         bm = self.bm
         vs = []
         for v in verts:
@@ -56,6 +61,9 @@ class PropBuilder(C.MeshBuilder):
                 continue
             face.material_index = idx
             face.smooth = False
+            if keep:
+                face.normal_update()
+                self.kept.append((face, face.normal.copy()))
 
     def done(self, collection=None):
         bm = self.bm
@@ -83,6 +91,9 @@ def done_by_role(pb, collection=None):
     """
     bm = pb.bm
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    for f, n in pb.kept:
+        if f.normal.dot(n) < 0:
+            f.normal_flip()
     # Read the colours before adding the layer: adding it rebuilds the elements, so the dict's keys no longer match.
     colors = [pb.colors.get(v, (1, 1, 1)) for v in bm.verts]
     layer = bm.verts.layers.float_color.new("COLOR_0")
@@ -1479,6 +1490,281 @@ def build_cinder_forge(out_dir):
 
 
 # ---------------------------------------------------------------------------
+# Abyss Line (IMPLEMENTATION §X6; assets/reference/worlds/abyss-line/chosen.jpg)
+# ---------------------------------------------------------------------------
+
+# Baked colours (linear RGB). The theme's neon material multiplies the baked colour, so one neon mesh carries the
+# domes' warm glass, the towers' aqua glass, the vents' red grilles and the kelp's pink bulbs.
+BRASS = (0.62, 0.4, 0.13)
+BRASS_DARK = (0.3, 0.19, 0.07)
+WARM_GLASS = (1.0, 0.6, 0.24)
+AQUA_GLASS = (0.1, 0.55, 0.55)
+GRILLE = (1.0, 0.16, 0.05)
+BULB = (1.0, 0.28, 0.62)
+IRON = (0.035, 0.04, 0.045)
+CORAL = (0.85, 0.25, 0.3)
+
+
+def brass(lo, hi, base=BRASS):
+    """Brass, tarnished darker and greener toward the foot (the sea's growth)."""
+    foot = lerp3(BRASS_DARK, (0.08, 0.14, 0.1), 0.4)
+    return lambda x, y, z: lerp3(foot, base, min(1.0, max(0.0, (z - lo) / max(hi - lo, 1.0))))
+
+
+def seabed_rock(seed):
+    """Dark rock with sand settled on the foot and the ledges."""
+    rng = random.Random(seed)
+
+    def f(x, y, z):
+        k = rng.uniform(0.0, 1.0)
+        rock = lerp3((0.03, 0.04, 0.045), (0.07, 0.08, 0.08), k)
+        return lerp3((0.34, 0.3, 0.22), rock, min(1.0, z / 6.0))
+
+    return f
+
+
+def cross_dot(a, b, c, out):
+    """(b − a) × (c − a) · out: positive when a, b, c wind counter-clockwise seen from the `out` side."""
+    u = [b[k] - a[k] for k in range(3)]
+    v = [c[k] - a[k] for k in range(3)]
+    n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+    return n[0] * out[0] + n[1] * out[1] + n[2] * out[2]
+
+
+def octa(pb, c, r, role, color, stretch=1.0):
+    """A small octahedron (a bulb, a glowing tip) centred on c, `stretch` times taller than wide."""
+    x, y, z = c
+    verts = [(x + r, y, z), (x, y + r, z), (x - r, y, z), (x, y - r, z), (x, y, z + r * stretch), (x, y, z - r * stretch)]
+    faces = [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4), (1, 0, 5), (2, 1, 5), (3, 2, 5), (0, 3, 5)]
+    pb.add(verts, faces, role, color)
+
+
+def build_glass_dome(name, radius=29.0, legs_h=24.0):
+    """
+    Geodesic glass dome on brass legs (the concept sheet's centrepiece): six raked legs on iron pads carry a brass deck
+    ring; above it a hemisphere of triangular glass panels, each framed in brass, glowing warm from inside (a few
+    panels dark), and a brass cupola with a beacon on top. About 60 m tall.
+    """
+    pb = PropBuilder(name)
+    rng = random.Random(613)
+    deck = legs_h + 3.0
+    for k in range(6):
+        a = k / 6 * math.tau + math.pi / 6
+        foot = (math.cos(a) * radius * 0.95, math.sin(a) * radius * 0.95, 0.0)
+        top = (math.cos(a) * radius * 0.72, math.sin(a) * radius * 0.72, legs_h)
+        tube(pb, foot, top, 1.5, 1.2, 6, "chrome", brass(0, legs_h))
+        box(pb, foot[0] - 3.0, foot[0] + 3.0, foot[1] - 3.0, foot[1] + 3.0, 0.0, 1.6, "dark", IRON)
+    # A central iron column under the deck, and the deck ring (iron underside, brass rim).
+    frustum(pb, ring(0, 0, 5.5, 8), ring(0, 0, 4.5, 8), 0.0, legs_h, "dark", IRON, cap_top=False)
+    frustum(pb, ring(0, 0, radius * 0.8, 18), ring(0, 0, radius + 1.2, 18), legs_h, deck - 1.2, "dark", IRON, cap_bottom=True, cap_top=False)
+    frustum(pb, ring(0, 0, radius + 1.2, 18), ring(0, 0, radius + 1.2, 18), deck - 1.2, deck, "chrome", brass(0, 1, BRASS), cap_top=True)
+    # The geodesic shell: latitude rows, alternate rows turned half a panel, triangulated between rows.
+    n = 10
+    lats = [0.0, 17.0, 34.0, 51.0, 68.0]
+    rows = []
+    for j, lat in enumerate(lats):
+        el = math.radians(lat)
+        rr = radius * math.cos(el)
+        zz = deck + radius * math.sin(el)
+        ph = (j % 2) * math.pi / n
+        rows.append([(math.cos(ph + i / n * math.tau) * rr, math.sin(ph + i / n * math.tau) * rr, zz) for i in range(n)])
+    tris = []
+    for j in range(len(rows) - 1):
+        lo, hi = rows[j], rows[j + 1]
+        for i in range(n):
+            i1 = (i + 1) % n
+            if j % 2 == 0:
+                tris.append((lo[i], lo[i1], hi[i]))
+                tris.append((lo[i1], hi[i1], hi[i]))
+            else:
+                tris.append((lo[i], lo[i1], hi[i1]))
+                tris.append((lo[i], hi[i1], hi[i]))
+    cap_z = deck + radius * math.sin(math.radians(lats[-1]))
+    top = rows[-1]
+    for i in range(n):
+        tris.append((top[i], top[(i + 1) % n], (0.0, 0.0, cap_z + 2.5)))
+    frame = brass(deck, deck + radius)
+    for (a, b, c) in tris:
+        cx = [(a[k] + b[k] + c[k]) / 3 for k in range(3)]
+        inset = [tuple(p[k] + (cx[k] - p[k]) * 0.16 for k in range(3)) for p in (a, b, c)]
+        # The brass frame: three bands between the panel's edge and its inset glass.
+        out = (cx[0], cx[1], cx[2] - deck)
+        if cross_dot(a, b, c, out) < 0:
+            a, c = c, a
+            inset = [inset[2], inset[1], inset[0]]
+        verts = [a, b, c] + inset
+        pb.add(verts, [(0, 1, 4, 3), (1, 2, 5, 4), (2, 0, 3, 5)], "chrome", frame, keep=True)
+        lit = rng.random()
+        h = (cx[2] - deck) / radius
+        glow = lerp3(WARM_GLASS, (1.0, 0.82, 0.5), h * 0.6) if lit > 0.12 else (0.1, 0.06, 0.03)
+        # Push the glass a little inward so the frame stands proud.
+        glass = [tuple(p[k] - (p[k] - (0.0 if k < 2 else deck)) * 0.015 for k in range(3)) for p in inset]
+        pb.add(glass, [(0, 1, 2)], "neon", glow, keep=True)
+    # Cupola and beacon.
+    frustum(pb, ring(0, 0, 5.5, 8), ring(0, 0, 4.0, 8), cap_z + 1.5, cap_z + 5.5, "chrome", BRASS, cap_top=True)
+    tube(pb, (0, 0, cap_z + 5.5), (0, 0, cap_z + 10.0), 0.6, 0.3, 5, "chrome", BRASS)
+    octa(pb, (0, 0, cap_z + 10.5), 1.2, "neon", WARM_GLASS, 1.3)
+    return done_by_role(pb)
+
+
+def build_glass_tower(name):
+    """
+    Glass-and-brass tower (the concept's city skyline): a brass plinth, three stacked aqua glass drums narrowing as
+    they rise, floors showing as darker bands, brass rings between them and brass ribs up each drum, and a brass spire
+    with a glowing tip. 112 m tall.
+    """
+    pb = PropBuilder(name)
+    frustum(pb, ring(0, 0, 14.0, 10), ring(0, 0, 12.0, 10), 0.0, 10.0, "chrome", brass(0, 10), cap_top=True)
+    z = 10.0
+    for (r, h, ribs) in ((10.5, 32.0, 8), (8.0, 26.0, 6), (6.0, 20.0, 6)):
+        floors = int(h / 4)
+
+        def glass(x, y, zz, z0=z, step=h / floors):
+            # Floors: alternate rows lit and dim, so each floor shows as a glowing band fading into the next.
+            lit = round((zz - z0) / step) % 2 == 0
+            return lerp3(AQUA_GLASS, (0.3, 0.75, 0.72), (zz - 10.0) / 100.0) if lit else (0.03, 0.16, 0.18)
+
+        frustum(pb, ring(0, 0, r, 12), ring(0, 0, r, 12), z, z + h, "neon", glass, rows=floors, cap_top=False)
+        for i in range(ribs):
+            a = i / ribs * math.tau
+            tube(pb, (math.cos(a) * (r + 0.4), math.sin(a) * (r + 0.4), z), (math.cos(a) * (r + 0.4), math.sin(a) * (r + 0.4), z + h), 0.45, 0.45, 4, "chrome", BRASS)
+        frustum(pb, ring(0, 0, r + 1.6, 12), ring(0, 0, r + 1.0, 12), z + h, z + h + 2.2, "chrome", BRASS, cap_bottom=True, cap_top=True)
+        z += h + 2.2
+    frustum(pb, ring(0, 0, 4.5, 8), ring(0, 0, 0.4, 8), z, z + 16.0, "chrome", brass(z, z + 16.0), cap_top=True)
+    octa(pb, (0, 0, z + 16.8), 1.0, "neon", (0.6, 1.0, 0.95), 1.4)
+    return done_by_role(pb)
+
+
+def build_vent_tower(name):
+    """
+    Brass vent tower (the concept sheet's right prop): a rock mound with sand at its foot, a brass stack banded and
+    riveted, red-hot grilles on four sides, two feed pipes from the mound, and a flared mouth glowing red inside (the
+    theme's bubbles rise from it, VENT_MOUTH). 54 m tall.
+    """
+    pb = PropBuilder(name)
+    rng = random.Random(631)
+    mound = ring(0, 0, 17.0, 9, rng, 0.18)
+    frustum(pb, mound, scale_outline(ring(0, 0, 10.0, 9, rng, 0.15), 1.0), 0.0, 13.0, "dark", seabed_rock(633), rows=2, rng=rng, wobble=0.06)
+    frustum(pb, ring(0, 0, 7.4, 12), ring(0, 0, 6.2, 12), 12.0, 48.0, "chrome", brass(12, 48), rows=2, cap_top=False)
+    for zb in (20.0, 36.0, 46.0):
+        frustum(pb, ring(0, 0, 7.6 - (zb - 12) * 0.033, 12), ring(0, 0, 7.6 - (zb - 12) * 0.033, 12), zb, zb + 1.4, "chrome", BRASS_DARK, cap_bottom=True, cap_top=True)
+    for k in range(4):
+        a = k / 4 * math.tau
+        c, s = math.cos(a), math.sin(a)
+        r = 6.9 - (28 - 12) * 0.033
+        # The grille (a glowing panel) and three bars across it.
+        p = [(c * r - s * 2.4, s * r + c * 2.4), (c * r + s * 2.4, s * r - c * 2.4)]
+        verts = [(p[0][0], p[0][1], 24.0), (p[1][0], p[1][1], 24.0), (p[1][0], p[1][1], 33.0), (p[0][0], p[0][1], 33.0)]
+        verts = [(x + c * 0.35, y + s * 0.35, zz) for (x, y, zz) in verts]
+        face = (0, 1, 2, 3) if cross_dot(verts[0], verts[1], verts[2], (c, s, 0.0)) > 0 else (3, 2, 1, 0)
+        pb.add(verts, [face], "neon", GRILLE, keep=True)
+        for zz in (26.2, 28.5, 30.8):
+            tube(pb, (verts[0][0] + c * 0.3, verts[0][1] + s * 0.3, zz), (verts[1][0] + c * 0.3, verts[1][1] + s * 0.3, zz), 0.35, 0.35, 4, "chrome", BRASS_DARK)
+    for k in (0.4, 3.6):
+        c, s = math.cos(k), math.sin(k)
+        tube(pb, (c * 13.0, s * 13.0, 4.0), (c * 13.0, s * 13.0, 14.0), 1.3, 1.3, 6, "chrome", brass(0, 20))
+        tube(pb, (c * 13.0, s * 13.0, 14.0), (c * 7.0, s * 7.0, 18.0), 1.3, 1.3, 6, "chrome", brass(0, 20))
+    frustum(pb, ring(0, 0, 6.2, 12), ring(0, 0, 8.8, 12), 48.0, 54.0, "chrome", BRASS, cap_top=False)
+    frustum(pb, ring(0, 0, 5.6, 12), ring(0, 0, 5.6, 12), 47.0, 51.5, "neon", (1.0, 0.3, 0.08), cap_top=True)
+    return done_by_role(pb)
+
+
+def build_kelp_bed(name, seed):
+    """
+    A kelp bed (the concept's foreground): five tall strands swaying out of a rock with coral round it, blades along
+    each stalk and glowing pink bulbs at the blades' roots, and three coral branches with glowing tips. About 62 m tall.
+    """
+    pb = PropBuilder(name)
+    rng = random.Random(seed)
+    frustum(pb, ring(0, 0, 9.0, 7, rng, 0.25), ring(0, 0, 4.0, 7, rng, 0.2), 0.0, 5.0, "dark", seabed_rock(seed + 1), cap_top=True)
+
+    def weed(lo, hi):
+        return lambda x, y, z: lerp3((0.05, 0.07, 0.03), (0.2, 0.22, 0.06), min(1.0, max(0.0, (z - lo) / (hi - lo))))
+
+    for k in range(5):
+        a = k / 5 * math.tau + rng.uniform(-0.3, 0.3)
+        r0 = rng.uniform(2.0, 5.0)
+        height = rng.uniform(42.0, 62.0)
+        lean = rng.uniform(4.0, 10.0)
+        sway_phase = rng.uniform(0, math.tau)
+        pts = []
+        segs = 7
+        for i in range(segs + 1):
+            t = i / segs
+            off = lean * t * t + math.sin(t * 5.0 + sway_phase) * 2.5 * t
+            pts.append((math.cos(a) * (r0 + off), math.sin(a) * (r0 + off), 3.0 + t * height))
+        col = weed(0, height)
+        for i in range(segs):
+            tube(pb, pts[i], pts[i + 1], 0.75 - 0.08 * i, 0.75 - 0.08 * (i + 1), 4, "dark", col)
+        # Blades: long thin prisms leaning out from the stalk, a bulb at each root.
+        for i in range(1, segs):
+            p = pts[i]
+            b = a + (1 if i % 2 else -1) * rng.uniform(0.8, 1.6)
+            ln = rng.uniform(7.0, 11.0) * (1.0 - 0.06 * i)
+            tip = (p[0] + math.cos(b) * ln * 0.7, p[1] + math.sin(b) * ln * 0.7, p[2] + ln * 0.7)
+            tube(pb, p, tip, 1.2, 0.15, 3, "dark", col)
+            octa(pb, p, rng.uniform(0.9, 1.3), "neon", BULB, 1.3)
+        octa(pb, pts[-1], 1.4, "neon", BULB, 1.5)
+    # Coral round the rock: branching, coral pink, glowing tips.
+    for k in range(3):
+        a = k / 3 * math.tau + 0.5
+        base = (math.cos(a) * 6.5, math.sin(a) * 6.5, 1.0)
+        for j in range(4):
+            b = a + rng.uniform(-0.9, 0.9)
+            mid = (base[0] + math.cos(b) * 2.0, base[1] + math.sin(b) * 2.0, base[2] + rng.uniform(3.0, 5.0))
+            tip = (mid[0] + math.cos(b) * 2.5, mid[1] + math.sin(b) * 2.5, mid[2] + rng.uniform(2.5, 4.5))
+            tube(pb, base, mid, 0.9, 0.6, 4, "dark", CORAL)
+            tube(pb, mid, tip, 0.6, 0.3, 4, "dark", lerp3(CORAL, (1.0, 0.55, 0.45), 0.5))
+            octa(pb, tip, 0.6, "neon", (1.0, 0.45, 0.35))
+    return done_by_role(pb)
+
+
+def build_fish_school(name, seed, count=42):
+    """
+    A school of fish (X6 set piece): silver-blue spindles with tail fins in a loose, flattened cloud about 34 m long,
+    all heading +Y (glTF -Z) so the runtime can point the school along its path. Its base is on z = 0.
+    """
+    pb = PropBuilder(name)
+    rng = random.Random(seed)
+    for _ in range(count):
+        while True:
+            x, y, z = rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-1, 1)
+            if x * x + y * y + z * z <= 1.0:
+                break
+        cx, cy, cz = x * 12.0, y * 17.0, 9.0 + z * 7.0
+        L = rng.uniform(1.6, 2.6)
+        w = L * 0.22
+        h = L * 0.3
+        nose = (cx, cy + L * 0.55, cz)
+        tail = (cx, cy - L * 0.45, cz)
+        mid = [(cx + w, cy, cz), (cx, cy, cz + h), (cx - w, cy, cz), (cx, cy, cz - h)]
+        verts = [nose, tail] + mid
+        faces = [(0, 3, 2), (0, 4, 3), (0, 5, 4), (0, 2, 5), (1, 2, 3), (1, 3, 4), (1, 4, 5), (1, 5, 2)]
+        shade = rng.uniform(0.0, 1.0)
+
+        def col(px, py, pz, cz=cz, shade=shade):
+            back = lerp3((0.16, 0.3, 0.38), (0.25, 0.42, 0.5), shade)
+            return back if pz > cz else (0.75, 0.8, 0.85)
+
+        pb.add(verts, faces, "chrome", col)
+        fin = [(cx, cy - L * 0.4, cz), (cx, cy - L * 0.75, cz + h * 1.1), (cx, cy - L * 0.75, cz - h * 1.1)]
+        pb.add(fin + [(cx + 0.02, fin[0][1], cz)], [(0, 1, 2), (3, 2, 1)], "chrome", (0.55, 0.62, 0.7))
+    return done_by_role(pb)
+
+
+def build_abyss_line(out_dir):
+    C.reset_scene()
+    objs = [
+        build_glass_dome("dome_0"),
+        build_glass_tower("tower_0"),
+        build_vent_tower("vent_0"),
+        build_kelp_bed("kelp_0", 641),
+        build_fish_school("fish_0", 653),
+    ]
+    export(out_dir, "abyss-line", objs)
+
+
+# ---------------------------------------------------------------------------
 
 
 def export(out_dir, world, objs):
@@ -1491,7 +1777,7 @@ def export(out_dir, world, objs):
     print(f"[props] {world}: {sum(tris.values())} tris {tris} -> {path}")
 
 
-WORLDS = {"sunset-mesa": build_sunset_mesa, "neon-bay": build_neon_bay, "cryo-station": build_cryo_station, "jade-ruins": build_jade_ruins, "orbital-ring": build_orbital_ring, "tempest-spire": build_tempest_spire, "cinder-forge": build_cinder_forge}
+WORLDS = {"sunset-mesa": build_sunset_mesa, "neon-bay": build_neon_bay, "cryo-station": build_cryo_station, "jade-ruins": build_jade_ruins, "orbital-ring": build_orbital_ring, "tempest-spire": build_tempest_spire, "cinder-forge": build_cinder_forge, "abyss-line": build_abyss_line}
 
 
 def main():
