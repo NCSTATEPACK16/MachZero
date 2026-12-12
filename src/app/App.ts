@@ -36,6 +36,7 @@ import { bookTrial, medalTally, medalTimes } from '../game/modes/TimeTrial';
 import type { GhostData } from '../game/ghost/ghostCodec';
 import { loadDevGhost } from '../game/ghost/devGhosts';
 import type { TrialHud, TutorialHud } from '../game/HUD';
+import type { TutorialStep } from '../game/Tutorial';
 import { PAD_BUTTON_NAMES, keyName } from '../core/controlNames';
 import { DEV_TIMES } from '../content/devTimes';
 import { GhostStore } from '../save/GhostStore';
@@ -201,6 +202,12 @@ export class App {
     });
     this.input.onDeviceChange = (d) => this.setInputDevice(d);
     this.input.onPadChange = (connected) => this.padChanged(connected);
+    // Sound after an app switch (BF.2): in the iOS app a pad button may restart playback without a touch; the
+    // "Tap for sound" chip shows when the recovery has run out of ways (two failed rebuilds).
+    this.input.onPadPress = () => {
+      if (isNativeApp()) this.audio.engine.ensureRunning('pad');
+    };
+    this.buildSoundChip(document.body);
     this.applySettings(this.settings.snapshot());
     this.settings.onChange((s) => {
       this.applySettings(s);
@@ -317,7 +324,12 @@ export class App {
         /** The ghosts the current Time Trial shows (e2e). */
         ghosts: () => app.session?.shownGhosts.map((g) => ({ ...g })) ?? [],
         /** The tutorial prompt showing now, and whether the race runs the tutorial (e2e). */
-        tutorial: () => ({ prompt: app.session?.tutorialPrompt ?? null, active: app.session?.tutorialActive ?? false }),
+        tutorial: Object.assign(() => ({ prompt: app.session?.tutorialPrompt ?? null, active: app.session?.tutorialActive ?? false }), {
+          /** Force a prompt on screen (BF.1's geometry test); null hands it back to the tutorial. */
+          show: (step: TutorialStep | null) => app.session?.showTutorialStep(step),
+        }),
+        /** The player hull's on-screen box in CSS px (BF.1's geometry test), or null before a race. */
+        shipScreenBox: () => app.graphics.shipScreenBox(),
         /** The audio's state, node count, voices, buffers and the last sounds played (audio e2e, §M6a step 11). */
         audio: () => app.audio.debug(),
         /** Ghost meshes drawn in the last frame (one draw call each). */
@@ -1028,6 +1040,22 @@ export class App {
     if (d !== 'touch') this.touchRig.input.releaseAll();
   }
 
+  /** The "Tap for sound" chip (BF.2 step 5): top-centre, a 44-point target; its tap rebuilds the audio at once. */
+  private buildSoundChip(root: HTMLElement): void {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'mz-sound-chip';
+    chip.textContent = '🔈 TAP FOR SOUND';
+    chip.setAttribute('aria-label', 'Sound is off. Tap to turn it back on.');
+    chip.hidden = true;
+    chip.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.audio.engine.tapForSound();
+    });
+    root.appendChild(chip);
+    this.audio.engine.onStuck = (stuck) => (chip.hidden = !stuck);
+  }
+
   /** A controller dropping mid-race pauses it (never resumes by itself); connecting one switches the prompts. */
   private padChanged(connected: boolean): void {
     this.padConnected.value = connected;
@@ -1471,6 +1499,7 @@ export class App {
     this.audio.setVolumes(s.masterVolume, s.sfxVolume, s.musicVolume);
     if (this.audio.muted !== s.muted) this.audio.setMuted(s.muted);
     this.audio.setMono(s.mono);
+    this.audio.engine.setSessionType(s.silentModeSound ? 'playback' : 'ambient');
     this.graphics.setComfort({ reducedMotion: s.reducedMotion });
     this.graphics.setColorBlind(s.colorBlind);
     setHapticsEnabled(s.haptics);

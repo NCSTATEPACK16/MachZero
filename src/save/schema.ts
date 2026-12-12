@@ -118,6 +118,9 @@ export interface SettingsData {
   muted: boolean;
   /** One channel to both speakers, every pan centred (IMPLEMENTATION §M6.1). */
   mono: boolean;
+  /** "Sound in silent mode" (IMPLEMENTATION §BF.2): play with the iPhone's ringer switch on silent (a `playback` audio
+   *  session, which stops other apps' music while the game plays). Off: `ambient`, as before. */
+  silentModeSound: boolean;
   reducedMotion: boolean;
   colorBlind: boolean;
   hudSize: HudSize;
@@ -196,6 +199,7 @@ export function defaultSettings(): SettingsData {
     sfxVolume: 1,
     muted: false,
     mono: false,
+    silentModeSound: false,
     reducedMotion: false,
     colorBlind: false,
     hudSize: 'normal',
@@ -488,6 +492,7 @@ export function sanitizeSettings(v: unknown): SettingsData {
     sfxVolume: num(v.sfxVolume, 0, 1, d.sfxVolume),
     muted: bool(v.muted, d.muted),
     mono: bool(v.mono, d.mono),
+    silentModeSound: bool(v.silentModeSound, d.silentModeSound),
     reducedMotion: bool(v.reducedMotion, d.reducedMotion),
     colorBlind: bool(v.colorBlind, d.colorBlind),
     hudSize: oneOf(v.hudSize, ['normal', 'large', 'xl'] as const, d.hudSize),

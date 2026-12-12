@@ -28,6 +28,12 @@ const G_BUDGET = 8 * 1024;
 // 458,707 bytes gzip measured). Designed at 3 KB; built at 3.7 KB, and the owner raised the line to 4 KB (2026-12-10).
 const PRE_S_APP_GZIP = 458707;
 const S_BUDGET = 4 * 1024;
+// BF, the beta feedback fixes (IMPLEMENTATION §BF): app JS (all of it, on-demand chunks included) may grow by at most
+// 7.5 KB gzip over main before it (462,503 bytes gzip measured). Designed at 3 KB; built at 7.0 KB (the wall sound code
+// ships in both the audio worker and the render fallback), and the owner raised the line to 7.5 KB (2026-12-12). The
+// looks line (X4 onward) shares this baseline.
+const PRE_BF_APP_GZIP = 462503;
+const BF_BUDGET = 7.5 * 1024;
 const ON_DEMAND = /[\\/](SoundTest|fallback|presets)-[^\\/]*\.js$/;
 
 function walk(dir, out = []) {
@@ -75,11 +81,13 @@ const gGrowth = Math.max(0, appGzip - PRE_G_APP_GZIP);
 const m6 = inPlay - gGrowth - PRE_M6_APP_GZIP;
 console.log(`  in play:     ${kb(inPlay)} (on demand: ${kb(onDemandGzip)})`);
 console.log(`  M6 so far:   ${m6 >= 0 ? '+' : ''}${kb(m6)} / +${kb(M6_BUDGET)} (left: ${kb(M6_BUDGET - m6)})`);
-// G's line stops at the build before S, so S's growth (its own line) does not count against it.
-const sGrowth = appGzip - PRE_S_APP_GZIP;
-const g = appGzip - Math.max(0, sGrowth) - PRE_G_APP_GZIP;
+// Each finished line stops where the next begins: G's at the build before S, S's at the build before BF.
+const bfGrowth = appGzip - PRE_BF_APP_GZIP;
+const sGrowth = appGzip - Math.max(0, bfGrowth) - PRE_S_APP_GZIP;
+const g = appGzip - Math.max(0, bfGrowth) - Math.max(0, sGrowth) - PRE_G_APP_GZIP;
 console.log(`  G so far:    ${g >= 0 ? '+' : ''}${kb(g)} / +${kb(G_BUDGET)} (left: ${kb(G_BUDGET - g)})`);
 console.log(`  S so far:    ${sGrowth >= 0 ? '+' : ''}${kb(sGrowth)} / +${kb(S_BUDGET)} (left: ${kb(S_BUDGET - sGrowth)})`);
+console.log(`  BF so far:   ${bfGrowth >= 0 ? '+' : ''}${kb(bfGrowth)} / +${kb(BF_BUDGET)} (left: ${kb(BF_BUDGET - bfGrowth)})`);
 console.log(`rapier (gzip): ${kb(rapierGzip)} / ${kb(RAPIER_GZIP_BUDGET)} (JS ${kb(rapierJsGzip)} + .wasm ${kb(rapierWasmGzip)})`);
 console.log(`public/game:   ${kb(content)} / ${kb(CONTENT_BUDGET)}`);
 let ok = true;
@@ -93,6 +101,10 @@ if (m6 > M6_BUDGET) {
 }
 if (sGrowth > S_BUDGET) {
   console.error(`✗ S over its ${kb(S_BUDGET)} app JS budget`);
+  ok = false;
+}
+if (bfGrowth > BF_BUDGET) {
+  console.error(`✗ BF over its ${kb(BF_BUDGET)} app JS budget`);
   ok = false;
 }
 if (g > G_BUDGET) {

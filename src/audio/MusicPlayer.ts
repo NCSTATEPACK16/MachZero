@@ -37,6 +37,8 @@ const START_LEAD = 0.05;
 const LATE_FADE = 1;
 /** The shortest fade (a cue's 0 still ramps). */
 const MIN_FADE = 0.02;
+/** A song started again on a rebuilt context fades in over this long (BF.2). */
+const REBUILD_FADE = 1;
 /** One-shot warnings hold their duck this long when the caller gives no length. */
 const WARNING_HOLD = 0.4;
 const OPEN_HZ = 20000;
@@ -104,6 +106,8 @@ interface Playing {
   bar: number;
   ending: boolean;
   nodes: number;
+  /** The loop's length (s). */
+  loopLen: number;
 }
 
 export interface MusicChain {
@@ -153,7 +157,37 @@ export class MusicPlayer {
     cacheBytes = MUSIC_CACHE_BYTES,
   ) {
     this.cache = new BufferCache<Entry>(cacheBytes);
+    engine.onRebuild(() => this.dropContext());
     engine.onContext((ac) => this.build(ac));
+  }
+
+  /** The song to start again on a rebuilt context, at its loop position (BF.2 decision 2). */
+  private resumeAt: { cue: MusicCue; offset: number } | null = null;
+
+  /**
+   * A rebuilt context (BF.2): remember where the song's loop was, `(now − loopStart) mod loopLength`, and let the old
+   * context's nodes go (they are closed with it). The ducks are re-applied from state on the new chain.
+   */
+  private dropContext(): void {
+    const ac = this.engine.ac;
+    const p = this.current;
+    const cue = this.lastCue;
+    this.resumeAt = null;
+    if (ac && p && !p.ending && cue?.song === p.id && p.loopLen > 0) {
+      const into = ac.currentTime - p.tLoop;
+      const offset = into > 0 ? ((into % p.loopLen) + p.loopLen) % p.loopLen : 0;
+      this.resumeAt = { cue: { ...cue, lift: p.liftOn }, offset };
+    }
+    this.current = null;
+    this.fading.clear();
+    for (const s of [...this.stingers]) {
+      this.stingers.delete(s);
+      if (![...this.stingers].some((o) => o.id === s.id)) this.cache.unpin(s.id);
+    }
+    this.chain = null;
+    this.duckDb = 0;
+    this.duckLp = null;
+    this.duckSource = null;
   }
 
   private build(ac: AudioContext): void {
@@ -174,6 +208,13 @@ export class MusicPlayer {
     eq.connect(out);
     this.engine.made(3);
     this.chain = { duck, lowpass, eq };
+    this.tickDucks();
+    const r = this.resumeAt;
+    this.resumeAt = null;
+    if (r?.cue.song && !this.wanted) {
+      const got = this.buffersFor(r.cue.song);
+      if (got) this.current = this.start(r.cue, got.entry, got.buffers, REBUILD_FADE, r.offset);
+    }
   }
 
   // ---------------------------------------------------------------------
@@ -367,7 +408,8 @@ export class MusicPlayer {
     this.current = this.start(cue, got.entry, got.buffers, late ? Math.max(cue.fadeIn, LATE_FADE) : cue.fadeIn);
   }
 
-  private start(cue: MusicCue, entry: Entry, b: SongBuffers, fadeIn: number): Playing {
+  /** `loopAt`: start straight into the loop at this position (s), with no intro (a rebuilt context, BF.2). */
+  private start(cue: MusicCue, entry: Entry, b: SongBuffers, fadeIn: number, loopAt?: number): Playing {
     const ac = this.engine.ac!;
     const t0 = ac.currentTime + START_LEAD;
     const meta = entry.meta;
@@ -378,7 +420,7 @@ export class MusicPlayer {
     level.ramp(gain.gain, t0, t0, 1, t0 + Math.max(MIN_FADE, fadeIn));
     const srcs: AudioBufferSourceNode[] = [];
     let nodes = 1;
-    const withIntro = cue.fromIntro && b.intro !== null;
+    const withIntro = loopAt === undefined && cue.fromIntro && b.intro !== null;
     const tLoop = withIntro ? t0 + meta.introSamples / meta.sampleRate : t0;
     if (withIntro) {
       const s = ac.createBufferSource();
@@ -409,11 +451,14 @@ export class MusicPlayer {
     // After the intro, the loop and the lift take over where the intro's buffer ends, at that offset in their own.
     const offset = withIntro ? meta.loopOffset / meta.sampleRate : 0;
     for (const s of srcs.slice(withIntro ? 1 : 0)) {
-      if (offset > 0) s.start(tLoop + offset, offset);
+      if (loopAt !== undefined) s.start(tLoop, loopAt);
+      else if (offset > 0) s.start(tLoop + offset, offset);
       else s.start(tLoop);
     }
     this.engine.made(nodes);
-    const p: Playing = { id: cue.song!, key: cue.key, gain, level, liftGain, lift: new Level(0), liftOn: false, srcs, tLoop, bar: 240 / meta.bpm, ending: false, nodes };
+    // A loop started at `loopAt` into its buffer started that far back: its position stays (now − tLoop) mod loopLen.
+    const loopStart = loopAt !== undefined ? tLoop - loopAt : tLoop;
+    const p: Playing = { id: cue.song!, key: cue.key, gain, level, liftGain, lift: new Level(0), liftOn: false, srcs, tLoop: loopStart, bar: 240 / meta.bpm, ending: false, nodes, loopLen: b.loop.duration };
     let ended = 0;
     for (const s of srcs) {
       s.onended = () => {

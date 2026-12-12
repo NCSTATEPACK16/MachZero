@@ -54,7 +54,13 @@ export class SfxBank {
 
   constructor(
     private readonly engine: AudioEngine,
-  ) {}
+  ) {
+    // A rebuilt context (BF.2): the old voices go with it; the buffers stay (an AudioBuffer is not tied to a context).
+    engine.onRebuild(() => {
+      this.pool.clear();
+      this.owners.fill(null);
+    });
+  }
 
   /** v1's sounds rendered once (M6d), by `v1Key`; until one lands its live recipe plays. */
   private readonly v1 = new Map<string, AudioBuffer>();

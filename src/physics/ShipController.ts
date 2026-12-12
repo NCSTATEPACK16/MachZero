@@ -85,6 +85,8 @@ export const TUNING = {
   RAIL_EVENT_INTERVAL: 1 / 15,
   /** Impact speed (m/s) that always emits an event regardless of throttling. */
   RAIL_EVENT_FORCE_SPEED: 8,
+  /** An impact this fast (m/s) is sent at once when the last rail event had none (BF.3: the throttle drops no knock). */
+  RAIL_EVENT_IMPACT_FORCE: 2,
   /** Impact speed (m/s) mapping to intensity 1. */
   RAIL_INTENSITY_SPEED: 40,
   SHIP_INTENSITY_SPEED: 30,
@@ -195,6 +197,8 @@ export class ShipController {
 
   // Event throttling.
   private lastRailEventTime = -Infinity;
+  /** The last rail event's closing speed (0: a slide). */
+  private lastRailImpact = 0;
 
   private colliderEnabled = true;
 
@@ -535,6 +539,7 @@ export class ShipController {
     if (s.status === 'retired') return;
     const v = s.velocity;
     const damageActive = damage && isActiveStatus(s.status);
+    const energyBefore = s.energy;
 
     const closing = -this.preVel.dot(n);
     const vnPost = v.dot(n);
@@ -578,13 +583,23 @@ export class ShipController {
     const intensity = clamp01(
       Math.max(bounce / TUNING.RAIL_INTENSITY_SPEED, 0.08 + 0.3 * clamp01(tangentSpeed / CONFIG.TOP_SPEED)),
     );
-    if (now - this.lastRailEventTime >= TUNING.RAIL_EVENT_INTERVAL || bounce > TUNING.RAIL_EVENT_FORCE_SPEED) {
+    if (
+      now - this.lastRailEventTime >= TUNING.RAIL_EVENT_INTERVAL ||
+      bounce > TUNING.RAIL_EVENT_FORCE_SPEED ||
+      (bounce > TUNING.RAIL_EVENT_IMPACT_FORCE && this.lastRailImpact === 0)
+    ) {
       this.lastRailEventTime = now;
+      this.lastRailImpact = bounce;
       this.bus.emit('ship:railHit', {
         shipId: s.def.id,
         point: new THREE.Vector3(point.x, point.y, point.z),
         normal: n.clone(),
         intensity,
+        impact: bounce,
+        slide: tangentSpeed,
+        damage: energyBefore - s.energy,
+        // n points from the wall to the ship: a wall on the right faces left (n · right < 0).
+        side: n.dot(this.right) < 0 ? 1 : -1,
       });
     }
   }
@@ -768,6 +783,7 @@ export class ShipController {
     this.lowEnergyFired = false;
     this.invalidTime = 0;
     this.lastRailEventTime = -Infinity;
+    this.lastRailImpact = 0;
     this.preVel.set(0, 0, 0);
 
     this.frameFromQuaternion(slot.quaternion);
