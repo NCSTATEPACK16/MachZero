@@ -45,23 +45,32 @@ const plungePlan = (() => {
   return Float64Array.from(pts);
 })();
 
-/** Bounds at scale 1 of a prop in props.glb, from its accessor bounds (quantised or not): plan half-width and height. */
+/**
+ * Bounds at scale 1 of a prop in props.glb, over its whole subtree (each prop is an empty with one mesh per role, each
+ * mesh node carrying meshopt's dequantisation as its translation and scale): plan half-width and height.
+ */
 function bounds(prop: string): { half: number; height: number } {
   const g = propsGlb(WORLD) as unknown as {
-    nodes: { name?: string; mesh?: number; scale?: number[] }[];
+    nodes: { name?: string; mesh?: number; children?: number[]; translation?: number[]; scale?: number[] }[];
     meshes: { primitives: { attributes: { POSITION: number } }[] }[];
     accessors: { min?: number[]; max?: number[]; componentType: number; normalized?: boolean }[];
   };
-  const node = g.nodes.find((n) => n.name === prop)!;
-  const s = node.scale ?? [1, 1, 1];
   let half = 0;
   let height = 0;
-  for (const prim of g.meshes[node.mesh!].primitives) {
-    const a = g.accessors[prim.attributes.POSITION];
-    const k = a.normalized ? 1 / ({ 5120: 127, 5121: 255, 5122: 32767, 5123: 65535 } as Record<number, number>)[a.componentType] : 1;
-    for (const x of [a.min![0], a.max![0]]) for (const z of [a.min![2], a.max![2]]) half = Math.max(half, Math.hypot(x * k * s[0], z * k * s[2]));
-    height = Math.max(height, a.max![1] * k * s[1]);
-  }
+  const visit = (i: number) => {
+    const node = g.nodes[i];
+    const s = node.scale ?? [1, 1, 1];
+    const t = node.translation ?? [0, 0, 0];
+    if (node.mesh !== undefined)
+      for (const prim of g.meshes[node.mesh].primitives) {
+        const a = g.accessors[prim.attributes.POSITION];
+        const k = a.normalized ? 1 / ({ 5120: 127, 5121: 255, 5122: 32767, 5123: 65535 } as Record<number, number>)[a.componentType] : 1;
+        for (const x of [a.min![0], a.max![0]]) for (const z of [a.min![2], a.max![2]]) half = Math.max(half, Math.hypot(x * k * s[0] + t[0], z * k * s[2] + t[2]));
+        height = Math.max(height, a.max![1] * k * s[1] + t[1]);
+      }
+    node.children?.forEach(visit);
+  };
+  visit(g.nodes.findIndex((n) => n.name === prop));
   return { half, height };
 }
 
