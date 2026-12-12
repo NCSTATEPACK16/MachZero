@@ -17,10 +17,10 @@ const v = () => new THREE.Vector3();
 describe('Rumble', () => {
   it("rumbles on the player's hits, boosts, big landings and item hits, never on a rival's", () => {
     const { bus, played, tick } = rig();
-    bus.emit('ship:railHit', { shipId: 3, point: v(), normal: v(), intensity: 1 });
+    bus.emit('ship:railHit', { shipId: 3, point: v(), normal: v(), intensity: 1, impact: 0, slide: 0, damage: 0, side: 1 });
     bus.emit('ship:boost', { shipId: 2 });
     expect(played).toHaveLength(0);
-    bus.emit('ship:railHit', { shipId: 0, point: v(), normal: v(), intensity: 0.5 });
+    bus.emit('ship:railHit', { shipId: 0, point: v(), normal: v(), intensity: 0.5, impact: 0, slide: 0, damage: 0, side: 1 });
     tick(200);
     bus.emit('ship:boost', { shipId: 0 });
     tick(200);
@@ -41,7 +41,7 @@ describe('Rumble', () => {
   it('spaces effects out (a scrape fires every step) and stops after detach', () => {
     const { bus, played, r, tick } = rig();
     for (let i = 0; i < 10; i++) {
-      bus.emit('ship:railHit', { shipId: 0, point: v(), normal: v(), intensity: 0.3 });
+      bus.emit('ship:railHit', { shipId: 0, point: v(), normal: v(), intensity: 0.3, impact: 0, slide: 0, damage: 0, side: 1 });
       tick(1000 / 120);
     }
     expect(played.length).toBeLessThanOrEqual(Math.ceil((10 * 1000) / 120 / RUMBLE.GAP_MS));

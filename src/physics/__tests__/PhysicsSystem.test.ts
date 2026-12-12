@@ -393,6 +393,127 @@ describe('PhysicsSystem collisions', () => {
     expect(rig.events['ship:respawn']).toHaveLength(0);
   });
 
+  it('railHit carries the closing speed, the slide, the energy taken and the side (BF.3)', async () => {
+    const rig = await makeRig();
+    const ship = addRacer(rig);
+    ship.status = 'racing';
+    for (let i = 0; i < 12 * STEPS_PER_SECOND; i++) {
+      const steer = ship.speed < 40 ? 0 : 0.35;
+      rig.physics.step(DT, controls(0, { throttle: 0.7, steer }));
+      if (rig.events['ship:railHit'].length > 20) break;
+    }
+    const hits = rig.events['ship:railHit'];
+    expect(hits.length).toBeGreaterThan(20);
+    // The first contact is an impact into the right-hand wall (the wall on the ship's right: side 1).
+    expect(hits[0].impact).toBeGreaterThan(0.8);
+    expect(hits[0].side).toBe(1);
+    expect(hits[0].damage).toBeGreaterThan(0);
+    let taken = 0;
+    for (const h of hits) {
+      expect(h.impact).toBeGreaterThanOrEqual(0);
+      expect(h.slide).toBeGreaterThanOrEqual(0);
+      expect(h.damage).toBeGreaterThanOrEqual(0);
+      expect([-1, 1]).toContain(h.side);
+      expect(Number.isFinite(h.impact + h.slide + h.damage)).toBe(true);
+      taken += h.damage;
+    }
+    // Grinding along the wall: some events are slides with no impact, still taking energy.
+    expect(hits.some((h) => h.impact === 0 && h.slide > 10 && h.damage > 0)).toBe(true);
+    // The events report energy taken at their steps only (the throttle drops some): never more than was taken.
+    expect(taken).toBeLessThanOrEqual(CONFIG.ENERGY_MAX - ship.energy + 1e-9);
+  });
+
+  it('railHit: an impact over 2 m/s is never dropped by the throttle after an event with none (BF.3)', async () => {
+    const rig = await makeRig();
+    const ship = addRacer(rig);
+    ship.status = 'racing';
+    rig.physics.step(DT, controls(0, {}));
+    const c = (rig.physics as unknown as { controllers: Map<ShipId, { preSolveVelocity: THREE.Vector3; applyWallContact(n: THREE.Vector3, p: THREE.Vector3, dt: number, now: number): void }> }).controllers.get(0)!;
+    const smp = rig.track.sampleAt(ship.trackU);
+    const n = smp.right.clone().negate(); // the right-hand wall, facing the ship
+    const p = ship.position.clone();
+    const slide = smp.forward.clone().multiplyScalar(60);
+    const hits = rig.events['ship:railHit'];
+    // A pure slide: an event with no impact.
+    c.preSolveVelocity.copy(slide);
+    ship.velocity.copy(slide);
+    c.applyWallContact(n, p, DT, 10);
+    expect(hits).toHaveLength(1);
+    expect(hits[0].impact).toBe(0);
+    expect(hits[0].slide).toBeGreaterThan(50);
+    expect(hits[0].side).toBe(1);
+    // One step later, inside the throttle's window: a slide again is dropped...
+    c.preSolveVelocity.copy(slide);
+    ship.velocity.copy(slide);
+    c.applyWallContact(n, p, DT, 10 + DT);
+    expect(hits).toHaveLength(1);
+    // ...but a 3 m/s knock (under the old 8 m/s force) is not.
+    c.preSolveVelocity.copy(slide).addScaledVector(n, -3);
+    ship.velocity.copy(slide);
+    c.applyWallContact(n, p, DT, 10 + 2 * DT);
+    expect(hits).toHaveLength(2);
+    expect(hits[1].impact).toBeCloseTo(3, 5);
+    // An impact right after an impact still waits for the throttle (as before).
+    c.preSolveVelocity.copy(slide).addScaledVector(n, -3);
+    ship.velocity.copy(slide);
+    c.applyWallContact(n, p, DT, 10 + 3 * DT);
+    expect(hits).toHaveLength(2);
+    // The wall on the ship's left reads side −1.
+    c.preSolveVelocity.copy(slide);
+    ship.velocity.copy(slide);
+    c.applyWallContact(smp.right.clone(), p, DT, 20);
+    expect(hits[2].side).toBe(-1);
+  });
+
+  it('railHit payload in scripted contacts: 3, 8 and 20 m/s hits; a 120 m/s slide on each side (BF.7 step 4)', async () => {
+    const rig = await makeRig();
+    const ship = addRacer(rig);
+    ship.status = 'racing';
+    rig.physics.step(DT, controls(0, {}));
+    const c = (rig.physics as unknown as { controllers: Map<ShipId, { preSolveVelocity: THREE.Vector3; applyWallContact(n: THREE.Vector3, p: THREE.Vector3, dt: number, now: number): void }> }).controllers.get(0)!;
+    const smp = rig.track.sampleAt(ship.trackU);
+    const p = ship.position.clone();
+    const hits = rig.events['ship:railHit'];
+    let now = 100;
+    const contact = (wall: 'left' | 'right', along: number, into: number) => {
+      const n = wall === 'right' ? smp.right.clone().negate() : smp.right.clone();
+      const tangent = smp.forward.clone().multiplyScalar(along);
+      c.preSolveVelocity.copy(tangent).addScaledVector(n, -into);
+      ship.velocity.copy(tangent);
+      ship.energy = CONFIG.ENERGY_MAX;
+      now += 1; // past the throttle
+      c.applyWallContact(n, p, DT, now);
+      return hits[hits.length - 1];
+    };
+    const damages: number[] = [];
+    const slides: number[] = [];
+    for (const into of [3, 8, 20]) {
+      const h = contact('right', 60, into);
+      expect(h.impact).toBeCloseTo(into, 5);
+      expect(h.side).toBe(1);
+      // The slide is measured after the impact's bleed: under the 60 m/s along the wall, less for a harder hit.
+      expect(h.slide).toBeGreaterThan(30);
+      expect(h.slide).toBeLessThan(60);
+      expect(h.damage).toBeCloseTo(CONFIG.ENERGY_MAX - ship.energy, 9);
+      damages.push(h.damage);
+      slides.push(h.slide);
+    }
+    // Harder hits take more energy and bleed more speed.
+    expect(damages[0]).toBeLessThan(damages[1]);
+    expect(damages[1]).toBeLessThan(damages[2]);
+    expect(slides[0]).toBeGreaterThan(slides[1]);
+    expect(slides[1]).toBeGreaterThan(slides[2]);
+    for (const wall of ['left', 'right'] as const) {
+      const h = contact(wall, 120, 0);
+      expect(h.impact).toBe(0);
+      expect(h.side).toBe(wall === 'right' ? 1 : -1);
+      expect(h.slide).toBeGreaterThan(115);
+      expect(h.slide).toBeLessThanOrEqual(120);
+      expect(h.damage).toBeGreaterThan(0);
+      expect(h.damage).toBeCloseTo(CONFIG.ENERGY_MAX - ship.energy, 9);
+    }
+  });
+
   it('keeps the ship inside the rails when grinding along the wall at speed', async () => {
     const rig = await makeRig();
     const ship = addRacer(rig);

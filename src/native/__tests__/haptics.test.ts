@@ -13,10 +13,10 @@ describe('bindHaptics', () => {
     bus.emit('ship:boost', { shipId: 3 });
     bus.emit('ship:boost', { shipId: 0 });
     t += MIN_GAP_MS / 2;
-    bus.emit('ship:railHit', { shipId: 0, point: p, normal: p, intensity: 0.9 }); // too soon after the boost
+    bus.emit('ship:railHit', { shipId: 0, point: p, normal: p, intensity: 0.9, impact: 0, slide: 0, damage: 0, side: 1 }); // too soon after the boost
     t += MIN_GAP_MS;
-    bus.emit('ship:railHit', { shipId: 0, point: p, normal: p, intensity: 0.1 }); // a graze: nothing
-    bus.emit('ship:railHit', { shipId: 0, point: p, normal: p, intensity: 0.9 });
+    bus.emit('ship:railHit', { shipId: 0, point: p, normal: p, intensity: 0.1, impact: 0, slide: 0, damage: 0, side: 1 }); // a graze: nothing
+    bus.emit('ship:railHit', { shipId: 0, point: p, normal: p, intensity: 0.9, impact: 0, slide: 0, damage: 0, side: 1 });
     bus.emit('ship:destroyed', { shipId: 0, position: p }); // a KO always lands
     expect(fired).toEqual(['medium', 'heavy', 'heavy']);
     off();
