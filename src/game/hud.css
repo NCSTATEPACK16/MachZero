@@ -538,12 +538,25 @@
   opacity: 0.5;
 }
 
+/* The mid-screen chips (IMPLEMENTATION §BF.1): one column, centred just under the lap box (`--chips-top`, set by the
+   HUD from the lap box's rectangle), clear of the ship. A hidden chip takes no room. */
+.mz-chips {
+  position: absolute;
+  top: var(--chips-top, 8.6em);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4em;
+  pointer-events: none;
+}
+.mz-chips > [hidden] {
+  display: none;
+}
+
 /* A CPU's EMP is on its way to the player: 0.5 s to raise a shield */
 .mz-emp-warn {
-  position: absolute;
-  top: 30%;
-  left: 50%;
-  transform: translateX(-50%);
   padding: 0.3em 1em;
   font-size: 1.6em;
   font-weight: 900;
@@ -1066,9 +1079,6 @@
 
 /* ---------- M5: slipstream chip ---------- */
 .mz-draft {
-  position: absolute;
-  right: 2.6em;
-  bottom: 19.4em;
   display: flex;
   align-items: center;
   gap: 0.35em;
@@ -1101,9 +1111,6 @@
 
 /* ---------- X4: crosswind chip (above the draft chip; the arrow points the way the gust pushes) ---------- */
 .mz-wind {
-  position: absolute;
-  right: 2.6em;
-  bottom: 22.2em;
   display: flex;
   align-items: center;
   gap: 0.35em;
@@ -1386,33 +1393,9 @@ html.mz-touch .mz-strip > * {
     padding: 4px 12px;
   }
 }
-/* Chips and the EMP warning sit just above the strip. */
-html.mz-touch .mz-draft,
-html.mz-touch .mz-wind {
-  right: auto;
-  left: 50%;
-  translate: -50% 0;
-}
-html.mz-touch .mz-draft {
-  bottom: calc(12px + 60px + 10px);
-}
-html.mz-touch .mz-wind {
-  bottom: calc(12px + 60px + 10px + 2.4em);
-}
-html.mz-touch .mz-emp-warn {
-  top: auto;
-  bottom: calc(12px + 60px + 10px + 4.8em);
-}
-@media (max-height: 499px) {
-  html.mz-touch .mz-draft {
-    bottom: calc(12px + 48px + 8px);
-  }
-  html.mz-touch .mz-wind {
-    bottom: calc(12px + 48px + 8px + 2.4em);
-  }
-  html.mz-touch .mz-emp-warn {
-    bottom: calc(12px + 48px + 8px + 4.8em);
-  }
+/* The chips and the EMP warning: under the lap box on every screen (.mz-chips, BF.1); smaller on touch. */
+html.mz-touch .mz-chips {
+  font-size: 13px;
 }
 
 /* The touch layer: only while counting down or racing with touch as the device. */
@@ -1730,19 +1713,22 @@ html.mz-touch .mz-hud[data-state='racing'] .mz-touch-layer {
   top: max(24%, calc(var(--u) * 11.2));
 }
 
-/* ------------------------------------------------------------ The tutorial prompt (IMPLEMENTATION §M8c step 6) */
-/* Bottom centre, between the power and the speed panels; on touch above the strip and narrower than it, clear of the
-   thumb controls. Only SKIP takes pointer input. */
+/* ------------------------------------------------------------ The tutorial prompt (§M8c step 6; placed by §BF.1) */
+/* Top-left on every screen, under the position box and left-aligned with it, clear of the ship, the lap box, the
+   minimap and the thumb controls. The HUD sets --tut-left, --tut-top and --tut-w from the boxes' rectangles when a
+   prompt shows and on resize (HUD.place). Only SKIP takes pointer input. */
 .mz-tutorial {
   position: absolute;
-  left: 50%;
-  bottom: 2.6em;
-  transform: translateX(-50%);
+  left: var(--tut-left, 2.4em);
+  top: var(--tut-top, 9em);
+  width: var(--tut-w, 280px);
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 0.8em;
-  max-width: min(36em, 46vw);
-  padding: 0.45em 0.6em 0.45em 1em;
+  gap: 0.6em;
+  padding: 0.45em 0.5em 0.45em 0.8em;
+  font-size: 14px;
+  animation: mz-tutorial-in 0.25s ease-out;
   background: rgba(8, 6, 26, 0.82);
   border: 1px solid var(--cyan);
   box-shadow: 0 0 1.2em rgba(25, 240, 255, 0.35);
@@ -1752,6 +1738,7 @@ html.mz-touch .mz-hud[data-state='racing'] .mz-touch-layer {
   display: none;
 }
 .mz-tutorial-body {
+  flex: 1;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -1782,13 +1769,15 @@ html.mz-touch .mz-hud[data-state='racing'] .mz-touch-layer {
   padding: 0 0.8em;
   font-size: 0.8em;
 }
-html.mz-touch .mz-tutorial {
-  bottom: calc(12px + 60px + 12px);
-  max-width: 280px;
-  font-size: 13px;
+@keyframes mz-tutorial-in {
+  from { transform: translateX(-12px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mz-tutorial { animation: none; }
 }
 @media (max-height: 499px) {
-  html.mz-touch .mz-tutorial {
-    bottom: calc(12px + 48px + 10px);
+  .mz-tutorial {
+    font-size: 13px;
   }
 }

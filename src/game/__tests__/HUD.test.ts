@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SHIP_ROSTER } from '../../core/config';
 import type { HudActions, ShipState } from '../../core/contracts';
 import { EventBus, type GameEvents } from '../../core/events';
-import { HUD, SPLIT_SECONDS, formatSplit, trialSplit } from '../HUD';
+import { HUD, SPLIT_SECONDS, TUTORIAL_GAP, TUTORIAL_MAX_W, TUTORIAL_MIN_W, formatSplit, trialSplit, tutorialPlacement } from '../HUD';
 import { RaceManager } from '../RaceManager';
 import { rosterOf } from '../pilotPortrait';
 import { buildRaceField, defaultLoadout } from '../../content/pilots';
@@ -314,5 +314,29 @@ describe('HUD (fake DOM smoke test)', () => {
     // Mute events from the audio system relabel the buttons.
     bus.emit('audio:mute', { muted: true });
     expect(container.findAll('mz-chip')[0].textContent).toContain('OFF');
+  });
+});
+
+describe('tutorialPlacement (IMPLEMENTATION §BF.1)', () => {
+  const race = { left: 0, top: 0, right: 667, bottom: 375 };
+  it('puts the prompt under the position box, left-aligned, as wide as the room before the lap box (at most 280)', () => {
+    // The iPhone SE, measured: the position box 24, 22, 102 × 48; the lap box from x 239 to its bottom at 89.
+    const p = tutorialPlacement(race, { left: 24, top: 22, right: 126, bottom: 70 }, { left: 239, top: 6, right: 428, bottom: 89 });
+    expect(p).toEqual({ left: 24, top: 70 + TUTORIAL_GAP, width: 239 - 24 - 12, under: false });
+    const wide = tutorialPlacement({ left: 0, top: 0, right: 1280, bottom: 720 }, { left: 38, top: 35, right: 200, bottom: 120 }, { left: 464, top: 26, right: 816, bottom: 140 });
+    expect(wide.width).toBe(TUTORIAL_MAX_W);
+    expect(wide.under).toBe(false);
+  });
+  it('drops below the lap box when the room is under 200, at up to 280', () => {
+    // The SE with the notch on the left: the race layer starts 47 px in.
+    const r = { left: 47, top: 0, right: 667, bottom: 354 };
+    const p = tutorialPlacement(r, { left: 71, top: 22, right: 173, bottom: 70 }, { left: 262, top: 6, right: 451, bottom: 89 });
+    expect(262 - 71 - 12).toBeLessThan(TUTORIAL_MIN_W);
+    expect(p).toEqual({ left: 24, top: 89 + TUTORIAL_GAP, width: TUTORIAL_MAX_W, under: true });
+  });
+  it('is measured from the race layer, so the safe-area insets move it', () => {
+    const p = tutorialPlacement({ left: 0, top: 10, right: 800, bottom: 400 }, { left: 30, top: 32, right: 130, bottom: 80 }, { left: 300, top: 16, right: 500, bottom: 100 });
+    expect(p.top).toBe(80 - 10 + TUTORIAL_GAP);
+    expect(p.left).toBe(30);
   });
 });

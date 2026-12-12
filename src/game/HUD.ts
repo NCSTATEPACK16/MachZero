@@ -108,6 +108,34 @@ function panel(cls: string, parent: Element): { outer: HTMLDivElement; inner: HT
   return { outer, inner };
 }
 
+/** A box in CSS px (a `DOMRect`'s edges). */
+export interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** The tutorial prompt's gap under the position box (and under the lap box), its widths, and its room from the lap
+ *  box (IMPLEMENTATION §BF.1). */
+export const TUTORIAL_GAP = 8;
+export const TUTORIAL_MAX_W = 280;
+export const TUTORIAL_MIN_W = 200;
+const TUTORIAL_ROOM = 12;
+
+/**
+ * Where the tutorial prompt goes (IMPLEMENTATION §BF.1), in px from the race layer's top-left: under the position
+ * box, left-aligned with it, as wide as the room before the lap box allows (at most 280); if that is under 200, under
+ * the lap box instead, at up to 280. `under` is true then (the chips move below it).
+ */
+export function tutorialPlacement(race: Box, pos: Box, lap: Box): { left: number; top: number; width: number; under: boolean } {
+  const left = pos.left - race.left;
+  const room = lap.left - pos.left - TUTORIAL_ROOM;
+  if (room >= TUTORIAL_MIN_W) return { left, top: pos.bottom - race.top + TUTORIAL_GAP, width: Math.min(TUTORIAL_MAX_W, room), under: false };
+  const width = Math.max(0, Math.min(TUTORIAL_MAX_W, race.right - pos.left - TUTORIAL_ROOM));
+  return { left, top: Math.max(lap.bottom, pos.bottom) - race.top + TUTORIAL_GAP, width, under: true };
+}
+
 /** textContent writer that only touches the DOM when the value changes. */
 class Txt {
   private last = '';
@@ -226,6 +254,9 @@ export class HUD implements IHUD {
   private readonly tutorialBody: HTMLElement | null = null;
   private readonly skipTutorialBtn: HTMLButtonElement | null = null;
   private shownTutorial: TutorialStep | null = null;
+  /** The race layer and the lap box: the prompt and the chips are placed from them (BF.1), on show and on resize. */
+  private readonly raceEl: HTMLElement;
+  private readonly lapBoxEl: HTMLElement;
 
   constructor(
     root: HTMLElement,
@@ -297,7 +328,9 @@ export class HUD implements IHUD {
     this.posSuf = new Txt(ps);
     this.posTotal = new Txt(pt);
 
+    this.raceEl = race;
     const lapBox = panel('mz-lapbox', race);
+    this.lapBoxEl = lapBox.outer;
     const lapRow = el('div', 'mz-lap', undefined, lapBox.inner);
     el('span', 'mz-label', 'LAP', lapRow);
     const ln = el('span', 'mz-num mz-lap-num', '1', lapRow);
@@ -367,20 +400,23 @@ export class HUD implements IHUD {
     }
     prompt('mz-items-key mz-items-pick', 'C', '◀ ▶', kinds);
     this.itemsBox.hidden = true;
-    this.warnBox = el('div', 'mz-emp-warn', '⚠ EMP INCOMING', race);
+    // The mid-screen chips sit in one column just under the lap box (BF.1), off the ship: the EMP warning, the crosswind,
+    // the slipstream. A hidden one takes no room.
+    const chips = el('div', 'mz-chips', undefined, race);
+    this.warnBox = el('div', 'mz-emp-warn', '⚠ EMP INCOMING', chips);
     this.warnBox.hidden = true;
-    // Slipstream: an icon-first chip while the player drafts (physics/Drafting.ts).
-    this.draftBox = el('div', 'mz-draft', undefined, race);
-    this.draftBox.setAttribute('role', 'status');
-    el('span', 'mz-draft-icon', '≋', this.draftBox);
-    el('span', 'mz-draft-text', 'DRAFT', this.draftBox);
-    this.draftBox.hidden = true;
     // Crosswind: a chip with an arrow that points the way the gust pushes, while it pushes the player.
-    this.windBox = el('div', 'mz-wind', undefined, race);
+    this.windBox = el('div', 'mz-wind', undefined, chips);
     this.windBox.setAttribute('role', 'status');
     el('span', 'mz-wind-icon', '➤', this.windBox);
     el('span', 'mz-wind-text', 'WIND', this.windBox);
     this.windBox.hidden = true;
+    // Slipstream: an icon-first chip while the player drafts (physics/Drafting.ts).
+    this.draftBox = el('div', 'mz-draft', undefined, chips);
+    this.draftBox.setAttribute('role', 'status');
+    el('span', 'mz-draft-icon', '≋', this.draftBox);
+    el('span', 'mz-draft-text', 'DRAFT', this.draftBox);
+    this.draftBox.hidden = true;
 
     this.speedBox = el('div', 'mz-speed', undefined, race);
     const gauge = svg('svg', { viewBox: '0 0 200 200' }, this.speedBox);
@@ -475,6 +511,18 @@ export class HUD implements IHUD {
     // ------------------------------------------------------------ pilot intro card (before the countdown)
     this.introEl = el('section', 'mz-intro', undefined, c);
     this.buildIntro(track.name);
+
+    // The prompt and the chips are placed from the position and lap boxes (BF.1): when a prompt shows, on resize, and
+    // when the HUD size or the touch layout changes those boxes. Never per frame.
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', this.place);
+      this.offs.push(() => window.removeEventListener('resize', this.place));
+    }
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(this.place);
+      for (const n of [race, this.posEl, lapBox.outer]) ro.observe(n);
+      this.offs.push(() => ro.disconnect());
+    }
 
     // ------------------------------------------------------------ events
     this.offs.push(
@@ -577,7 +625,31 @@ export class HUD implements IHUD {
     el('span', 'mz-tutorial-icon', t.icon, this.tutorialBody).setAttribute('aria-hidden', 'true');
     el('span', 'mz-tutorial-text', t.text, this.tutorialBody);
     prompt('mz-tutorial-key', l.kb, l.pad, this.tutorialBody, l.touch);
+    this.place();
   }
+
+  /**
+   * Place the tutorial prompt and the chips (BF.1): reads the race layer's, the position box's and the lap box's
+   * rectangles and writes CSS variables. Called when a prompt shows and on resize, never per frame.
+   */
+  readonly place = (): void => {
+    const race = this.raceEl;
+    if (typeof race.getBoundingClientRect !== 'function') return;
+    const r = race.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return;
+    const lap = this.lapBoxEl.getBoundingClientRect();
+    let chipsTop = lap.bottom - r.top + TUTORIAL_GAP;
+    const t = this.tutorialEl;
+    if (t && !t.hidden) {
+      const p = tutorialPlacement(r, this.posEl.getBoundingClientRect(), lap);
+      t.style.setProperty('--tut-left', `${Math.round(p.left)}px`);
+      t.style.setProperty('--tut-top', `${Math.round(p.top)}px`);
+      t.style.setProperty('--tut-w', `${Math.floor(p.width)}px`);
+      // Under the lap box, the prompt takes the chips' place: they go below it.
+      if (p.under) chipsTop = t.getBoundingClientRect().bottom - r.top + TUTORIAL_GAP;
+    }
+    race.style.setProperty('--chips-top', `${Math.round(chipsTop)}px`);
+  };
 
   /** Unsubscribe and remove the DOM (RaceSession.dispose). */
   dispose(): void {

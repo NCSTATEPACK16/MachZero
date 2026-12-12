@@ -36,6 +36,7 @@ import { bookTrial, medalTally, medalTimes } from '../game/modes/TimeTrial';
 import type { GhostData } from '../game/ghost/ghostCodec';
 import { loadDevGhost } from '../game/ghost/devGhosts';
 import type { TrialHud, TutorialHud } from '../game/HUD';
+import type { TutorialStep } from '../game/Tutorial';
 import { PAD_BUTTON_NAMES, keyName } from '../core/controlNames';
 import { DEV_TIMES } from '../content/devTimes';
 import { GhostStore } from '../save/GhostStore';
@@ -317,7 +318,12 @@ export class App {
         /** The ghosts the current Time Trial shows (e2e). */
         ghosts: () => app.session?.shownGhosts.map((g) => ({ ...g })) ?? [],
         /** The tutorial prompt showing now, and whether the race runs the tutorial (e2e). */
-        tutorial: () => ({ prompt: app.session?.tutorialPrompt ?? null, active: app.session?.tutorialActive ?? false }),
+        tutorial: Object.assign(() => ({ prompt: app.session?.tutorialPrompt ?? null, active: app.session?.tutorialActive ?? false }), {
+          /** Force a prompt on screen (BF.1's geometry test); null hands it back to the tutorial. */
+          show: (step: TutorialStep | null) => app.session?.showTutorialStep(step),
+        }),
+        /** The player hull's on-screen box in CSS px (BF.1's geometry test), or null before a race. */
+        shipScreenBox: () => app.graphics.shipScreenBox(),
         /** The audio's state, node count, voices, buffers and the last sounds played (audio e2e, §M6a step 11). */
         audio: () => app.audio.debug(),
         /** Ghost meshes drawn in the last frame (one draw call each). */
