@@ -31,6 +31,7 @@ export class Settings {
   readonly sfxVolume = signal(0);
   readonly muted = signal(false);
   readonly mono = signal(false);
+  readonly silentModeSound = signal(false);
   readonly reducedMotion = signal(false);
   readonly colorBlind = signal(false);
   readonly hudSize = signal<HudSize>('normal');
@@ -57,6 +58,7 @@ export class Settings {
       this.sfxVolume.value = d.sfxVolume;
       this.muted.value = d.muted;
       this.mono.value = d.mono;
+      this.silentModeSound.value = d.silentModeSound;
       this.reducedMotion.value = d.reducedMotion;
       this.colorBlind.value = d.colorBlind;
       this.hudSize.value = d.hudSize;
@@ -78,6 +80,7 @@ export class Settings {
       sfxVolume: this.sfxVolume.value,
       muted: this.muted.value,
       mono: this.mono.value,
+      silentModeSound: this.silentModeSound.value,
       reducedMotion: this.reducedMotion.value,
       colorBlind: this.colorBlind.value,
       hudSize: this.hudSize.value,

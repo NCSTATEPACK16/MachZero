@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudioEngine, HEARTBEAT_MS, REBUILD_GAP_MS } from '../AudioEngine';
+import type { MusicCue } from '../MusicDirector';
+import { MusicPlayer, type SongSource } from '../MusicPlayer';
+import type { RenderedSong } from '../dsp/render';
+import type { MusicId } from '../songs/format';
 import { FakeAudioContext, makeFakeDom, type FakeAudioNode, type FakeDom } from './fakeAudio';
 
 /**
@@ -172,5 +176,52 @@ describe('the recovery path (BF.2)', () => {
     expect(session.type).toBe('playback');
     engine.setSessionType('ambient');
     expect(session.type).toBe('ambient');
+  });
+});
+
+describe('a music cue across a rebuild (BF.2 decision 2)', () => {
+  const SR = 44100;
+  const rendered = (id: string): RenderedSong => ({
+    id,
+    sampleRate: SR,
+    bpm: 120,
+    intro: null,
+    introSamples: 0,
+    loopOffset: 0,
+    loop: [new Float32Array(8 * SR), new Float32Array(8 * SR)],
+    loopSamples: 8 * SR,
+    lift: null,
+    introBars: 0,
+    loopBars: 4,
+    lufs: -14,
+    truePeakDb: -1.5,
+    gain: 1,
+    renderMs: 100,
+  });
+  const cue: MusicCue = { song: 'neon-bay', key: 'neon-bay#0', fromIntro: true, lift: false, muffle: false, fadeOut: 0, fadeIn: 0.3, restart: true, changed: true, prepare: [] };
+
+  it('restarts at its loop position, (now − loop start) mod loop length, fading in over 1 s, with no re-render', async () => {
+    vi.useRealTimers();
+    const engine = new AudioEngine();
+    const asked: MusicId[] = [];
+    const source: SongSource = { request: (id) => (asked.push(id), Promise.resolve(rendered(id))) };
+    const player = new MusicPlayer(engine, source);
+    dom.fire('pointerdown');
+    player.apply(cue);
+    await flush();
+    player.tick();
+    expect(player.debug().song).toBe('neon-bay');
+    const old = FakeAudioContext.instances[0];
+    // 19 s after the loop began (it starts 0.05 s after the cue): 19 mod 8 = 3 s into the 8 s loop.
+    old.currentTime = 0.05 + 19;
+    engine.rebuild();
+    const fresh = FakeAudioContext.instances[1];
+    const src = fresh.nodes.find((n) => n.kind === 'BufferSource' && n.prop('loop') === true)!;
+    expect(src).toBeDefined();
+    expect(fresh.log).toContain(`#${src.id}.start(0.05, 3)`);
+    const gain = player.debugNodes().songGain as unknown as FakeAudioNode;
+    expect(fresh.log.some((l) => l.startsWith(`#${gain.id}.gain.linearRampToValueAtTime(1, 1.05`))).toBe(true);
+    expect(asked).toEqual(['neon-bay']);
+    expect(player.debug().song).toBe('neon-bay');
   });
 });

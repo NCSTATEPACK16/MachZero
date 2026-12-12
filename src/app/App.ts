@@ -1499,6 +1499,7 @@ export class App {
     this.audio.setVolumes(s.masterVolume, s.sfxVolume, s.musicVolume);
     if (this.audio.muted !== s.muted) this.audio.setMuted(s.muted);
     this.audio.setMono(s.mono);
+    this.audio.engine.setSessionType(s.silentModeSound ? 'playback' : 'ambient');
     this.graphics.setComfort({ reducedMotion: s.reducedMotion });
     this.graphics.setColorBlind(s.colorBlind);
     setHapticsEnabled(s.haptics);
