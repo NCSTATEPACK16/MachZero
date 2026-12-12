@@ -112,6 +112,9 @@ test('the tutorial prompt sits top-left, clear of the ship and the controls, on 
   await dbg('(d) => d.app.endIntro()');
   await expect.poll(() => dbg<string | undefined>('(d) => d.race?.state'), { timeout: 90_000 }).toMatch(/countdown|racing/);
   expect(await dbg<boolean>('(d) => d.tutorial().active')).toBe(true);
+  // Measure the race as it is played: racing, with the chase camera settled after its swing in from the intro.
+  await expect.poll(() => dbg<string | undefined>('(d) => d.race?.state'), { timeout: 90_000 }).toBe('racing');
+  await page.waitForTimeout(2000);
 
   const failures: string[] = [];
   let checked = 0;

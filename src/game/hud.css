@@ -580,6 +580,7 @@
   flex-direction: column;
   align-items: center;
   gap: 0.4em;
+  max-width: var(--chips-w, none);
   pointer-events: none;
 }
 .mz-chips > [hidden] {
@@ -1428,6 +1429,13 @@ html.mz-touch .mz-strip > * {
 html.mz-touch .mz-chips {
   font-size: 13px;
 }
+/* On touch the EMP warning fits the lap box's width (a phone's lap box is about 190 px), so the prompt beside it stays
+   clear. */
+html.mz-touch .mz-emp-warn {
+  padding: 0.3em 0.7em;
+  font-size: 1.2em;
+  white-space: nowrap;
+}
 
 /* The touch layer: only while counting down or racing with touch as the device. */
 html.mz-touch .mz-hud[data-state='countdown'] .mz-touch-layer,
@@ -1800,9 +1808,10 @@ html.mz-touch .mz-hud[data-state='racing'] .mz-touch-layer {
   padding: 0 0.8em;
   font-size: 0.8em;
 }
+/* A fade only: a slide would carry the prompt past the safe area or onto a button for a moment. */
 @keyframes mz-tutorial-in {
-  from { transform: translateX(-12px); opacity: 0; }
-  to { transform: none; opacity: 1; }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .mz-tutorial { animation: none; }

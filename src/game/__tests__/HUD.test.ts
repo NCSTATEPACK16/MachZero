@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SHIP_ROSTER } from '../../core/config';
 import type { HudActions, ShipState } from '../../core/contracts';
 import { EventBus, type GameEvents } from '../../core/events';
-import { HUD, SPLIT_SECONDS, TUTORIAL_GAP, TUTORIAL_MAX_W, TUTORIAL_MIN_W, formatSplit, trialSplit, tutorialPlacement } from '../HUD';
+import { HUD, SPLIT_SECONDS, TUTORIAL_GAP, TUTORIAL_MAX_W, TUTORIAL_MIN_W, TUTORIAL_MIRROR_MAX_W, TUTORIAL_MIRROR_MIN_W, firstClearSlot, formatSplit, trialSplit, tutorialPlacement, tutorialPlacementRight } from '../HUD';
 import { RaceManager } from '../RaceManager';
 import { rosterOf } from '../pilotPortrait';
 import { buildRaceField, defaultLoadout } from '../../content/pilots';
@@ -374,5 +374,36 @@ describe('tutorialPlacement (IMPLEMENTATION §BF.1)', () => {
     const p = tutorialPlacement({ left: 0, top: 10, right: 800, bottom: 400 }, { left: 30, top: 32, right: 130, bottom: 80 }, { left: 300, top: 16, right: 500, bottom: 100 });
     expect(p.top).toBe(80 - 10 + TUTORIAL_GAP);
     expect(p.left).toBe(30);
+  });
+  it('has a mirrored slot under the minimap, right-aligned with it, as wide as the room after the lap box (at most 240)', () => {
+    // The iPhone SE left-handed, measured: the minimap 531..654 down to 123, the lap box 237..430.
+    const p = tutorialPlacementRight(race, { left: 237, top: 16, right: 430, bottom: 88 }, { left: 531, top: 18, right: 654, bottom: 123 });
+    const width = 654 - 430 - 12;
+    expect(p).toEqual({ left: 654 - width, top: 123 + TUTORIAL_GAP, width, under: false });
+    // On a wide screen it stops at 240, in the right third of a phone (the iPhone 13 with the notch on the right: the
+    // race layer ends 47 px in, its right third starts at 531).
+    const wide = tutorialPlacementRight({ left: 0, top: 0, right: 1280, bottom: 720 }, { left: 464, top: 26, right: 816, bottom: 140 }, { left: 1050, top: 30, right: 1240, bottom: 220 });
+    expect(wide).toEqual({ left: 1240 - TUTORIAL_MIRROR_MAX_W, top: 220 + TUTORIAL_GAP, width: TUTORIAL_MIRROR_MAX_W, under: false });
+    const notch = tutorialPlacementRight({ left: 0, top: 0, right: 797, bottom: 369 }, { left: 302, top: 16, right: 495, bottom: 88 }, { left: 650, top: 18, right: 773, bottom: 123 });
+    expect(notch.left + notch.width).toBe(773);
+    expect(notch.left).toBeGreaterThanOrEqual(797 * (2 / 3));
+  });
+  it('narrows the mirrored slot to the room (down to 160) rather than leave the minimap\'s column', () => {
+    // The SE left-handed with the notch on the right: the race layer is 620 wide.
+    const r = { left: 0, top: 0, right: 620, bottom: 354 };
+    const p = tutorialPlacementRight(r, { left: 213, top: 16, right: 406, bottom: 88 }, { left: 484, top: 18, right: 607, bottom: 123 });
+    expect(p).toEqual({ left: 607 - (607 - 406 - 12), top: 123 + TUTORIAL_GAP, width: 607 - 406 - 12, under: false });
+    const tight = tutorialPlacementRight(r, { left: 213, top: 16, right: 500, bottom: 88 }, { left: 484, top: 18, right: 607, bottom: 123 });
+    expect(tight).toEqual({ left: 607 - TUTORIAL_MIRROR_MIN_W, top: 123 + TUTORIAL_GAP, width: TUTORIAL_MIRROR_MIN_W, under: false });
+  });
+  it('takes the first slot clear of every touch button, the first one when none is', () => {
+    const buttons = [{ left: 48, top: 159, right: 115, bottom: 226 }, { left: 24, top: 263, right: 112, bottom: 351 }];
+    const left = { left: 24, top: 78, right: 225, bottom: 196 };
+    const right = { left: 442, top: 131, right: 654, bottom: 230 };
+    expect(firstClearSlot([left, right], buttons)).toBe(1);
+    expect(firstClearSlot([left, right], [])).toBe(0);
+    // Touching edges are clear.
+    expect(firstClearSlot([{ left: 24, top: 78, right: 225, bottom: 159 }, right], buttons)).toBe(0);
+    expect(firstClearSlot([left, { ...right, left: 40 }], buttons)).toBe(0);
   });
 });

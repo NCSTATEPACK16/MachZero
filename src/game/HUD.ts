@@ -137,6 +137,46 @@ export function tutorialPlacement(race: Box, pos: Box, lap: Box): { left: number
   return { left, top: Math.max(lap.bottom, pos.bottom) - race.top + TUTORIAL_GAP, width, under: true };
 }
 
+/** The mirrored slot's widths: at most 240 (it stays in a phone's right third, out of the ship's lane), at least 160
+ *  (it wraps more rather than leave the minimap's column). */
+export const TUTORIAL_MIRROR_MAX_W = 240;
+export const TUTORIAL_MIRROR_MIN_W = 160;
+
+/**
+ * The mirrored slot (IMPLEMENTATION §BF.1): under the minimap, right-aligned with it, as wide as the room after the lap
+ * box allows (at most 240, at least 160: it stays in the minimap's column, off the ship). Taken when the left slot
+ * meets a touch button (the left-handed cluster climbs the left edge on a short screen).
+ */
+export function tutorialPlacementRight(race: Box, lap: Box, map: Box): { left: number; top: number; width: number; under: boolean } {
+  const right = map.right - race.left;
+  const width = Math.min(TUTORIAL_MIRROR_MAX_W, Math.max(TUTORIAL_MIRROR_MIN_W, map.right - lap.right - TUTORIAL_ROOM));
+  return { left: right - width, top: map.bottom - race.top + TUTORIAL_GAP, width, under: false };
+}
+
+/**
+ * An element's layout box in the viewport (its offsets up to `root`, plus `root`'s rectangle): unlike its bounding
+ * rectangle, a transform (the position box's pop on an overtake) does not move it.
+ */
+function layoutBox(e: HTMLElement, root: HTMLElement, rootRect: Box): Box {
+  let x = 0;
+  let y = 0;
+  let n: HTMLElement | null = e;
+  while (n && n !== root) {
+    x += n.offsetLeft;
+    y += n.offsetTop;
+    n = n.offsetParent as HTMLElement | null;
+  }
+  if (n !== root) return e.getBoundingClientRect();
+  return { left: rootRect.left + x, top: rootRect.top + y, right: rootRect.left + x + e.offsetWidth, bottom: rootRect.top + y + e.offsetHeight };
+}
+
+/** The index of the first slot that shares no pixel with any obstacle (0 when every slot meets one). */
+export function firstClearSlot(slots: readonly Box[], obstacles: readonly Box[]): number {
+  const meets = (a: Box, b: Box) => Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+  const i = slots.findIndex((s) => !obstacles.some((o) => meets(s, o)));
+  return i < 0 ? 0 : i;
+}
+
 /** textContent writer that only touches the DOM when the value changes. */
 class Txt {
   private last = '';
@@ -258,9 +298,11 @@ export class HUD implements IHUD {
   private readonly tutorialBody: HTMLElement | null = null;
   private readonly skipTutorialBtn: HTMLButtonElement | null = null;
   private shownTutorial: TutorialStep | null = null;
-  /** The race layer and the lap box: the prompt and the chips are placed from them (BF.1), on show and on resize. */
+  /** The race layer, the lap box and the minimap: the prompt and the chips are placed from them (BF.1), on show, on
+   *  resize and when the touch layout changes. */
   private readonly raceEl: HTMLElement;
   private readonly lapBoxEl: HTMLElement;
+  private readonly mapBoxEl: HTMLElement;
 
   constructor(
     root: HTMLElement,
@@ -367,6 +409,7 @@ export class HUD implements IHUD {
     }
 
     const mapBox = panel('mz-mapbox', race);
+    this.mapBoxEl = mapBox.outer;
     this.minimap = new Minimap(track, 180);
     mapBox.inner.appendChild(this.minimap.canvas);
 
@@ -460,7 +503,11 @@ export class HUD implements IHUD {
     el('span', 'mz-strip-lock', '🔒', this.stripBoost);
     el('span', 'mz-strip-boost-text', 'BOOST', this.stripBoost);
     this.stripBoost.dataset.s = 'locked';
-    if (opts.touch) this.touch = new TouchControls(race, opts.touch);
+    if (opts.touch) {
+      this.touch = new TouchControls(race, opts.touch);
+      // A new hand or button size moves the cluster: the prompt may need the other slot (BF.1).
+      this.offs.push(opts.touch.subscribe(() => this.place()));
+    }
 
     // Tutorial prompt (M8c): above the bottom panels, clear of the touch controls; SKIP ends the tutorial.
     if (this.tutorialHud) {
@@ -641,16 +688,32 @@ export class HUD implements IHUD {
     if (typeof race.getBoundingClientRect !== 'function') return;
     const r = race.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) return;
-    const lap = this.lapBoxEl.getBoundingClientRect();
+    const lap = layoutBox(this.lapBoxEl, race, r);
     let chipsTop = lap.bottom - r.top + TUTORIAL_GAP;
+    // The chips stay inside the lap box's width, so the prompt beside it never meets them.
+    race.style.setProperty('--chips-w', `${Math.floor(lap.right - lap.left)}px`);
     const t = this.tutorialEl;
     if (t && !t.hidden) {
-      const p = tutorialPlacement(r, this.posEl.getBoundingClientRect(), lap);
-      t.style.setProperty('--tut-left', `${Math.round(p.left)}px`);
-      t.style.setProperty('--tut-top', `${Math.round(p.top)}px`);
-      t.style.setProperty('--tut-w', `${Math.floor(p.width)}px`);
+      const slots = [tutorialPlacement(r, layoutBox(this.posEl, race, r), lap), tutorialPlacementRight(r, lap, layoutBox(this.mapBoxEl, race, r))];
+      const set = (p: (typeof slots)[number]) => {
+        t.style.setProperty('--tut-left', `${Math.round(p.left)}px`);
+        t.style.setProperty('--tut-top', `${Math.round(p.top)}px`);
+        t.style.setProperty('--tut-w', `${Math.floor(p.width)}px`);
+        return t.getBoundingClientRect();
+      };
+      // Each slot is laid out and measured (its height depends on its width), then the first clear of the touch
+      // buttons is kept.
+      const buttons: Box[] = [];
+      for (const b of race.querySelectorAll('.mz-tb')) {
+        const q = b.getBoundingClientRect();
+        if (q.width > 0 && q.height > 0) buttons.push(q);
+      }
+      const rects = slots.map(set);
+      const i = firstClearSlot(rects, buttons);
+      const p = slots[i];
+      if (i !== slots.length - 1) set(p);
       // Under the lap box, the prompt takes the chips' place: they go below it.
-      if (p.under) chipsTop = t.getBoundingClientRect().bottom - r.top + TUTORIAL_GAP;
+      if (p.under) chipsTop = rects[i].bottom - r.top + TUTORIAL_GAP;
     }
     race.style.setProperty('--chips-top', `${Math.round(chipsTop)}px`);
   };
