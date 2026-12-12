@@ -12,6 +12,7 @@ import { CONFIG } from '../core/config';
 import type { FrameContext, ShipId, ShipState } from '../core/contracts';
 import type { GameBus, GameEvents } from '../core/events';
 import { clamp } from '../core/math';
+import { WALL_KNOCK_MIN, WALL_SLAM_MIN, WALL_TIER_RANK, wallTier, type WallTier } from '../core/wallTiers';
 import { buildGates, gateWarning, type BuiltGate } from '../track/features/gate';
 import { buildGeysers, GEYSER_TIME, GEYSER_WARNING, geyserActive, geyserWarning } from '../track/features/geyser';
 import { buildJets, JET_TIME, JET_WARNING, jetActive, jetWarning } from '../track/features/jet';
@@ -20,12 +21,12 @@ import type { TimedPoint } from '../track/features/timedField';
 import type { AmbienceFrame, AmbiencePlayer } from './AmbiencePlayer';
 import type { AudioEngine } from './AudioEngine';
 import { EngineVoice, engineClassOf, type EngineClass } from './EngineVoice';
-import { ENGINE_TRIM } from './mixLevels';
+import { ENGINE_TRIM, WALL_GAIN_FLOOR } from './mixLevels';
 import { ParamSender } from './ParamSender';
 import { RivalVoices, type RivalFrame } from './RivalVoices';
 import type { PlayOptions, SfxBank } from './SfxBank';
 import { PRESET_LEVELS } from './sfx/presetMeta';
-import type { SoundId } from './soundTable';
+import { WALL_SOUNDS, type SoundId } from './soundTable';
 import type { Priority } from './VoicePool';
 
 /** Sound is audible for ships this close to the player (m); the player itself is always audible. */
@@ -47,6 +48,14 @@ const BOLT_RANGE = 120;
 const BLAST_RANGE = 100;
 /** A sounding telegraph holds the music's warning duck this long past each update. */
 const TELEGRAPH_DUCK = 0.15;
+/** BF.3: one wall impact per ship every 0.08 s, unless the new one is a higher tier. */
+const WALL_SPACING = 0.08;
+/** Each wall tier's closing speeds (m/s) across which its gain rises from WALL_GAIN_FLOOR to 1. */
+const WALL_RANGE: Readonly<Record<WallTier, readonly [number, number]>> = {
+  tap: [0.8, WALL_KNOCK_MIN],
+  knock: [WALL_KNOCK_MIN, WALL_SLAM_MIN],
+  slam: [WALL_SLAM_MIN, 100],
+};
 
 /** What the music needs from the race (§M6b): the countdown, the player's laps and finish, the warnings. */
 export interface RaceMusicHooks {
@@ -130,6 +139,9 @@ export class RaceSounds {
   private readonly ahead = new Vector3();
   private readonly tmp = new Vector3();
   private readonly lastImpact = new Map<ShipId, number>();
+  private readonly lastImpactRank = new Map<ShipId, number>();
+  /** Each wall tier's next variant. */
+  private readonly wallTurn: Record<WallTier, number> = { tap: 0, knock: 0, slam: 0 };
   private readonly lastPairHit = new Map<number, number>();
   private readonly offs: Array<() => void> = [];
   private readonly queue: Queued[] = [];
@@ -355,7 +367,7 @@ export class RaceSounds {
         if (item.e.active && this.nearness(item.e.shipId) >= 1) this.play('draft.whoosh', { priority: 3 });
         break;
       case 'ship:railHit':
-        this.onRailHit(item.e.shipId, item.e.intensity);
+        this.onRailHit(item.e.shipId, item.e.intensity, item.e.impact);
         break;
       case 'ship:shipHit':
         this.onShipHit(item.e.a, item.e.b, item.e.intensity);
@@ -482,19 +494,30 @@ export class RaceSounds {
     return k * k * 0.85;
   }
 
-  private onRailHit(id: ShipId, intensity: number): void {
+  /**
+   * A wall contact (BF.3): the impact's tier plays one of its three variants in turn, its gain rising with the
+   * closing speed across the tier; one impact per ship every 0.08 s unless the new one is a higher tier. Rivals play
+   * knocks and slams only, at their distance. A slide plays no impact.
+   */
+  private onRailHit(id: ShipId, intensity: number, impact: number): void {
     const g = this.nearness(id);
     if (g <= 0.02) return;
-    const i = clamp(intensity, 0, 1) * g;
-    this.scrape = Math.max(this.scrape, i);
+    this.scrape = Math.max(this.scrape, clamp(intensity, 0, 1) * g);
     const ac = this.engine.ac;
-    if (!ac) return;
-    const last = this.lastImpact.get(id) ?? -1;
-    if (intensity > 0.35 && ac.currentTime - last > 0.15) {
-      this.lastImpact.set(id, ac.currentTime);
-      const player = this.isPlayer(id);
-      this.play('hit.rail', { gain: i, priority: player ? 1 : 2, pan: !player ? this.panOf(id) : 0 });
-    }
+    const tier = wallTier(impact);
+    if (!ac || !tier) return;
+    const player = this.isPlayer(id);
+    if (!player && tier === 'tap') return;
+    const rank = WALL_TIER_RANK[tier];
+    const last = this.lastImpact.get(id) ?? -Infinity;
+    if (ac.currentTime - last < WALL_SPACING && rank <= (this.lastImpactRank.get(id) ?? 0)) return;
+    this.lastImpact.set(id, ac.currentTime);
+    this.lastImpactRank.set(id, rank);
+    const [lo, hi] = WALL_RANGE[tier];
+    const scale = WALL_GAIN_FLOOR + (1 - WALL_GAIN_FLOOR) * clamp((impact - lo) / (hi - lo), 0, 1);
+    const variants = WALL_SOUNDS[tier];
+    const turn = this.wallTurn[tier]++ % variants.length;
+    this.play(variants[turn], { gain: g * scale, priority: player ? 1 : 2, pan: !player ? this.panOf(id) : 0 });
   }
 
   private onShipHit(a: ShipId, b: ShipId, intensity: number): void {

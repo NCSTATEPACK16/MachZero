@@ -50,7 +50,21 @@ export const PRESET_LEVELS = {
   'ui.coin': 0.2,
   'ui.tutorial': 0.16,
   'ui.sparkle': 0.15,
+  // BF.3: the wall impacts, 4 dB apart (the prototypes' −9, −5 and −1 dB), three variants each at one level. Within a
+  // tier the gain scales with the closing speed (RaceSounds, WALL_GAIN_FLOOR).
+  'wall.tap': 0.3,
+  'wall.tap.2': 0.3,
+  'wall.tap.3': 0.3,
+  'wall.knock': 0.47,
+  'wall.knock.2': 0.47,
+  'wall.knock.3': 0.47,
+  'wall.slam': 0.75,
+  'wall.slam.2': 0.75,
+  'wall.slam.3': 0.75,
 } as const;
+
+/** A wall impact's gain at the bottom of its tier's speed range (× the level; 1 at the top). */
+export const WALL_GAIN_FLOOR = 0.7;
 
 /**
  * The engine per class, × v1's level (Balanced is v1 exactly). Measured (M6d, each voice rendered in an

@@ -6,6 +6,7 @@
  * `since` says where a row comes from (v1's sounds, or M6's); an M6 row for an event replaces the v1 row for it.
  */
 import type { GameEvents, MenuEvents } from '../core/events';
+import type { WallTier } from '../core/wallTiers';
 import { PRESET_LEVELS, type PresetId } from './sfx/presetMeta';
 import { V1_SOUNDS, type V1SoundId } from './sfx/v1Sounds';
 import type { Priority } from './VoicePool';
@@ -15,7 +16,8 @@ export type UiSoundKind = 'move' | 'confirm' | 'back' | 'slider' | 'tab';
 export type SoundBus = 'sfx' | 'ui' | 'music';
 /** `player`: only the player's own events; `near`: the player or a ship within hearing range (panned). */
 export type Who = 'player' | 'near';
-export type Since = 'v1' | 'M6';
+/** `BF`: the beta feedback's rows (IMPLEMENTATION §BF); like an M6 row, it replaces the v1 row for its event. */
+export type Since = 'v1' | 'M6' | 'BF';
 
 export type SoundSource = { kind: 'race'; event: keyof GameEvents } | { kind: 'menu'; event: keyof MenuEvents } | { kind: 'ui'; event: UiSoundKind };
 
@@ -61,6 +63,9 @@ export const SOUND_RULES: readonly SoundRule[] = [
   race('ship:dash', 'dash', 'near', 1, 'v1'),
   race('ship:draft', 'draft.whoosh', 'player', 3, 'v1', 'active'),
   race('ship:railHit', 'hit.rail', 'near', 1, 'v1'),
+  race('ship:railHit', 'wall.tap', 'player', 1, 'BF', 'impact under 10 m/s (rivals: none)'),
+  race('ship:railHit', 'wall.knock', 'near', 1, 'BF', 'impact 10–54 m/s'),
+  race('ship:railHit', 'wall.slam', 'near', 1, 'BF', 'impact 54 m/s and up'),
   race('ship:shipHit', 'hit.ship', 'near', 1, 'v1'),
   race('ship:pit', 'pit.enter', 'player', 1, 'v1', 'active'),
   race('ship:lowEnergy', 'alarm.energy', 'player', 0, 'v1'),
@@ -154,12 +159,19 @@ export const WARNING_TWINS: Readonly<Record<string, { visual: string; haptic?: s
 export const isV1Sound = (id: string): id is V1SoundId => id in V1_SOUNDS;
 export const isPreset = (id: string): id is PresetId => id in PRESET_LEVELS;
 
-/** The rule an event plays: the M6 row when there is one, else the v1 row. */
+/** The rule an event plays: the M6 or BF rows when there are any, else the v1 row. */
 export function rulesFor(kind: SoundSource['kind'], event: string): SoundRule[] {
   const rows = SOUND_RULES.filter((r) => r.source.kind === kind && r.source.event === event);
-  const m6 = rows.filter((r) => r.since === 'M6');
+  const m6 = rows.filter((r) => r.since !== 'v1');
   return m6.length > 0 ? m6 : rows;
 }
+
+/** BF.3: each wall impact tier's three variants, played in turn (the first is the tier's row in the table). */
+export const WALL_SOUNDS: Readonly<Record<WallTier, readonly [PresetId, PresetId, PresetId]>> = {
+  tap: ['wall.tap', 'wall.tap.2', 'wall.tap.3'],
+  knock: ['wall.knock', 'wall.knock.2', 'wall.knock.3'],
+  slam: ['wall.slam', 'wall.slam.2', 'wall.slam.3'],
+};
 
 /** Every sound's name in SOUND TEST and the PR's listening checklist, grouped as SOUND TEST shows them. */
 export const SOUND_GROUPS: ReadonlyArray<{ title: string; sounds: ReadonlyArray<{ id: SoundId; name: string }> }> = [
@@ -174,7 +186,10 @@ export const SOUND_GROUPS: ReadonlyArray<{ title: string; sounds: ReadonlyArray<
       { id: 'boost', name: 'Boost' },
       { id: 'dash', name: 'Dash pad' },
       { id: 'draft.whoosh', name: 'Slipstream' },
-      { id: 'hit.rail', name: 'Rail hit' },
+      { id: 'hit.rail', name: 'Rail hit (v1)' },
+      { id: 'wall.tap', name: 'Wall tap' },
+      { id: 'wall.knock', name: 'Wall knock' },
+      { id: 'wall.slam', name: 'Wall slam' },
       { id: 'hit.ship', name: 'Ship hit' },
       { id: 'pit.enter', name: 'Pit' },
       { id: 'alarm.energy', name: 'Low energy' },

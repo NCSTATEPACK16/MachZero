@@ -9,3 +9,6 @@ export { PRESET_LEVELS };
 
 export type PresetId = keyof typeof PRESET_LEVELS;
 export const PRESET_IDS = Object.keys(PRESET_LEVELS) as PresetId[];
+
+/** BF.3: the beta feedback's wall sounds (`wall.*`), held to their own share (`BufferCache.BF_SHARE`), not the 3 MB. */
+export const isBfPreset = (id: string): boolean => id.startsWith('wall.');
