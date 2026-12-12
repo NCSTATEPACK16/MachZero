@@ -145,6 +145,12 @@ export class RaceSounds {
     private readonly engine: AudioEngine,
     private readonly bank: SfxBank,
   ) {
+    // A rebuilt context (BF.2): the looping voices made on demand go with the old one; the fixed ones are built again.
+    engine.onRebuild(() => {
+      this.ice = null;
+      this.telegraphs.clear();
+      this.humOscs = [];
+    });
     engine.onContext((ac) => {
       const out = engine.sfx!;
       this.voice = new EngineVoice(engine, ac, out, 'balanced');
@@ -549,6 +555,8 @@ export class RaceSounds {
   private setPaused(paused: boolean): void {
     if (this.paused === paused) return;
     this.paused = paused;
+    // Every unpause checks the sound (BF.2 decision 3): a context that went silent during the pause is caught here.
+    if (!paused) this.engine.ensureRunning('unpause');
     const ac = this.engine.ac;
     if (!ac || !paused) return;
     const t = ac.currentTime;

@@ -8,6 +8,13 @@
  * context (the ringer switch); a hidden page pauses the race and suspends the context; a visible one resumes it and
  * raises the master from silence over 0.5 s; `touchend` also unlocks, and the unlock listeners come back whenever the
  * context is not running after a resume (iOS can leave it `interrupted`).
+ *
+ * Sound after an app switch (IMPLEMENTATION §BF.2): one recovery path, `ensureRunning`, on visible, `pageshow`,
+ * `focus`, the context's `statechange`, `devicechange` and every unpause. It resumes, then checks that the clock
+ * really moves (the heartbeat: 0.2 s in 300 ms; WebKit can read `running` and stay silent). If not, the next gesture
+ * suspends and resumes; if still not, the context is rebuilt (at most once per 10 s): every `onRebuild` listener lets
+ * the old context's nodes go, and every `onContext` listener builds again on the new one. After two failed rebuilds
+ * `onStuck` shows the "Tap for sound" chip, whose tap rebuilds at once.
  */
 import { clamp } from '../core/math';
 import { AMBIENCE_LEVEL, ECHO, MUSIC_TRIM, OUTPUT_TRIM, UI_LEVEL } from './mixLevels';
@@ -23,6 +30,21 @@ export const RESUME_FADE = 0.5;
 /** The soft clip's ceiling (−3 dBFS). */
 export const CLIP_CEILING = 0.708;
 const NOISE_SECONDS = 2;
+/** The heartbeat (BF.2): sound flows if the context's clock moved at least HEARTBEAT_MIN s in HEARTBEAT_MS. */
+export const HEARTBEAT_MS = 300;
+export const HEARTBEAT_MIN = 0.2;
+/** At most one rebuild per this many ms (the chip's tap excepted). */
+export const REBUILD_GAP_MS = 10_000;
+/** Failed rebuilds before the "Tap for sound" chip. */
+export const REBUILDS_BEFORE_CHIP = 2;
+/** The events that count as a gesture for the recovery (BF.2 step 3). */
+const GESTURES = ['touchend', 'pointerup', 'keydown', 'click'] as const;
+
+/** The audio session (BF.2 decision 5): `ambient` obeys the ringer switch; `playback` plays through it. */
+export type SessionType = 'ambient' | 'playback';
+
+const nowMs = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+const hasWindow = (): boolean => typeof window !== 'undefined' && typeof window.addEventListener === 'function';
 
 export interface EngineLevels {
   master: number;
@@ -71,15 +93,37 @@ export class AudioEngine {
   private ambienceFade = 0;
   private listening = false;
   private readonly contextListeners: Array<(ac: AudioContext) => void> = [];
+  private readonly rebuildListeners: Array<() => void> = [];
   private hiddenHandler: (() => void) | null = null;
   private readonly hasDom: boolean;
+  private session: SessionType = 'ambient';
+  /** The heartbeat in flight for `ensureRunning` (one at a time). */
+  private beat: Promise<boolean> | null = null;
+  private gestureArmed = false;
+  private recovering = false;
+  private lastRebuild = -Infinity;
+  private failedRebuilds = 0;
+  /** Contexts rebuilt so far (tests, debug). */
+  rebuilds = 0;
+  /** Sound is stuck after two failed rebuilds: the "Tap for sound" chip shows (`onStuck`). */
+  stuck = false;
+  onStuck: ((stuck: boolean) => void) | null = null;
 
   constructor() {
     this.hasDom = typeof window !== 'undefined' && typeof document !== 'undefined';
     if (this.hasDom) {
       this.listen();
       document.addEventListener('visibilitychange', this.onVisibility);
+      window.addEventListener('pageshow', this.onShown);
+      window.addEventListener('focus', this.onShown);
+      const md = (navigator as Navigator & { mediaDevices?: EventTarget }).mediaDevices;
+      md?.addEventListener?.('devicechange', this.onShown);
     }
+  }
+
+  /** Before a rebuild: let everything that belongs to the old context go (its `onContext` listener builds it again). */
+  onRebuild(fn: () => void): void {
+    this.rebuildListeners.push(fn);
   }
 
   /** Run `fn` when the context exists (now, if it already does). Voices are built here. */
@@ -128,9 +172,26 @@ export class AudioEngine {
 
   dispose(): void {
     if (this.listening) this.stopListening();
-    if (this.hasDom) document.removeEventListener('visibilitychange', this.onVisibility);
+    this.disarmGesture();
+    if (this.hasDom) {
+      document.removeEventListener('visibilitychange', this.onVisibility);
+      window.removeEventListener('pageshow', this.onShown);
+      window.removeEventListener('focus', this.onShown);
+      (navigator as Navigator & { mediaDevices?: EventTarget }).mediaDevices?.removeEventListener?.('devicechange', this.onShown);
+    }
+    this.ac?.removeEventListener?.('statechange', this.onStateChange);
     void this.ac?.close().catch(() => undefined);
     this.ac = null;
+  }
+
+  /** "Sound in silent mode" (BF.2 decision 5): `playback` plays with the ringer switch on silent. Set now and at build. */
+  setSessionType(type: SessionType): void {
+    this.session = type;
+    if (this.ac) setAudioSession(type);
+  }
+
+  get sessionType(): SessionType {
+    return this.session;
   }
 
   // ---------------------------------------------------------------------
@@ -194,23 +255,197 @@ export class AudioEngine {
       return;
     }
     if (!ac) return;
-    const master = this.master;
-    if (master) {
-      const t = ac.currentTime;
-      master.gain.cancelScheduledValues(t);
-      master.gain.setValueAtTime(0, t);
-      master.gain.linearRampToValueAtTime(this.masterLevel(), t + RESUME_FADE);
-    }
-    void ac
-      .resume()
-      .catch(() => undefined)
-      .then(() => {
-        if (this.ac === ac && ac.state !== 'running' && !this.listening) this.listen();
-      });
+    this.fadeIn(ac);
+    this.ensureRunning('visible');
   };
 
+  /** `pageshow`, `focus`, `devicechange` (AirPods): check the sound. */
+  private readonly onShown = (): void => {
+    this.ensureRunning('shown');
+  };
+
+  /** The context's state moved (an interruption, a resume): check the sound, unless we moved it ourselves. */
+  private readonly onStateChange = (): void => {
+    if (this.recovering || (this.hasDom && document.hidden)) return;
+    this.ensureRunning('statechange');
+  };
+
+  /** The master rises from silence over RESUME_FADE. */
+  private fadeIn(ac: AudioContext): void {
+    const master = this.master;
+    if (!master) return;
+    const t = ac.currentTime;
+    master.gain.cancelScheduledValues(t);
+    master.gain.setValueAtTime(0, t);
+    master.gain.linearRampToValueAtTime(this.masterLevel(), t + RESUME_FADE);
+  }
+
+  // ---------------------------------------------------------------------
+  // Recovery (BF.2)
+  // ---------------------------------------------------------------------
+
+  /**
+   * Make sure sound flows: resume if not running (the unlock listeners come back if that fails), then the heartbeat;
+   * a clock that does not move arms the gesture step. `reason` is for debugging only. Does nothing without a context
+   * or while the page is hidden.
+   */
+  ensureRunning(reason: string): void {
+    void reason;
+    const ac = this.ac;
+    if (!ac || ac.state === 'closed' || (this.hasDom && document.hidden)) return;
+    if (ac.state !== 'running') {
+      void ac
+        .resume()
+        .catch(() => undefined)
+        .then(() => {
+          if (this.ac === ac && ac.state !== 'running' && !this.listening && hasWindow()) this.listen();
+        });
+    }
+    void this.heartbeat(ac, false).then((ok) => {
+      if (this.ac !== ac || this.recovering) return;
+      if (ok) this.healthy();
+      else this.armGesture();
+    });
+  }
+
+  /**
+   * The heartbeat: read the clock, read it again HEARTBEAT_MS later (one timer, never per frame). `fresh` starts a
+   * new one; otherwise a heartbeat in flight is shared.
+   */
+  private heartbeat(ac: AudioContext, fresh: boolean): Promise<boolean> {
+    if (this.beat && !fresh) return this.beat;
+    const t0 = ac.currentTime;
+    const p = new Promise<boolean>((resolve) => {
+      setTimeout(() => {
+        if (this.beat === p) this.beat = null;
+        resolve(this.ac === ac && ac.currentTime - t0 >= HEARTBEAT_MIN);
+      }, HEARTBEAT_MS);
+    });
+    if (!fresh) this.beat = p;
+    return p;
+  }
+
+  private healthy(): void {
+    this.failedRebuilds = 0;
+    this.disarmGesture();
+    this.setStuck(false);
+  }
+
+  private setStuck(stuck: boolean): void {
+    if (this.stuck === stuck) return;
+    this.stuck = stuck;
+    this.onStuck?.(stuck);
+  }
+
+  /** Step 3: the next gesture suspends and resumes the context (once). */
+  private armGesture(): void {
+    if (this.gestureArmed || !hasWindow()) return;
+    this.gestureArmed = true;
+    for (const t of GESTURES) window.addEventListener(t, this.onGesture, { passive: true });
+  }
+
+  private disarmGesture(): void {
+    if (!this.gestureArmed) return;
+    this.gestureArmed = false;
+    if (!hasWindow()) return;
+    for (const t of GESTURES) window.removeEventListener(t, this.onGesture);
+  }
+
+  /** Whether the gesture step is waiting (tests, debug). */
+  get gestureWaiting(): boolean {
+    return this.gestureArmed;
+  }
+
+  private readonly onGesture = (): void => {
+    this.disarmGesture();
+    void this.recover();
+  };
+
+  /**
+   * The gesture step: suspend, then resume, inside the gesture; then the heartbeat. Still silent: a rebuild (step 4),
+   * unless one ran in the last 10 s, then its own heartbeat. Two failed rebuilds show the chip.
+   */
+  private async recover(): Promise<void> {
+    const ac = this.ac;
+    if (!ac || this.recovering) return;
+    this.recovering = true;
+    try {
+      void ac.suspend().catch(() => undefined);
+      void ac.resume().catch(() => undefined);
+      if (await this.heartbeat(ac, true)) {
+        this.healthy();
+        return;
+      }
+      if (this.ac !== ac) return;
+      if (nowMs() - this.lastRebuild < REBUILD_GAP_MS) {
+        this.armGesture();
+        return;
+      }
+      await this.rebuildAndCheck();
+    } finally {
+      this.recovering = false;
+    }
+  }
+
+  /** Rebuild, resume, and judge the new context by its heartbeat. */
+  private async rebuildAndCheck(): Promise<void> {
+    this.rebuild();
+    const ac = this.ac;
+    if (!ac) return;
+    if (ac.state !== 'running') {
+      void ac.resume().catch(() => undefined);
+      if (!this.listening && hasWindow()) this.listen();
+    }
+    if (await this.heartbeat(ac, true)) {
+      this.healthy();
+      return;
+    }
+    if (this.ac !== ac) return;
+    this.failedRebuilds++;
+    if (this.failedRebuilds >= REBUILDS_BEFORE_CHIP) this.setStuck(true);
+    else this.armGesture();
+  }
+
+  /** The "Tap for sound" chip: rebuild now, inside the tap (no 10 s wait), and check. */
+  tapForSound(): void {
+    if (!this.ac) {
+      this.unlock();
+      return;
+    }
+    if (this.recovering) return;
+    this.recovering = true;
+    void this.rebuildAndCheck().finally(() => {
+      this.recovering = false;
+    });
+  }
+
+  /**
+   * Step 4: close the old context and build a new graph. Every `onRebuild` listener lets the old context's nodes go;
+   * every `onContext` listener runs again on the new one; the levels, MONO and the session come from state. The
+   * master rises from silence over RESUME_FADE.
+   */
+  rebuild(): void {
+    const old = this.ac;
+    this.lastRebuild = nowMs();
+    this.rebuilds++;
+    for (const fn of this.rebuildListeners) fn();
+    if (old) {
+      old.removeEventListener?.('statechange', this.onStateChange);
+      void old.close().catch(() => undefined);
+    }
+    this.ac = null;
+    this.master = this.compressor = this.sfx = this.music = this.ui = this.ambience = this.limiter = this.echo = this.clip = this.monoNode = null;
+    this.noiseBuffer = null;
+    this.echoOn = false;
+    this.nodeCount = 0;
+    this.panners.clear();
+    this.beat = null;
+    this.build();
+    if (this.ac) this.fadeIn(this.ac);
+  }
+
   private build(): void {
-    setAmbientSession();
+    setAudioSession(this.session);
     const w = window as unknown as { AudioContext?: Ctor; webkitAudioContext?: Ctor };
     const C = w.AudioContext ?? w.webkitAudioContext;
     if (!C) return;
@@ -221,6 +456,7 @@ export class AudioEngine {
       return;
     }
     this.ac = ac;
+    ac.addEventListener?.('statechange', this.onStateChange);
 
     const compressor = ac.createDynamicsCompressor();
     compressor.threshold.value = -16;
@@ -335,12 +571,21 @@ export class AudioEngine {
   }
 }
 
-/** The ringer switch is respected: an `ambient` audio session (Safari 16.4+), set before the context exists. */
-export function setAmbientSession(): void {
+/**
+ * The audio session (Safari 16.4+), set before the context exists and when the setting changes: `ambient` respects
+ * the ringer switch and mixes with other apps; `playback` (BF.2's "Sound in silent mode") plays through it and stops
+ * other apps' audio.
+ */
+export function setAudioSession(type: SessionType): void {
   try {
     const nav = (typeof navigator !== 'undefined' ? navigator : undefined) as (Navigator & { audioSession?: { type: string } }) | undefined;
-    if (nav && 'audioSession' in nav && nav.audioSession) nav.audioSession.type = 'ambient';
+    if (nav && 'audioSession' in nav && nav.audioSession) nav.audioSession.type = type;
   } catch {
-    // Not supported: the default session behaves the same on iOS.
+    // Not supported: the default session behaves like `ambient` on iOS.
   }
+}
+
+/** The ringer switch is respected: an `ambient` audio session. */
+export function setAmbientSession(): void {
+  setAudioSession('ambient');
 }

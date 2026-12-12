@@ -202,6 +202,12 @@ export class App {
     });
     this.input.onDeviceChange = (d) => this.setInputDevice(d);
     this.input.onPadChange = (connected) => this.padChanged(connected);
+    // Sound after an app switch (BF.2): in the iOS app a pad button may restart playback without a touch; the
+    // "Tap for sound" chip shows when the recovery has run out of ways (two failed rebuilds).
+    this.input.onPadPress = () => {
+      if (isNativeApp()) this.audio.engine.ensureRunning('pad');
+    };
+    this.buildSoundChip(document.body);
     this.applySettings(this.settings.snapshot());
     this.settings.onChange((s) => {
       this.applySettings(s);
@@ -1032,6 +1038,22 @@ export class App {
     document.documentElement.classList.toggle('mz-pad', d === 'pad');
     document.documentElement.classList.toggle('mz-touch', d === 'touch');
     if (d !== 'touch') this.touchRig.input.releaseAll();
+  }
+
+  /** The "Tap for sound" chip (BF.2 step 5): top-centre, a 44-point target; its tap rebuilds the audio at once. */
+  private buildSoundChip(root: HTMLElement): void {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'mz-sound-chip';
+    chip.textContent = '🔈 TAP FOR SOUND';
+    chip.setAttribute('aria-label', 'Sound is off. Tap to turn it back on.');
+    chip.hidden = true;
+    chip.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.audio.engine.tapForSound();
+    });
+    root.appendChild(chip);
+    this.audio.engine.onStuck = (stuck) => (chip.hidden = !stuck);
   }
 
   /** A controller dropping mid-race pauses it (never resumes by itself); connecting one switches the prompts. */

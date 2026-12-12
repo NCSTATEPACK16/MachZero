@@ -159,6 +159,8 @@ export class InputManager implements IInputManager {
   onPadChange: ((connected: boolean) => void) | null = null;
   /** Called when the last-used device changes. */
   onDeviceChange: ((device: InputDevice) => void) | null = null;
+  /** Called on a pad button's press (the menus' and the pause's buttons): the iOS app checks the sound on it (BF.2). */
+  onPadPress: (() => void) | null = null;
 
   private readonly held = new Set<string>();
   private codeToControl: Record<string, KeyControl> = { ...DEFAULT_CODE_TO_CONTROL };
@@ -483,6 +485,7 @@ export class InputManager implements IInputManager {
   private padPress(action: MenuAction): void {
     this.padNavAt = now();
     this.press(action);
+    this.onPadPress?.();
   }
 
   private padEdge(index: number, isDown: boolean, action: MenuAction): void {
