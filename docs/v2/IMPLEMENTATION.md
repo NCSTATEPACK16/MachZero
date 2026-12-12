@@ -1075,7 +1075,7 @@ SPEC §10 says what and why. This section is the how. **Design decisions (grilli
 | X2 ✅ built (#34) | Environment effects framework | `v2/x2-envfx` | — | Look approval of Neon Bay; device gate (fps) |
 | X3 ✅ built (#35) | Upgrades: sidegrades and the Aero slot | `v2/x3-upgrades` | v6 → v7 | Look approval of the new parts; device gate |
 | X4 🟡 gameplay (PR #37) and look built | World 6, Tempest Spire | `v2/x4-tempest-spire`, look on `v2/x4-tempest-look` | — | the owner's look approval and the device gate |
-| X5 🟡 gameplay half built (PR #38) | World 7, Cinder Forge | `v2/x5-cinder-forge` | — | **`chosen.jpg`** (the look waits for it); then look approval and the device gate |
+| X5 🟡 gameplay (PR #38) and look built | World 7, Cinder Forge | `v2/x5-cinder-forge`, look on `v2/x5-cinder-look` | — | the owner's look approval and the device gate |
 | X6 🟡 gameplay half built (PR #39) | World 8, Abyss Line (and the Storm Cup) | `v2/x6-abyss-line` | — | `chosen.jpg`; look approval; device gate |
 | X7 ✅ built (#52) | Effects polish on the five 2.0 worlds | `v2/x7-old-world-fx` | — | Look approval per world; device gate |
 
@@ -1459,7 +1459,66 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
 
 ---
 
-### X5 — World 7: Cinder Forge (the Plunge and lava geysers) — 🟡 GAMEPLAY HALF BUILT (PR #38, draft, stacked on #37; the look waits for `assets/reference/worlds/cinder-forge/chosen.jpg`)
+### X5 — World 7: Cinder Forge (the Plunge and lava geysers) — 🟡 BUILT (gameplay PR #38; the look on `v2/x5-cinder-look`, stacked on the X4 look, 2026-12-12), waiting on the owner's look approval and device gate
+
+**As built: the look (branch `v2/x5-cinder-look`, from `v2/x4-tempest-look` at `65f1079`)** (read before X6's look):
+- **Source:** `assets/reference/worlds/cinder-forge/chosen.jpg`. A road on trestles over a crater of lava, chrome smelter towers with cobalt bands and glowing grates, a crucible gantry pouring molten metal, lava-veined basalt, smoke; on the concept sheet the smelter, the gantry and a lava rock spire. Ember orange and cobalt rails (the world palette, unchanged).
+- **Theme** (`graphics/themes/cinderForge.ts`, `CinderForgeTheme`, registered in `themes/index.ts`; `props: false` is gone from the world entry):
+  - **Sky:** smoke overhead, near-black, its masses lit orange from beneath toward the horizon; an ember band at the horizon; three plumes rising beyond the crater.
+  - **Lava floor** (`lava-floor`): a plane at `LAVA_Y` = 8 m, 30–146 m under the road, following the camera. A basalt crust in plates with glowing cracks between them, slow rivers wandering through it, and two placed rivers: one across the road under the jump (the plan's "jump over a lava river") and one beside the Plunge's floor. The lava runs above 1 so the bloom takes it; it breathes and flows. There is no ground: prop and pylon feet stand in the lava.
+  - **Crater walls** (`crater-walls`): one mesh round the track, 420 m past its farthest point from the centre (381 m at the closest), from under the lava up a steep slope to a ragged rim 140–320 m up, with a ring of higher peaks 1.5 km further out. Lit red at their feet, with glowing cracks in the lower slopes and lava falls in about one place in four. Built with the scenery, from the track, so nothing compiles mid-race.
+  - **Prop materials:** the baked vertex colours on all three roles; the neon role (molten metal, lava, the cobalt bands) at 1.7 so it blooms. Steel and basalt take **their own lava-lit cube environment** (six 16 px faces: smoke above, lava below), not the shared neon studio, whose magenta horizon lit the steel pink.
+  - **Reduced motion:** the lava stops breathing and flowing and the lava falls hold still (`setReducedMotion`).
+  - **Layout** (deterministic, `sceneryLayout`):
+    - 19 basalt bluffs on the rim, one every 150 m where the road is at 145 m or more (not by the jump), alternating sides; stretched so their tops are 8–24 m under the deck.
+    - 14 smelter towers: 7 round the Plunge's floor, 7 out on the lava up to 700 m from the road.
+    - 8 crucible gantries: 4 beside the Plunge's floor, 2 on the banks of the jump's river, 2 out on the lava.
+    - 72 lava spires: 46 within 420 m of the road (clusters of up to 3), 26 out to 1 km.
+    - Every prop is at least 26 m clear of the road past its footprint (`CINDER_FOOTPRINT`), and **40 m clear of the Plunge** (`PLUNGE_CLEAR`), so nothing stands over or into the dive, the floor or the climb.
+- **Props** (`blender/props/build_props.py` `build_cinder_forge`; `props.glb` **44.8 KB**, 1,845 triangles):
+  - `smelter_0` (690 triangles; dark, chrome, neon): 106 m. A basalt-and-iron plinth, a steel body with two cobalt bands and a glowing grate behind dark bars, a narrower upper stage, a capped chimney, four pipes up the sides and two down into the lava.
+  - `gantry_0` (576; chrome, neon): 64 m. Two trussed A-frames under a steel beam, a gear and a pulley, a ladle on trunnions tipped 40° and pouring a molten stream into a splash.
+  - `crag_0` (275; dark, neon): 70 m. A broad, jagged basalt spire with three spikes round its foot and two lava cracks running into pools.
+  - `cliff_0` (304; dark, neon): 158 m at scale 1. A columnar basalt bluff with a ledge, a broken top and lava veins down two faces.
+  - **Each prop is an empty with one child mesh per role** (`done_by_role`). Blender 5.2's glTF exporter writes `COLOR_0` only for a mesh's first material (the others export white), which would have lost the molten orange and the cobalt bands. The other worlds are untouched (Tempest Spire rebuilds byte-identical); their later roles were baked white or near it anyway.
+- **Effects (`envfx`):**
+  - embers: 1,400 rising at 3.5 m/s, drifting [2.5, 1] with a sway, short streaks;
+  - heat shimmer (`shimmer` 1; Med and High, never with reduced motion);
+  - a red height fog lying on the lava, its top sheet at 30 m (under the Plunge's floor at 38 m);
+  - sparks behind the ships;
+  - 3 crucible gantries drifting round the crater floor on a 1 km orbit, feet in the lava (the track's mean height is 127 m; the orbit's height is −121 m);
+  - 9 light shafts through the smoke, leaning 0.3 rad toward the lava-lit sky;
+  - a warm grade.
+
+  They use 5 draw calls on High and Med (embers, fog, shafts, and the gantry's 2 meshes) and 4 on Low (no shafts; one gantry), within X2's 6.
+- **Tests:** `themes/__tests__/cinderForge.test.ts` (25) holds:
+  - the parts of the concept, and each prop's roles (at most 3);
+  - `props.glb` ≤ 150 KB, and footprints and heights that cover each prop (over the child meshes, with their translations);
+  - a deterministic layout and the counts;
+  - clearances: 26 m from the road, 40 m from the Plunge; every foot under the lava; bluff tops 4–40 m under the rim road; gantries and smelters by the Plunge's floor;
+  - the crater walls at least 300 m from the road, and the drifting gantries outside the 80 m corridor and 40 m clear of the Plunge all the way round their orbit;
+  - the scenery's draw calls ≤ 14 (13: sky, lava floor, crater walls and 10 prop meshes);
+  - the lava floor and the crater walls built with the scenery, and the drifting gantries sharing the scenery's materials;
+  - the forge's numbers, the budget per preset counted from `props.glb`, Low, and reduced motion.
+
+  `assets.test.ts` counts the four props.
+- **Desktop perf** (`perf-desktop --audit --world cinder-forge --features expansion`, 8 ships; SwiftShader in a cloud container, so fps is not meaningful here and the device gate is the owner's; main is the placeholder look):
+
+  | Preset | Race median draw calls (main → look) | Race-frame triangles (main → look) | Theme draw calls | Effects draw calls |
+  |---|---|---|---|---|
+  | High | 149 → 167 | 151k → 205k | 12 | 5 |
+  | Med | 149 → 167 | 126k → 166k | 12 | 5 |
+  | Low | 127 → 134 | 120k → 138k | 12 | 4 |
+
+  The placeholder drew 1 call for the theme and none for effects. The theme's 13 meshes draw 12 calls in the audited frame. The props cast no shadows. The levers are the far spires (26) and the smelters out on the lava.
+- **Sizes:** `public/game` 1,702.3 KB (+44.8 KB); app JS **+3.7 KB** gzip over the X4 look (465,526 → 469,226 bytes; 458.2 of 600 KB). The `looks` line reads +6.6 KB for X4 and X5 together.
+- **Shots:** `docs/v2/shots/x5/`: `cinder-forge-{high,low}-t10.jpg` (on the rim), `cinder-forge-{high,low}-d2700.jpg` (on the Plunge's floor), `cinder-forge-high-d2080.jpg` (at the top of the dive), and `cinder-forge-props.jpg` (the four props).
+- **Deviations from the plan:**
+  - **The rim bluffs are a fourth prop** (the concept sheet has three). The concept's road runs between basalt flanks on the rim; without them the rim read as a bridge over open lava.
+  - **The props use their own environment map**, not the shared one (above). Tempest Spire's chrome keeps the shared one.
+  - **The gantries drift on an orbit round the crater floor**, like the other worlds' set pieces, not on a line over the track: a line path crosses the corridor, and the Plunge must stay clear.
+  - **The steel is less mirror-like than Tempest Spire's chrome** (metalness 0.7, roughness 0.35).
+
 
 **As built: the gameplay half (PR #38)** (read before X6, and before building the look):
 - **What is done:** build steps 1–7 and the placeholder theme of step 8. **What is left:** the real theme, the props, the effect set, the perf table on the real look and the shots. All of it needs `chosen.jpg`.
@@ -1522,14 +1581,14 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
 3. `track/features/geyser.ts`, physics, `hazard:geyser`, policy, Shield, hazard sims.
 4. Authoring (`plunge`, `geysers`, per-track elevation bounds), validator, `cinder-forge.json`, preview.
 5. AI. 6. World entry and Appendix B. 7. `sim/cinder-forge.sim.test.ts` (tier matrix).
-8. Placeholder theme, then **(needs `chosen.jpg`)** `themes/cinderForge.ts`, props, and `envfx` (embers, heat shimmer, a lava-lit height fog, sparks behind ships, drifting crucible gantries, light shafts through smoke).
+8. Placeholder theme, then **(needs `chosen.jpg`)** `themes/cinderForge.ts`, props, and `envfx` (embers, heat shimmer, a lava-lit height fog, sparks behind ships, drifting crucible gantries, light shafts through smoke). *(Built on `v2/x5-cinder-look`.)*
 
 **Done when** (the same list as X4, with the Plunge hold test in place of the wind test):
 - [x] The Plunge hold test and the hazard tests pass; hazards are deterministic.
 - [x] The 4-tier sims pass: all 8 ships finish, order roughly follows tier, the SPEC §9 balance targets hold.
 - [x] `tracks:check` passes; the SVG preview is committed; lap 30–45 s.
-- [ ] World assets ≤ 2.5 MB; `public/game` ≤ 15 MB; effects within X2's budget. *(Waits for the look: the world has no assets yet.)*
-- [ ] **The user approves the look**, and the **device gate** passes on Cinder Forge. *(Waits for `chosen.jpg`.)*
+- [x] World assets ≤ 2.5 MB; `public/game` ≤ 15 MB; effects within X2's budget. *(The look: `props.glb` 44.8 KB; `public/game` 1.70 MB; 5 effect draw calls of 6.)*
+- [ ] **The user approves the look**, and the **device gate** passes on Cinder Forge. *(Built on `v2/x5-cinder-look`; shots in `docs/v2/shots/x5/`.)*
 
 ---
 
