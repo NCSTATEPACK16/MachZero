@@ -137,3 +137,56 @@ export function wallImpact(k: number, seed: number, zap: boolean, sr: number): F
   return fadeEdges(softclip(b, 1 + 1.5 * k), Math.round(0.002 * sr));
 }
 
+/**
+ * The metal grind (prototype `04`, option A): noise through two resonant band-passes (the barrier's ring), stick-slip
+ * chatter (a jittery 20–55 Hz pulse) and a low grind tone, rendered at a full slide (x = 1) as a loop; the game shapes
+ * its rate, brightness and level live from the slide (`WallVoice`). `samples` includes the fold the loop needs.
+ */
+export function wallScrape(samples: number, seed: number, sr: number): Float32Array {
+  const r = rng(seed);
+  const b = new Float32Array(samples);
+  const bp1 = new Biquad(sr);
+  const bp2 = new Biquad(sr);
+  const lp = new Biquad(sr);
+  const hp = new Biquad(sr);
+  const x = 1;
+  bp1.set('bandpass', 1600 + 1800 * x, 7);
+  bp2.set('bandpass', 3300 + 2200 * x, 9);
+  lp.set('lowpass', 500 + 900 * x, 0.9);
+  hp.set('highpass', 300, 0.7);
+  let chatPh = 0;
+  let chatRate = 30;
+  let grindPh = 0;
+  for (let i = 0; i < b.length; i++) {
+    const n = r() * 2 - 1;
+    const ringing = bp1.run(n) * 2.2 + bp2.run(n) * 1.6;
+    chatPh += chatRate / sr;
+    if (chatPh >= 1) {
+      chatPh -= 1;
+      chatRate = (20 + 35 * x) * (0.75 + 0.5 * r());
+    }
+    const chatter = 0.45 + 0.55 * Math.exp(-chatPh * 5);
+    grindPh += ((70 + 70 * x) * (1 + (r() - 0.5) * 0.1)) / sr;
+    const grind = lp.run((grindPh % 1) * 2 - 1 + (r() - 0.5) * 0.6) * 0.9;
+    b[i] = hp.run((ringing + grind) * chatter);
+  }
+  return softclip(b, 1.3);
+}
+
+/** The sparks (prototype `04`'s crackle): band-passed clicks at about 5 kHz, as dense as at a full slide. */
+export function wallSparks(samples: number, seed: number, sr: number): Float32Array {
+  const r = rng(seed);
+  const b = new Float32Array(samples);
+  const sp = new Biquad(sr);
+  sp.set('bandpass', 5200, 2.5);
+  // The prototype's click chance per sample at 44.1 kHz, kept per second at any rate.
+  const chance = (0.0004 + 0.003) * (44100 / sr);
+  const decay = Math.pow(0.992, 44100 / sr);
+  let spark = 0;
+  for (let i = 0; i < b.length; i++) {
+    if (r() < chance) spark = 0.6 + 0.6 * r();
+    b[i] = sp.run((r() * 2 - 1) * spark) * 1.3;
+    spark *= decay;
+  }
+  return b;
+}

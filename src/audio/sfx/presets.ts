@@ -8,7 +8,7 @@
  */
 import { PRESET_IDS, type PresetId } from './presetMeta';
 import { normalise, renderSfxr, SFXR_RATE, type SfxrParams } from './sfxr';
-import { wallImpact } from './wall';
+import { wallImpact, wallScrape, wallSparks } from './wall';
 
 export interface PresetLayer {
   p: SfxrParams;
@@ -23,8 +23,11 @@ export interface SfxPreset {
   /** A continuous voice: rendered to `loopSeconds` and folded to loop seamlessly. */
   loop?: boolean;
   loopSeconds?: number;
-  /** A sound made by its own DSP (BF.3) instead of sfxr layers (`layers` is then empty). */
-  render?: (sampleRate: number) => Float32Array;
+  /**
+   * A sound made by its own DSP (BF.3) instead of sfxr layers (`layers` is then empty). `samples` is the length a loop
+   * needs (its loop and the fold), 0 for a one-shot (it makes its own length).
+   */
+  render?: (sampleRate: number, samples: number) => Float32Array;
 }
 
 /** A wall impact of strength `k` (BF.3: tap 0.15, knock 0.45, slam 1; the zap from a knock up), one variant per seed. */
@@ -223,6 +226,9 @@ export const PRESETS = {
   'wall.slam': wall(1, 13),
   'wall.slam.2': wall(1, 16),
   'wall.slam.3': wall(1, 19),
+  // --- BF.3: the scrape (option A, metal) and its sparks, shaped live by the slide ---
+  'wall.scrape': { layers: [], loop: true, loopSeconds: 1.5, render: (sr, n) => wallScrape(n, 21, sr) },
+  'wall.sparks': { layers: [], loop: true, loopSeconds: 0.5, render: (sr, n) => wallSparks(n, 22, sr) },
 } satisfies Record<PresetId, SfxPreset>;
 
 export { PRESET_IDS, type PresetId };
@@ -233,9 +239,12 @@ const LOOP_FOLD = 0.08;
 /** Render one preset to mono samples at `sampleRate`, peak 0.9. */
 export function renderPreset(preset: SfxPreset, sampleRate = SFXR_RATE): Float32Array {
   if (preset.render) {
-    const own = preset.render(sampleRate);
-    normalise(own, 0.9);
-    return own;
+    const len = Math.round((preset.loopSeconds ?? 0) * sampleRate);
+    const fold = preset.loop ? Math.round(LOOP_FOLD * sampleRate) : 0;
+    const own = preset.render(sampleRate, preset.loop ? len + fold : 0);
+    const out = preset.loop ? foldLoop(own, len, fold) : own;
+    normalise(out, 0.9);
+    return out;
   }
   const parts = preset.layers.map((l) => ({ at: Math.round((l.at ?? 0) * sampleRate), gain: l.gain ?? 1, data: renderSfxr(l.p, sampleRate, 1) }));
   let len = 0;

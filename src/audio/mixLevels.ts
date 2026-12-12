@@ -61,6 +61,9 @@ export const PRESET_LEVELS = {
   'wall.slam': 0.75,
   'wall.slam.2': 0.75,
   'wall.slam.3': 0.75,
+  // The scrape loop and its sparks at a full slide (140 m/s); WallVoice shapes them down from there.
+  'wall.scrape': 0.5,
+  'wall.sparks': 0.25,
 } as const;
 
 /** A wall impact's gain at the bottom of its tier's speed range (× the level; 1 at the top). */

@@ -27,6 +27,7 @@ import { RivalVoices, type RivalFrame } from './RivalVoices';
 import type { PlayOptions, SfxBank } from './SfxBank';
 import { PRESET_LEVELS } from './sfx/presetMeta';
 import { WALL_SOUNDS, type SoundId } from './soundTable';
+import { WallVoice, WIND_DIP } from './WallVoice';
 import type { Priority } from './VoicePool';
 
 /** Sound is audible for ships this close to the player (m); the player itself is always audible. */
@@ -122,8 +123,8 @@ export class RaceSounds {
   private readonly panTmp = new Vector3();
   private windFilter: BiquadFilterNode | null = null;
   private windGain: GainNode | null = null;
-  private scrapeFilter: BiquadFilterNode | null = null;
-  private scrapeGain: GainNode | null = null;
+  /** The player's wall contact: the scrape, its sparks and the drain whine (BF.3). */
+  private wall: WallVoice | null = null;
   private humOscs: OscillatorNode[] = [];
   private humGain: GainNode | null = null;
   // the M6 continuous voices
@@ -133,7 +134,6 @@ export class RaceSounds {
 
   private frame: FrameContext | null = null;
   private accum = 0;
-  private scrape = 0;
   private alarmClock = 1;
   private beepClock = 0;
   private readonly ahead = new Vector3();
@@ -162,12 +162,13 @@ export class RaceSounds {
       this.ice = null;
       this.telegraphs.clear();
       this.humOscs = [];
+      this.wall = null;
     });
     engine.onContext((ac) => {
       const out = engine.sfx!;
       this.voice = new EngineVoice(engine, ac, out, 'balanced');
       this.buildWind(ac, out);
-      this.buildScrape(ac, out);
+      this.wall = new WallVoice(engine, ac, out, bank);
       this.buildHum(ac, out);
       this.rivals = new RivalVoices(engine, ac, out);
     });
@@ -222,7 +223,6 @@ export class RaceSounds {
     this.offs.length = 0;
     this.queue.length = 0;
     this.frame = null;
-    this.scrape = 0;
     this.lastImpact.clear();
     this.lastPairHit.clear();
     this.timelines = null;
@@ -234,7 +234,8 @@ export class RaceSounds {
     if (!ac) return;
     const t = ac.currentTime;
     this.voice?.silence(t, 0.08);
-    for (const g of [this.windGain, this.scrapeGain, this.humGain]) if (g) this.send.target(g.gain, 0, t, 0.08);
+    for (const g of [this.windGain, this.humGain]) if (g) this.send.target(g.gain, 0, t, 0.08);
+    this.wall?.silence(t, 0.08);
     this.silenceM6(t, 0.08);
   }
 
@@ -265,8 +266,7 @@ export class RaceSounds {
     const ac = this.engine.ac;
     if (!ac || ac.state !== 'running') return;
 
-    // Scrape decays every frame; audio params are refreshed at a bounded rate.
-    this.scrape = Math.max(0, this.scrape - ctx.dt * 5);
+    // Audio params are refreshed at a bounded rate.
     this.accum += ctx.dt;
     if (this.accum < UPDATE_INTERVAL) return;
     const dt = this.accum;
@@ -297,8 +297,11 @@ export class RaceSounds {
       boostTau: fade ?? (boosting ? 0.05 : 0.2),
     });
 
+    // The wall: the scrape and the drain (BF.3), before the wind, which dips while the player scrapes.
+    this.wall?.update(t, dt, driving, p.energy, p.def.stats.energyMax);
+
     // Wind
-    const windLevel = live ? 0.28 * ratio * ratio : 0;
+    const windLevel = live ? 0.28 * ratio * ratio * (1 - WIND_DIP * (this.wall?.level ?? 0)) : 0;
     if (this.windGain) this.send.target(this.windGain.gain, windLevel, t, fade ?? 0.12);
     if (this.windFilter) this.send.target(this.windFilter.frequency, 350 + 2600 * Math.min(ratio, 1.3), t, 0.12);
 
@@ -309,10 +312,6 @@ export class RaceSounds {
       const rise = 1 + (p.energy / p.def.stats.energyMax) * 0.5;
       this.humOscs.forEach((o, i) => this.send.target(o.frequency, [196, 294.3, 392.6][i] * rise, t, 0.2));
     }
-
-    // Rail scrape
-    if (this.scrapeGain) this.send.target(this.scrapeGain.gain, this.scrape * 0.32, t, fade ?? 0.03);
-    if (this.scrapeFilter) this.send.target(this.scrapeFilter.frequency, 900 + this.scrape * 3200, t, 0.04);
 
     // The slow voices (the rivals, the ambience and the crowd) update at half the rate: 20 Hz is smooth under their
     // time constants, and it halves their main-thread cost (§M6.5's audio line).
@@ -367,7 +366,7 @@ export class RaceSounds {
         if (item.e.active && this.nearness(item.e.shipId) >= 1) this.play('draft.whoosh', { priority: 3 });
         break;
       case 'ship:railHit':
-        this.onRailHit(item.e.shipId, item.e.intensity, item.e.impact);
+        this.onRailHit(item.e);
         break;
       case 'ship:shipHit':
         this.onShipHit(item.e.a, item.e.b, item.e.intensity);
@@ -499,14 +498,18 @@ export class RaceSounds {
    * closing speed across the tier; one impact per ship every 0.08 s unless the new one is a higher tier. Rivals play
    * knocks and slams only, at their distance. A slide plays no impact.
    */
-  private onRailHit(id: ShipId, intensity: number, impact: number): void {
+  private onRailHit(e: GameEvents['ship:railHit']): void {
+    const id = e.shipId;
+    const impact = e.impact;
     const g = this.nearness(id);
     if (g <= 0.02) return;
-    this.scrape = Math.max(this.scrape, clamp(intensity, 0, 1) * g);
     const ac = this.engine.ac;
-    const tier = wallTier(impact);
-    if (!ac || !tier) return;
+    if (!ac) return;
     const player = this.isPlayer(id);
+    // The scrape and the drain are the player's only (Q8).
+    if (player) this.wall?.contact(ac.currentTime, e.slide, e.side, impact);
+    const tier = wallTier(impact);
+    if (!tier) return;
     if (!player && tier === 'tap') return;
     const rank = WALL_TIER_RANK[tier];
     const last = this.lastImpact.get(id) ?? -Infinity;
@@ -570,6 +573,16 @@ export class RaceSounds {
     this.voice = new EngineVoice(this.engine, ac, out, cls);
   }
 
+  /** The wind's gain target now (tests: the dip while scraping). */
+  debugWind(): number {
+    return this.windGain?.gain.value ?? 0;
+  }
+
+  /** The player's wall voice: the scrape, the sparks and the drain (tests). */
+  get wallVoice(): WallVoice | null {
+    return this.wall;
+  }
+
   /** The player's engine voice now (tests). */
   get engineVoice(): EngineVoice | null {
     return this.voice;
@@ -579,12 +592,16 @@ export class RaceSounds {
     if (this.paused === paused) return;
     this.paused = paused;
     // Every unpause checks the sound (BF.2 decision 3): a context that went silent during the pause is caught here.
-    if (!paused) this.engine.ensureRunning('unpause');
+    if (!paused) {
+      this.engine.ensureRunning('unpause');
+      this.wall?.setPaused(false, 0, 0);
+    }
     const ac = this.engine.ac;
     if (!ac || !paused) return;
     const t = ac.currentTime;
     this.voice?.silence(t, PAUSE_TAU);
-    for (const g of [this.windGain, this.scrapeGain, this.humGain]) if (g) this.send.target(g.gain, 0, t, PAUSE_TAU);
+    for (const g of [this.windGain, this.humGain]) if (g) this.send.target(g.gain, 0, t, PAUSE_TAU);
+    this.wall?.setPaused(true, t, PAUSE_TAU);
     this.silenceM6(t, PAUSE_TAU);
   }
 
@@ -779,23 +796,6 @@ export class RaceSounds {
     src.start(0, Math.random() * 2 * 0.5);
     this.windFilter = filter;
     this.windGain = gain;
-    this.engine.made(3);
-  }
-
-  private buildScrape(ac: AudioContext, out: AudioNode): void {
-    const src = this.noiseLoop(ac);
-    const filter = ac.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.value = 2000;
-    filter.Q.value = 1.6;
-    const gain = ac.createGain();
-    gain.gain.value = 0;
-    src.connect(filter);
-    filter.connect(gain);
-    gain.connect(out);
-    src.start(0, Math.random() * 2 * 0.5);
-    this.scrapeFilter = filter;
-    this.scrapeGain = gain;
     this.engine.made(3);
   }
 

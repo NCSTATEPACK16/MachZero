@@ -150,6 +150,11 @@ export class AudioEngine {
     this.applyLevels();
   }
 
+  /** MONO is on (a voice's own pan goes to the centre). */
+  get isMono(): boolean {
+    return this.mono;
+  }
+
   get muted(): boolean {
     return this.levels.muted;
   }
