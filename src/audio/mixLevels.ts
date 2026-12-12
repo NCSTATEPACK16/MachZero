@@ -64,6 +64,10 @@ export const PRESET_LEVELS = {
   // The scrape loop and its sparks at a full slide (140 m/s); WallVoice shapes them down from there.
   'wall.scrape': 0.5,
   'wall.sparks': 0.25,
+  // BF.4: the health warning. Priority 0, never ducked; the klaxon louder as it gets critical.
+  'energy.sting': 0.4,
+  'energy.klaxon': 0.32,
+  'energy.klaxon.critical': 0.4,
 } as const;
 
 /** A wall impact's gain at the bottom of its tier's speed range (× the level; 1 at the top). */

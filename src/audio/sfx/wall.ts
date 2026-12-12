@@ -75,7 +75,7 @@ export class Biquad {
   }
 }
 
-function softclip(b: Float32Array, drive: number): Float32Array {
+export function softclip(b: Float32Array, drive: number): Float32Array {
   const k = Math.tanh(drive);
   for (let i = 0; i < b.length; i++) b[i] = Math.tanh(b[i] * drive) / k;
   return b;

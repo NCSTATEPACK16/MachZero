@@ -228,6 +228,42 @@ describe('HUD (fake DOM smoke test)', () => {
     hud.dispose();
   });
 
+  it('the health warning (BF.4): 40 → 22 → 9 → the pit → 35%: the bar flashes in the red, faster when critical; the edges pulse, not in the pit', () => {
+    const track = makeCircleTrack(500);
+    const bus = new EventBus<GameEvents>();
+    const ships: ShipState[] = SHIP_ROSTER.map((d) => {
+      const s = makeShip(d.id, d.isPlayer, d.personality);
+      placeShip(s, track, 0.99 - d.gridIndex * 0.003, 0);
+      return s;
+    });
+    const race = new RaceManager(track, ships, bus);
+    const actions: HudActions = { onStart: () => undefined, onRestart: () => undefined, onResume: () => undefined, onToggleMute: () => undefined };
+    const root = new FakeEl('div');
+    const hud = new HUD(root as unknown as HTMLElement, bus, track, actions, { showTitle: false });
+    race.start();
+    for (let i = 0; i < 4 * 60 && race.state !== 'racing'; i++) race.fixedUpdate(1 / 60);
+    expect(race.state).toBe('racing');
+    const p = ships[0];
+    const max = p.def.stats.energyMax;
+    const box = root.find('mz-energy')!;
+    const strip = root.find('mz-strip')!;
+    const layer = root.find('mz-race')!;
+    const at = (pct: number, inPit = false) => {
+      p.energy = (pct / 100) * max;
+      p.inPit = inPit;
+      hud.update(race.snapshot(), 1 / 60);
+      return [box.classList.contains('low'), box.classList.contains('critical'), layer.classList.contains('mz-critical'), strip.classList.contains('low'), strip.classList.contains('critical')];
+    };
+    expect(at(40)).toEqual([false, false, false, false, false]);
+    expect(at(22)).toEqual([true, false, false, true, false]);
+    expect(at(9)).toEqual([true, true, true, true, true]);
+    expect(at(12)).toEqual([true, true, true, true, true]); // critical holds to 13%
+    expect(at(12, true)).toEqual([true, true, false, true, true]); // the pit: no edge pulse
+    expect(at(28, true)).toEqual([true, false, false, true, false]); // low holds to 30%
+    expect(at(35)).toEqual([false, false, false, false, false]);
+    hud.dispose();
+  });
+
   it('splits: elapsed time against the best ghost, and their text', () => {
     expect(trialSplit([32, 31], [33, 31, 31], 1)).toBeCloseTo(-1, 9);
     expect(trialSplit([32, 31.5], [33, 31, 31], 2)).toBeCloseTo(-0.5, 9);

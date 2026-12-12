@@ -6,8 +6,9 @@
  *
  * Loops (`loop: true`) are the continuous voices: their ends are folded together so they repeat without a click.
  */
-import { PRESET_IDS, type PresetId } from './presetMeta';
+import { PRESET_IDS, PRESET_RATES, type PresetId } from './presetMeta';
 import { normalise, renderSfxr, SFXR_RATE, type SfxrParams } from './sfxr';
+import { energySting, klaxon } from './alarm';
 import { wallImpact, wallScrape, wallSparks } from './wall';
 
 export interface PresetLayer {
@@ -28,6 +29,8 @@ export interface SfxPreset {
    * needs (its loop and the fold), 0 for a one-shot (it makes its own length).
    */
   render?: (sampleRate: number, samples: number) => Float32Array;
+  /** Its own sample rate, whatever the batch's (BF.4: the alarms, low-passed under 4.5 kHz, at 22.05 kHz). */
+  rate?: number;
 }
 
 /** A wall impact of strength `k` (BF.3: tap 0.15, knock 0.45, slam 1; the zap from a knock up), one variant per seed. */
@@ -229,6 +232,10 @@ export const PRESETS = {
   // --- BF.3: the scrape (option A, metal) and its sparks, shaped live by the slide ---
   'wall.scrape': { layers: [], loop: true, loopSeconds: 1.5, render: (sr, n) => wallScrape(n, 21, sr) },
   'wall.sparks': { layers: [], loop: true, loopSeconds: 0.5, render: (sr, n) => wallSparks(n, 22, sr) },
+  // --- BF.4: the health warning (prototypes 08–10) ---
+  'energy.sting': { layers: [], rate: PRESET_RATES['energy.sting'], render: (sr) => energySting(sr) },
+  'energy.klaxon': { layers: [], rate: PRESET_RATES['energy.klaxon'], render: (sr) => klaxon(false, sr) },
+  'energy.klaxon.critical': { layers: [], rate: PRESET_RATES['energy.klaxon.critical'], render: (sr) => klaxon(true, sr) },
 } satisfies Record<PresetId, SfxPreset>;
 
 export { PRESET_IDS, type PresetId };
@@ -237,7 +244,8 @@ export { PRESET_IDS, type PresetId };
 const LOOP_FOLD = 0.08;
 
 /** Render one preset to mono samples at `sampleRate`, peak 0.9. */
-export function renderPreset(preset: SfxPreset, sampleRate = SFXR_RATE): Float32Array {
+export function renderPreset(preset: SfxPreset, batchRate = SFXR_RATE): Float32Array {
+  const sampleRate = preset.rate ?? batchRate;
   if (preset.render) {
     const len = Math.round((preset.loopSeconds ?? 0) * sampleRate);
     const fold = preset.loop ? Math.round(LOOP_FOLD * sampleRate) : 0;

@@ -4,6 +4,7 @@ import type { Medal } from '../save/schema';
 import type { TutorialStep } from './Tutorial';
 import type { GameBus } from '../core/events';
 import { clamp, damp, formatTime, ordinal } from '../core/math';
+import { energyHue, nextEnergyTier, type EnergyTier } from '../core/energyWarning';
 import { ITEM_ICONS, ITEM_KINDS, ITEM_NAMES } from '../content/items';
 import type { ItemView } from './ItemSystem';
 import { Minimap } from './Minimap';
@@ -225,6 +226,9 @@ export class HUD implements IHUD {
   private shownEnergyQ = -1;
   private shownEnergyHue = -1;
   private shownEnergyLow = false;
+  private shownCritical = false;
+  private shownEdge = false;
+  private energyTier: EnergyTier = 'ok';
   private shownPit = false;
   private shownBoost = '';
   private shownBoosting = false;
@@ -713,18 +717,33 @@ export class HUD implements IHUD {
       this.stripFill.style.transform = this.energyFill.style.transform;
       this.energyVal.set(String(Math.ceil(e)));
       this.stripVal.set(String(Math.ceil(e)));
-      const hue = Math.round((clamp(ePct / 60, 0, 1) * 130) / 4) * 4; // red at 0 → amber ~30 → green ≥ 60
+      const hue = energyHue(ePct); // red at 25% and below → amber ~40 → green ≥ 60 (BF.4)
       if (hue !== this.shownEnergyHue) {
         this.shownEnergyHue = hue;
         this.energyFill.style.setProperty('--h', String(hue));
         this.stripFill.style.setProperty('--h', String(hue));
       }
     }
-    const low = ePct < CONFIG.LOW_ENERGY_THRESHOLD && snap.state === 'racing';
+    // The health warning's tiers (BF.4), as the sound reads them: low flashes, critical flashes twice as fast and
+    // pulses the screen edges (not in the pit, where the alarm is silent too).
+    this.energyTier = nextEnergyTier(this.energyTier, ePct);
+    const racing = snap.state === 'racing';
+    const low = this.energyTier !== 'ok' && racing;
     if (low !== this.shownEnergyLow) {
       this.shownEnergyLow = low;
       this.energyBox.classList.toggle('low', low);
       this.strip.classList.toggle('low', low);
+    }
+    const critical = this.energyTier === 'critical' && racing;
+    if (critical !== this.shownCritical) {
+      this.shownCritical = critical;
+      this.energyBox.classList.toggle('critical', critical);
+      this.strip.classList.toggle('critical', critical);
+    }
+    const edge = critical && !p.inPit;
+    if (edge !== this.shownEdge) {
+      this.shownEdge = edge;
+      this.raceEl.classList.toggle('mz-critical', edge);
     }
     if (p.inPit !== this.shownPit) {
       this.shownPit = p.inPit;

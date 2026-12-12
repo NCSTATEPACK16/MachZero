@@ -16,7 +16,7 @@ import { catalogEntry } from './songs/catalog';
 import type { MusicId, StingerId } from './songs/format';
 import { RenderClient, type RenderClientOptions } from './render/RenderClient';
 import { SfxBank } from './SfxBank';
-import { PRESET_IDS } from './sfx/presetMeta';
+import { PRESET_IDS, PRESET_RATES, type PresetId } from './sfx/presetMeta';
 import type { SoundId, UiSoundKind } from './soundTable';
 
 export interface AudioDebug {
@@ -270,7 +270,7 @@ export class AudioSystem implements IAudioSystem {
     this.engine.onContext(() => this.bank.renderV1());
     const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     void this.render.renderPresets(PRESET_IDS, 44100).then((res) => {
-      for (const [id, data] of res.samples) this.bank.addRendered(id, data, res.sampleRate);
+      for (const [id, data] of res.samples) this.bank.addRendered(id, data, PRESET_RATES[id as PresetId] ?? res.sampleRate);
       this.presetsMs = res.ms ?? (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
       this.presetsBy = res.by;
     });

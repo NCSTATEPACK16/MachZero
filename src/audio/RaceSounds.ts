@@ -12,6 +12,7 @@ import { CONFIG } from '../core/config';
 import type { FrameContext, ShipId, ShipState } from '../core/contracts';
 import type { GameBus, GameEvents } from '../core/events';
 import { clamp } from '../core/math';
+import { nextEnergyTier, type EnergyTier } from '../core/energyWarning';
 import { WALL_KNOCK_MIN, WALL_SLAM_MIN, WALL_TIER_RANK, wallTier, type WallTier } from '../core/wallTiers';
 import { buildGates, gateWarning, type BuiltGate } from '../track/features/gate';
 import { buildGeysers, GEYSER_TIME, GEYSER_WARNING, geyserActive, geyserWarning } from '../track/features/geyser';
@@ -49,6 +50,10 @@ const BOLT_RANGE = 120;
 const BLAST_RANGE = 100;
 /** A sounding telegraph holds the music's warning duck this long past each update. */
 const TELEGRAPH_DUCK = 0.15;
+/** BF.4: the klaxon's pace, low and critical (s), and the sting's length (the music's warning duck holds for it). */
+const LOW_KLAXON_EVERY = 1.2;
+const CRITICAL_KLAXON_EVERY = 0.6;
+const STING_SECONDS = 0.75;
 /** BF.3: one wall impact per ship every 0.08 s, unless the new one is a higher tier. */
 const WALL_SPACING = 0.08;
 /** Each wall tier's closing speeds (m/s) across which its gain rises from WALL_GAIN_FLOOR to 1. */
@@ -134,7 +139,9 @@ export class RaceSounds {
 
   private frame: FrameContext | null = null;
   private accum = 0;
-  private alarmClock = 1;
+  private alarmClock = 0;
+  /** The player's health warning tier (BF.4), with its hysteresis. */
+  private energyTier: EnergyTier = 'ok';
   private beepClock = 0;
   private readonly ahead = new Vector3();
   private readonly tmp = new Vector3();
@@ -223,6 +230,8 @@ export class RaceSounds {
     this.offs.length = 0;
     this.queue.length = 0;
     this.frame = null;
+    this.energyTier = 'ok';
+    this.alarmClock = 0;
     this.lastImpact.clear();
     this.lastPairHit.clear();
     this.timelines = null;
@@ -328,16 +337,7 @@ export class RaceSounds {
 
     this.mineBeep(ctx, dt);
 
-    // Low-energy alarm
-    if (driving && p.energy < (CONFIG.LOW_ENERGY_THRESHOLD / 100) * p.def.stats.energyMax && p.energy > 0) {
-      this.alarmClock += dt;
-      if (this.alarmClock >= 1.1) {
-        this.alarmClock = 0;
-        this.play('alarm.energy', { priority: 0 });
-      }
-    } else {
-      this.alarmClock = 1;
-    }
+    this.energyWarning(p, driving, dt);
 
     this.m6Update(ctx, t, live);
   }
@@ -404,10 +404,7 @@ export class RaceSounds {
         if (item.e.active && this.isPlayer(item.e.shipId)) this.play('pit.enter', { priority: 1 });
         break;
       case 'ship:lowEnergy':
-        if (this.isPlayer(item.e.shipId)) {
-          this.play('alarm.energy', { priority: 0 });
-          this.alarmClock = 0;
-        }
+        // The "LOW POWER" toast's event (once a race); the sting and the klaxons follow the energy tier (BF.4).
         break;
       case 'ship:destroyed':
         this.near('ko', item.e.shipId);
@@ -571,6 +568,35 @@ export class RaceSounds {
     if (!out || !this.voice) return;
     this.voice.dispose(ac.currentTime);
     this.voice = new EngineVoice(this.engine, ac, out, cls);
+  }
+
+  /**
+   * The health warning (BF.4): entering the red plays the power-down sting once (with the warning duck on the music);
+   * while low the klaxon repeats every 1.2 s, while critical the critical klaxon every 0.6 s. Silent in the pit, while
+   * paused, in the countdown, after the finish and once retired. The tiers' hysteresis re-arms the sting only past 30%.
+   */
+  private energyWarning(p: ShipState, driving: boolean, dt: number): void {
+    const prev = this.energyTier;
+    const tier = (this.energyTier = nextEnergyTier(prev, (p.energy / p.def.stats.energyMax) * 100));
+    const on = driving && !p.inPit && !this.paused && tier !== 'ok' && p.energy > 0;
+    if (!on) {
+      this.alarmClock = 0;
+      return;
+    }
+    if (prev === 'ok') {
+      this.play('energy.sting', { priority: 0 });
+      this.music?.warning(STING_SECONDS);
+      this.alarmClock = 0;
+      return;
+    }
+    const every = tier === 'critical' ? CRITICAL_KLAXON_EVERY : LOW_KLAXON_EVERY;
+    // Entering critical sounds its klaxon at once.
+    if (tier === 'critical' && prev !== 'critical') this.alarmClock = every;
+    else this.alarmClock += dt;
+    if (this.alarmClock >= every) {
+      this.alarmClock -= every;
+      this.play(tier === 'critical' ? 'energy.klaxon.critical' : 'energy.klaxon', { priority: 0 });
+    }
   }
 
   /** The wind's gain target now (tests: the dip while scraping). */
