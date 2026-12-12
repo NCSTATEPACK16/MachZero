@@ -10,9 +10,10 @@ import { CONFIG } from '../src/core/config';
  * BF step 6's offline mix test (SPEC §15.4, IMPLEMENTATION §BF.7 step 6): scenario 14 at 140 m/s, built from the
  * game's own rendered presets and levels with the game's node types in an OfflineAudioContext (Chromium's Web Audio, as
  * the device runs it): the engine and wind at their in-race formulas at full throttle, a 2.5 s scrape on the right-hand
- * wall (the wind dipped), then a slam at the bottom of its tier. The game's master chain (compressor, output trim,
- * limiter, soft clip) at the default sliders. Checks: the scrape at least 6 dB above the engine and wind (undipped),
- * the slam at least 9 dB above, and the master's true peak at most −1 dBTP.
+ * wall (the wind dipped), then a slam. The game's master chain (compressor, output trim, limiter, soft clip) at the
+ * default sliders. Checks: the scrape at least 6 dB above the engine and wind (undipped), the slam at the bottom of its
+ * tier at least 9 dB above, and the master's true peak at most −1 dBTP with the slam at the top of its tier (the wall
+ * sounds run above full scale on their own; the master holds them).
  */
 
 const SR = 44100;
@@ -58,8 +59,9 @@ test('the wall mix at 140 m/s: scrape ≥ +6 dB and slam ≥ +9 dB over engine a
     wind: { level: 0.28 * ratio * ratio, f: 350 + 2600 * Math.min(ratio, 1.3), dip: 1 - WIND_DIP * shape.level },
     scrape: { data: toB64(renderPreset(PRESETS['wall.scrape'], SR)), gain: PRESET_LEVELS['wall.scrape'] * shape.level, rate: shape.rate, cutoff: shape.cutoff, pan: SCRAPE_PAN },
     sparks: { data: toB64(renderPreset(PRESETS['wall.sparks'], SR)), gain: PRESET_LEVELS['wall.sparks'] * shape.sparks },
-    // A slam at the bottom of its tier (54 m/s): the quietest slam.
-    slam: { data: toB64(renderPreset(PRESETS['wall.slam'], SR)), gain: PRESET_LEVELS['wall.slam'] * WALL_GAIN_FLOOR },
+    // A slam at the bottom of its tier (54 m/s), the quietest, for the margin; in the master mix the loudest (the top of
+    // its tier), for the true peak.
+    slam: { data: toB64(renderPreset(PRESETS['wall.slam'], SR)), gain: PRESET_LEVELS['wall.slam'] * WALL_GAIN_FLOOR, top: PRESET_LEVELS['wall.slam'] },
     master: 0.8 * 0.8, // MASTER_LEVEL × the default master slider; EFFECTS at its default, 1
     trim: OUTPUT_TRIM,
   };
@@ -179,7 +181,7 @@ test('the wall mix at 140 m/s: scrape ≥ +6 dB and slam ≥ +9 dB over engine a
       }
       if (stem === 'slam' || stem === 'mix') {
         const g = ac.createGain();
-        g.gain.value = inp.slam.gain;
+        g.gain.value = stem === 'mix' ? inp.slam.top : inp.slam.gain;
         const s = ac.createBufferSource();
         s.buffer = buffer(dec(inp.slam.data));
         s.connect(g).connect(dest);

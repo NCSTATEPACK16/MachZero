@@ -47,15 +47,11 @@ describe('the wall impact presets (offline)', () => {
     }
   });
 
-  it('keeps every tier under −1 dBTP at its level, and the slam within 3 dB of it', () => {
-    for (const t of TIERS) {
-      for (const id of WALL_SOUNDS[t]) {
-        const tp = toDb(truePeak([atLevel(id)]));
-        expect(tp, id).toBeLessThanOrEqual(-1);
-        expect(Number.isFinite(tp), id).toBe(true);
-      }
-    }
-    expect(toDb(truePeak([atLevel(WALL_SOUNDS.slam[0])]))).toBeGreaterThan(-4);
+  it('keeps the tiers 4 dB apart in level, the slam the loudest (the master holds its peak: wallMix.spec)', () => {
+    const level = (t: (typeof TIERS)[number]) => toDb(PRESET_LEVELS[WALL_SOUNDS[t][0]]);
+    expect(level('knock') - level('tap')).toBeCloseTo(4, 0);
+    expect(level('slam') - level('knock')).toBeCloseTo(4, 0);
+    for (const t of TIERS) for (const id of WALL_SOUNDS[t]) expect(Number.isFinite(toDb(truePeak([atLevel(id)]))), id).toBe(true);
   });
 
   it('orders the loudness tap < knock < slam, at least 2 LU apart', () => {
