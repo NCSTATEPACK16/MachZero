@@ -101,11 +101,17 @@ export function wallImpact(k: number, seed: number, zap: boolean, sr: number): F
   const r = rng(seed);
   const len = 0.25 + 0.55 * k;
   const b = new Float32Array(Math.ceil((len + 0.1) * sr));
+  // Decays and sines run recursively (a multiply per sample, a rotating phasor): the same signal as exp() and sin() per
+  // sample to rounding, at a fraction of the render time (BF.5: the load budget).
+  const decay = (tau: number) => Math.exp(-1 / (tau * sr));
   // thump
-  for (let i = 0, ph = 0; i < b.length; i++) {
-    const t = i / sr;
-    ph += (TAU * (45 + 75 * Math.exp(-t / 0.05))) / sr;
-    b[i] += Math.sin(ph) * Math.exp(-t / (0.06 + 0.06 * k)) * (0.5 + 0.5 * k);
+  const dDrop = decay(0.05);
+  const dBody = decay(0.06 + 0.06 * k);
+  for (let i = 0, ph = 0, drop = 1, body = 0.5 + 0.5 * k; i < b.length; i++) {
+    ph += (TAU * (45 + 75 * drop)) / sr;
+    b[i] += Math.sin(ph) * body;
+    drop *= dDrop;
+    body *= dBody;
   }
   // clang
   const f0 = 190 + 70 * r();
@@ -114,24 +120,41 @@ export function wallImpact(k: number, seed: number, zap: boolean, sr: number): F
     const tau = (0.05 + 0.25 * k) / (1 + j * 0.45);
     const amp = (0.35 / (1 + j * 0.6)) * (0.25 + 0.75 * k) * (j > 3 ? k : 1);
     const ph0 = r() * TAU;
+    const w = (TAU * f) / sr;
+    const c = Math.cos(w);
+    const sn = Math.sin(w);
+    const d = decay(tau);
+    // (re, im) = env × (cos, sin)(ph0 + w i)
+    let re = Math.cos(ph0) * amp;
+    let im = Math.sin(ph0) * amp;
     for (let i = 0; i < b.length; i++) {
-      const t = i / sr;
-      b[i] += Math.sin(ph0 + TAU * f * t) * Math.exp(-t / tau) * amp;
+      b[i] += im;
+      const nr = (re * c - im * sn) * d;
+      im = (im * c + re * sn) * d;
+      re = nr;
     }
   }
   // crunch
   const bp = new Biquad(sr);
   bp.set('bandpass', 1800 + 2600 * k, 0.9);
-  for (let i = 0; i < b.length; i++) b[i] += bp.run(r() * 2 - 1) * Math.exp(-i / sr / (0.02 + 0.05 * k)) * (0.6 + 0.8 * k);
+  const dCrunch = decay(0.02 + 0.05 * k);
+  for (let i = 0, env = 0.6 + 0.8 * k; i < b.length; i++) {
+    b[i] += bp.run(r() * 2 - 1) * env;
+    env *= dCrunch;
+  }
   // energy zap: a square sliding down, quiet
   if (zap) {
     const lp = new Biquad(sr);
     lp.set('lowpass', 2500, 1.2);
-    for (let i = 0, ph = 0; i < b.length; i++) {
-      const t = i / sr - 0.015;
-      if (t < 0) continue;
-      ph += (200 + 900 * Math.exp(-t / 0.07)) / sr;
-      b[i] += lp.run(ph % 1 < 0.5 ? 1 : -1) * Math.exp(-t / 0.09) * 0.12 * (0.4 + 0.6 * k);
+    const i0 = Math.ceil(0.015 * sr);
+    const t0 = i0 / sr - 0.015;
+    const dSlide = decay(0.07);
+    const dZap = decay(0.09);
+    for (let i = i0, ph = 0, slide = Math.exp(-t0 / 0.07), env = Math.exp(-t0 / 0.09) * 0.12 * (0.4 + 0.6 * k); i < b.length; i++) {
+      ph += (200 + 900 * slide) / sr;
+      b[i] += lp.run(ph % 1 < 0.5 ? 1 : -1) * env;
+      slide *= dSlide;
+      env *= dZap;
     }
   }
   return fadeEdges(softclip(b, 1 + 1.5 * k), Math.round(0.002 * sr));
