@@ -122,7 +122,6 @@ export const WORLDS: readonly WorldDef[] = [
     ui: { from: '#2ff3e0', to: '#ff6f91' },
     built: true,
     expansion: true,
-    props: false,
   },
 ];
 

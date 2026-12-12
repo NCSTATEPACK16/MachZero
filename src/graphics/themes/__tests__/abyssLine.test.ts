@@ -250,7 +250,8 @@ describe('Abyss Line: the glass tunnel', () => {
     expect(right).toBeGreaterThan(5);
     for (const f of track.features) {
       if (f.type === 'pit' || f.type === 'dash') continue;
-      expect(f.dEnd < span.dStart || f.dStart > span.dEnd, f.type).toBe(true);
+      const [a, b] = 'dStart' in f ? [f.dStart, f.dEnd] : f.type === 'jump' ? [f.dTakeoff, f.dLanding] : f.type === 'branch' ? [f.dFork, f.dMerge] : [f.d, f.d];
+      expect(b < span.dStart || a > span.dEnd, f.type).toBe(true);
     }
   });
 
