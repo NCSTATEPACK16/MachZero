@@ -1,6 +1,26 @@
-# Next-session brief: MachZero (2.0 live, iOS 1.1.0; M6 audio done: M6a–M6d merged, #57 on 2026-12-01; the Garage redesign "Hangar Bay" is built: G1 #59, G2 #60, G3 steps 1–4 #61, step 5 (`hangar` on, the flag and the old garage removed) #62; the owner's device gates close §G; the scenery pass on the five 2.0 worlds is built (SPEC §14, IMPLEMENTATION §S, branch `v2/s-scenery`), waiting on the owner's look approval and device gate; the X4 Tempest Spire look is built (branch `v2/x4-tempest-look`), waiting on the owner; the X5 and X6 looks are next, their images in hand)
+# Next-session brief: MachZero (2.0 live, iOS 1.1.0; M6 audio done: M6a–M6d merged, #57 on 2026-12-01; the Garage redesign "Hangar Bay" is built: G1 #59, G2 #60, G3 steps 1–4 #61, step 5 (`hangar` on, the flag and the old garage removed) #62; the owner's device gates close §G; the scenery pass on the five 2.0 worlds is built (SPEC §14, IMPLEMENTATION §S, branch `v2/s-scenery`), waiting on the owner's look approval and device gate; the X4 Tempest Spire look is built (branch `v2/x4-tempest-look`), waiting on the owner; the X5 Cinder Forge look is built (branch `v2/x5-cinder-look`, stacked on X4's), waiting on the owner; the X6 look is next, its image in hand)
 
 **MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is merged** (#56, 2026-11-29, its listening checklist blank: M6d's PR carries the listening approval of the whole sound set). **M6d is merged** (#57, 2026-12-01): the engine voices, the rivals, the ambience, the crowd, the echo, the mix, the meter; `music` removed as a flag with v1's graph. **M6 is done.** **The Garage redesign is specified** (layout A "Hangar Bay": SPEC §13, IMPLEMENTATION §G, 2026-12-07). **G1 is merged** (#59). **G2 merged into G1's branch** (#60), so it reaches `main` with G3's PR. **G3 steps 1–4 are built** (the accent lines), waiting on the owner's approvals; **next: G3 step 5** (`hangar` on and the old garage removed), after them. The 2.1 prompt at the bottom of this file continues the world looks.
+
+## X5 look built: Cinder Forge (2026-12-12, branch `v2/x5-cinder-look`, stacked on the X4 look's PR)
+
+- **What:** the real look replaces the placeholder (IMPLEMENTATION §X5 "As built: the look"). From the owner's concept (`assets/reference/worlds/cinder-forge/chosen.jpg`):
+  - a smoke sky lit orange from beneath, with plumes beyond the crater;
+  - a lava floor 30–146 m under the road: a basalt crust with glowing cracks, slow rivers, a river under the jump and one by the Plunge's floor;
+  - crater walls round the track, with lava falls;
+  - 14 chrome smelter towers with cobalt bands and molten grates, 8 crucible gantries pouring molten metal, 72 lava rock spires, 19 basalt bluffs on the rim;
+  - embers rising, heat shimmer, a red fog on the lava, sparks behind ships, 3 gantries drifting round the crater floor, light shafts through the smoke.
+- **The Plunge is kept clear:** every prop stands 40 m off it, past its footprint (the test holds it).
+- **Cost:**
+  - draw calls: High 149 → 167 in a race (12 for the world, 5 for the effects);
+  - triangles: High 151k → 205k, Low 120k → 138k;
+  - `props.glb`: 44.8 KB;
+  - app JS: +3.7 KB gzip (the `looks` line: +6.6 KB for X4 and X5).
+- **Found on the way:** Blender 5.2's glTF exporter writes vertex colours only for a mesh's first material. The Cinder Forge props export one child mesh per role (`done_by_role` in `build_props.py`); use it for X6's props too.
+- **Waiting on the owner:**
+  - **the look:** shots in `docs/v2/shots/x5/` against `chosen.jpg`, and a race on Cinder Forge on a device (`VITE_FEATURES=expansion` build);
+  - **the device gate:** 60 fps on the iPhone and the iPad, with p95 no more than 1 ms above the build before. If it misses, the levers are the far spires and the smelters out on the lava.
+- **Next:** X6 Abyss Line's look (same pattern).
 
 ## X4 look built: Tempest Spire (2026-12-11, branch `v2/x4-tempest-look`, PR into `main`)
 
