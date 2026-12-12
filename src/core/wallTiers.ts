@@ -18,3 +18,8 @@ export function wallTier(impact: number): WallTier | null {
 
 /** The tiers' order (a higher rank overrides the 0.08 s spacing). */
 export const WALL_TIER_RANK: Readonly<Record<WallTier, number>> = { tap: 1, knock: 2, slam: 3 };
+
+/** While the slide is over this (m/s), haptics and rumble tick lightly (decision 7, Q9)... */
+export const SCRAPE_TICK_SLIDE = 40;
+/** ...every this many ms. */
+export const SCRAPE_TICK_MS = 120;
