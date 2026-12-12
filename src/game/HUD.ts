@@ -154,20 +154,13 @@ export function tutorialPlacementRight(race: Box, lap: Box, map: Box): { left: n
 }
 
 /**
- * An element's layout box in the viewport (its offsets up to `root`, plus `root`'s rectangle): unlike its bounding
+ * A child of the race layer (positioned, so its offset parent) in viewport px, from its layout: unlike its bounding
  * rectangle, a transform (the position box's pop on an overtake) does not move it.
  */
-function layoutBox(e: HTMLElement, root: HTMLElement, rootRect: Box): Box {
-  let x = 0;
-  let y = 0;
-  let n: HTMLElement | null = e;
-  while (n && n !== root) {
-    x += n.offsetLeft;
-    y += n.offsetTop;
-    n = n.offsetParent as HTMLElement | null;
-  }
-  if (n !== root) return e.getBoundingClientRect();
-  return { left: rootRect.left + x, top: rootRect.top + y, right: rootRect.left + x + e.offsetWidth, bottom: rootRect.top + y + e.offsetHeight };
+function layoutBox(e: HTMLElement, race: Box): Box {
+  const left = race.left + e.offsetLeft;
+  const top = race.top + e.offsetTop;
+  return { left, top, right: left + e.offsetWidth, bottom: top + e.offsetHeight };
 }
 
 /** The index of the first slot that shares no pixel with any obstacle (0 when every slot meets one). */
@@ -688,13 +681,13 @@ export class HUD implements IHUD {
     if (typeof race.getBoundingClientRect !== 'function') return;
     const r = race.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) return;
-    const lap = layoutBox(this.lapBoxEl, race, r);
+    const lap = layoutBox(this.lapBoxEl, r);
     let chipsTop = lap.bottom - r.top + TUTORIAL_GAP;
     // The chips stay inside the lap box's width, so the prompt beside it never meets them.
-    race.style.setProperty('--chips-w', `${Math.floor(lap.right - lap.left)}px`);
+    race.style.setProperty('--chips-w', `${this.lapBoxEl.offsetWidth}px`);
     const t = this.tutorialEl;
     if (t && !t.hidden) {
-      const slots = [tutorialPlacement(r, layoutBox(this.posEl, race, r), lap), tutorialPlacementRight(r, lap, layoutBox(this.mapBoxEl, race, r))];
+      const slots = [tutorialPlacement(r, layoutBox(this.posEl, r), lap), tutorialPlacementRight(r, lap, layoutBox(this.mapBoxEl, r))];
       const set = (p: (typeof slots)[number]) => {
         t.style.setProperty('--tut-left', `${Math.round(p.left)}px`);
         t.style.setProperty('--tut-top', `${Math.round(p.top)}px`);

@@ -146,11 +146,10 @@ export function wallImpact(k: number, seed: number, zap: boolean, sr: number): F
   if (zap) {
     const lp = new Biquad(sr);
     lp.set('lowpass', 2500, 1.2);
-    const i0 = Math.ceil(0.015 * sr);
-    const t0 = i0 / sr - 0.015;
+    // It starts 15 ms in (on the next sample: under 3e-4 of its envelope early).
     const dSlide = decay(0.07);
     const dZap = decay(0.09);
-    for (let i = i0, ph = 0, slide = Math.exp(-t0 / 0.07), env = Math.exp(-t0 / 0.09) * 0.12 * (0.4 + 0.6 * k); i < b.length; i++) {
+    for (let i = Math.ceil(0.015 * sr), ph = 0, slide = 1, env = 0.12 * (0.4 + 0.6 * k); i < b.length; i++) {
       ph += (200 + 900 * slide) / sr;
       b[i] += lp.run(ph % 1 < 0.5 ? 1 : -1) * env;
       slide *= dSlide;
