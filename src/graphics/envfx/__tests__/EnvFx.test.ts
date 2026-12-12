@@ -99,3 +99,22 @@ describe('EnvFx on Neon Bay (IMPLEMENTATION §X2)', () => {
     expect((rail.material as THREE.MeshStandardMaterial).roughness).toBe(railRough);
   });
 });
+
+describe('EnvFx: the weather slants with a gust and returns to the world own wind (IMPLEMENTATION §X4)', () => {
+  it('Tempest Spire: after a gust the rain keeps its base slant (not still air)', () => {
+    const t = createTheme('tempest-spire', createFogUniforms(0, 0.001));
+    const { api } = host();
+    const fx = new EnvFx(api);
+    fx.setWorld({ spec: t.envfx!, leftNeon: 0x8a5cff, rightNeon: 0x2be0c8, sunDirection: t.sunDirection });
+    fx.build(trackFromSource({ kind: 'authored', def: TRACK_DEFS['tempest-spire'] }), null);
+    const weather = fx.group.children.find((c) => c.name.startsWith('weather')) as THREE.Mesh;
+    const vel = (weather.material as THREE.ShaderMaterial).uniforms.uVel.value as THREE.Vector3;
+    const [bx, bz] = t.envfx!.weather!.wind;
+    expect([vel.x, vel.z]).toEqual([bx, bz]);
+    fx.setWeatherWind(18, -4);
+    expect([vel.x, vel.z]).toEqual([18, -4]);
+    fx.resetWeatherWind();
+    expect([vel.x, vel.z]).toEqual([bx, bz]);
+    fx.dispose();
+  });
+});

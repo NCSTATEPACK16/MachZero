@@ -75,6 +75,41 @@ class PropBuilder(C.MeshBuilder):
         return obj
 
 
+def done_by_role(pb, collection=None):
+    """
+    Finish a PropBuilder as an empty named after the prop with one child mesh per role. Blender 5.2's glTF exporter
+    writes COLOR_0 only for a mesh's first material (the others come out white), so a prop whose baked colours matter
+    on every role is split this way (Cinder Forge). The runtime instances the whole subtree either way.
+    """
+    bm = pb.bm
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    # Read the colours before adding the layer: adding it rebuilds the elements, so the dict's keys no longer match.
+    colors = [pb.colors.get(v, (1, 1, 1)) for v in bm.verts]
+    layer = bm.verts.layers.float_color.new("COLOR_0")
+    for v, c in zip(bm.verts, colors):
+        v[layer] = (c[0], c[1], c[2], 1.0)
+    coll = collection or bpy.context.scene.collection
+    root = bpy.data.objects.new(pb.name, None)
+    coll.objects.link(root)
+    for i, role in enumerate(pb.roles):
+        part = bm.copy()
+        bmesh.ops.delete(part, geom=[f for f in part.faces if f.material_index != i], context="FACES")
+        for f in part.faces:
+            f.material_index = 0
+        mesh = bpy.data.meshes.new(f"{pb.name}_{role}")
+        part.to_mesh(mesh)
+        part.free()
+        mesh.materials.append(C.material(role))
+        k = mesh.color_attributes.find("COLOR_0")
+        mesh.color_attributes.active_color_index = k
+        mesh.color_attributes.render_color_index = k
+        obj = bpy.data.objects.new(mesh.name, mesh)
+        coll.objects.link(obj)
+        obj.parent = root
+    bm.free()
+    return root
+
+
 def frustum(pb, lower, upper, z0, z1, role, color, cap_bottom=False, cap_top=True, rows=1, rng=None, wobble=0.0):
     """
     Side wall between two outlines (same point count, counter-clockwise from above) at z0 and z1, split into
@@ -1024,13 +1059,431 @@ def build_orbital_ring(out_dir):
     ]
     export(out_dir, "orbital-ring", objs)
 
+# ---------------------------------------------------------------------------
+# Tempest Spire (IMPLEMENTATION §X4; assets/reference/worlds/tempest-spire/chosen.jpg)
+# ---------------------------------------------------------------------------
+
+def deco_stone(lo, hi):
+    """Storm-lit deco stone: a violet slate, darker at the foot of each block."""
+    return lambda x, y, z: lerp3((0.06, 0.05, 0.1), (0.15, 0.13, 0.22), min(1.0, max(0.0, (z - lo) / max(hi - lo, 1.0))))
+
+
+def window_strips(pb, w, d, z0, z1, n, role, width=1.2, proud=0.25, spread=0.8):
+    """`n` lit vertical window strips up each face of a w x d block (over `spread` of its width), `proud` m off the wall."""
+    def strip(x0, x1, y0, y1):
+        # An open tube: its end caps are too thin to see (8 triangles instead of a box's 12).
+        q = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+        frustum(pb, q, q, z0, z1, role, (1, 1, 1), cap_top=False)
+
+    for i in range(n):
+        t = (i + 0.5) / n - 0.5
+        x = t * w * spread
+        y = t * d * spread
+        strip(x - width / 2, x + width / 2, -d / 2 - proud, -d / 2)
+        strip(x - width / 2, x + width / 2, d / 2, d / 2 + proud)
+        strip(-w / 2 - proud, -w / 2, y - width / 2, y + width / 2)
+        strip(w / 2, w / 2 + proud, y - width / 2, y + width / 2)
+
+
+def corner_fins(pb, w, d, z0, z1, role, color, size=2.2):
+    """Pilasters: a fin up each corner of a w x d block, a little taller than it."""
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            cx, cy = sx * w / 2, sy * d / 2
+            box(pb, cx - size / 2, cx + size / 2, cy - size / 2, cy + size / 2, z0, z1 + 3.0, role, color)
+
+
+def build_deco_tower(name, seed, tiers, crown, spire, wings=None, fins=True):
+    """
+    Art-deco skyscraper rising out of the clouds: stepped setbacks (`tiers`: (width, depth, height) from the foot)
+    with lit window strips up every face, chrome pilaster fins at the corners (if `fins`), optional low side wings
+    ((width, depth, height)), a stepped glowing crown (`crown` steps tall) and a mast of `spire` m.
+    """
+    rng = random.Random(seed)
+    pb = PropBuilder(name)
+    z = 0.0
+    if wings:
+        ww, wd, wh = wings
+        for sx in (-1, 1):
+            x0, x1 = sorted((sx * tiers[0][0] / 2, sx * (tiers[0][0] / 2 + ww)))
+            box(pb, x0, x1, -wd / 2, wd / 2, 0, wh, "dark", deco_stone(0, wh))
+            frustum(pb, [(x0, -wd / 2 - 0.3), (x1, -wd / 2 - 0.3), (x1, wd / 2 + 0.3), (x0, wd / 2 + 0.3)], [(x0, -wd / 2 - 0.3), (x1, -wd / 2 - 0.3), (x1, wd / 2 + 0.3), (x0, wd / 2 + 0.3)], wh - 1.2, wh - 0.2, "neon", (1, 1, 1), cap_top=False)
+    for i, (w, d, h) in enumerate(tiers):
+        box(pb, -w / 2, w / 2, -d / 2, d / 2, z, z + h, "dark", deco_stone(z, z + h))
+        n = max(2, int(w // 9))
+        window_strips(pb, w, d, z + 3.0, z + h - 3.0, n, "neon", width=rng.uniform(0.9, 1.4))
+        if fins:
+            corner_fins(pb, w, d, z, z + h, "chrome", (1, 1, 1))
+        # A gold cornice at each setback.
+        frustum(pb, [(-w / 2 - 0.5, -d / 2 - 0.5), (w / 2 + 0.5, -d / 2 - 0.5), (w / 2 + 0.5, d / 2 + 0.5), (-w / 2 - 0.5, d / 2 + 0.5)], [(-w / 2 - 0.5, -d / 2 - 0.5), (w / 2 + 0.5, -d / 2 - 0.5), (w / 2 + 0.5, d / 2 + 0.5), (-w / 2 - 0.5, d / 2 + 0.5)], z + h - 1.0, z + h, "neon", (1, 1, 1), cap_top=False)
+        z += h
+    # Crown: glowing steps narrowing to the mast.
+    w, d, _ = tiers[-1]
+    for k in range(crown):
+        w *= 0.78
+        d *= 0.78
+        box(pb, -w / 2, w / 2, -d / 2, d / 2, z, z + 4.0, "neon", (1, 1, 1))
+        box(pb, -w / 2 + 0.6, w / 2 - 0.6, -d / 2 + 0.6, d / 2 - 0.6, z + 4.0, z + 6.0, "dark", (0.08, 0.07, 0.12))
+        z += 6.0
+    frustum(pb, ring(0, 0, 1.6, 6), ring(0, 0, 0.3, 6), z, z + spire, "chrome" if fins else "dark", (1, 1, 1) if fins else (0.1, 0.1, 0.14))
+    box(pb, -0.9, 0.9, -0.9, 0.9, z + spire * 0.82, z + spire * 0.82 + 1.8, "neon", (1, 1, 1))
+    return pb.done()
+
+
+def strut(pb, a, b, t, role, color):
+    """A square member of half-width t from point a to point b (b above a)."""
+    sq = lambda c: [(c[0] - t, c[1] - t), (c[0] + t, c[1] - t), (c[0] + t, c[1] + t), (c[0] - t, c[1] + t)]  # noqa: E731
+    frustum(pb, sq(a), sq(b), a[2], b[2], role, color, cap_top=False)
+
+
+def build_lightning_rod(name):
+    """
+    Lightning-rod mast, 130 m tall: a splayed lattice tower (four legs, X-braces, crossbars) on a plinth, a gold
+    collar, a stack of chrome insulator discs and a spike with a glowing tip (the strike point).
+    """
+    pb = PropBuilder(name)
+    lat = (0.05, 0.05, 0.08)
+    box(pb, -9, 9, -9, 9, 0, 3, "dark", (0.07, 0.06, 0.1))
+    top, foot, h = 2.6, 8.0, 70.0
+    half = lambda z: foot + (top - foot) * (z - 3.0) / (h - 3.0)  # noqa: E731
+    corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    for (sx, sy) in corners:
+        strut(pb, (sx * foot, sy * foot, 3.0), (sx * top, sy * top, h), 0.55, "dark", lat)
+    levels = [3.0, 14.0, 26.0, 37.0, 47.0, 56.0, 64.0, h]
+    for i in range(len(levels) - 1):
+        z0, z1 = levels[i], levels[i + 1]
+        r0, r1 = half(z0), half(z1)
+        for k in range(4):
+            (ax, ay), (bx, by) = corners[k], corners[(k + 1) % 4]
+            # One diagonal per face per bay, alternating, so the faces read as X-bracing up the tower.
+            if (i + k) % 2:
+                strut(pb, (ax * r0, ay * r0, z0), (bx * r1, by * r1, z1), 0.3, "dark", lat)
+            else:
+                strut(pb, (bx * r0, by * r0, z0), (ax * r1, ay * r1, z1), 0.3, "dark", lat)
+        r = r1
+        frustum(pb, [(-r, -r), (r, -r), (r, r), (-r, r)], [(-r, -r), (r, -r), (r, r), (-r, r)], z1 - 0.5, z1 + 0.5, "dark", lat, cap_top=False)
+    # Gold collar, then the insulator stack.
+    frustum(pb, ring(0, 0, 3.4, 8), ring(0, 0, 3.4, 8), h, h + 2.0, "neon", (1, 1, 1), cap_bottom=True)
+    frustum(pb, ring(0, 0, 1.3, 8), ring(0, 0, 1.0, 8), h + 2.0, 114.0, "dark", (0.1, 0.1, 0.14), cap_top=False)
+    z = h + 4.0
+    while z < 112.0:
+        frustum(pb, ring(0, 0, 4.2, 10), ring(0, 0, 2.0, 10), z, z + 1.4, "chrome", (1, 1, 1), cap_bottom=True)
+        z += 3.4
+    frustum(pb, ring(0, 0, 2.6, 8), ring(0, 0, 2.6, 8), 114.0, 115.5, "neon", (1, 1, 1), cap_bottom=True)
+    frustum(pb, ring(0, 0, 0.9, 6), ring(0, 0, 0.25, 6), 115.5, 127.0, "chrome", (1, 1, 1), cap_top=False)
+    frustum(pb, ring(0, 0, 0.9, 6), ring(0, 0, 0.05, 6), 126.5, 130.0, "neon", (1, 1, 1), cap_bottom=True)
+    return pb.done()
+
+
+# Searchlight lamp heads, in Blender coordinates (x, y, z): the theme aims its beams from them (graphics/themes/
+# tempestSpire.ts SEARCHLIGHT_LAMPS, in glTF axes: x, z, -y).
+SEARCHLIGHT_LAMPS = ((29.0, -6.5, 95.0), (29.0, 6.5, 95.0))
+
+
+def build_searchlight(name):
+    """
+    Searchlight platform: a stepped deco pier rising from the clouds, its deck 90 m up cantilevered out on trussed
+    brackets, gold railing trim, and two lamp heads at the end of the cantilever.
+    """
+    pb = PropBuilder(name)
+    box(pb, -11, 11, -11, 11, 0, 40, "dark", deco_stone(0, 40))
+    box(pb, -9, 9, -9, 9, 40, 72, "dark", deco_stone(40, 72))
+    box(pb, -10, 10, -10, 10, 72, 88, "dark", deco_stone(72, 88))
+    window_strips(pb, 18, 18, 44, 68, 3, "neon", width=1.0)
+    window_strips(pb, 22, 22, 6, 36, 4, "neon", width=1.0)
+    for z in (40.0, 72.0):
+        frustum(pb, [(-11.5, -11.5), (11.5, -11.5), (11.5, 11.5), (-11.5, 11.5)], [(-11.5, -11.5), (11.5, -11.5), (11.5, 11.5), (-11.5, 11.5)], z - 0.8, z, "neon", (1, 1, 1), cap_top=False)
+    # Deck and its gold edge.
+    box(pb, -12, 36, -12, 12, 88, 90, "dark", (0.1, 0.09, 0.15))
+    frustum(pb, [(-12.3, -12.3), (36.3, -12.3), (36.3, 12.3), (-12.3, 12.3)], [(-12.3, -12.3), (36.3, -12.3), (36.3, 12.3), (-12.3, 12.3)], 88.2, 89.0, "neon", (1, 1, 1), cap_top=False)
+    # Railing: posts and a top rail round the cantilever.
+    for x in range(-10, 37, 6):
+        for y in (-11.6, 11.6):
+            box(pb, x - 0.2, x + 0.2, y - 0.2, y + 0.2, 90, 92, "dark", (0.12, 0.11, 0.16))
+    for y in (-11.6, 11.6):
+        box(pb, -12, 36, y - 0.25, y + 0.25, 92, 92.5, "neon", (1, 1, 1))
+    box(pb, 35.5, 36, -11.6, 11.6, 92, 92.5, "neon", (1, 1, 1))
+    # Brackets under the cantilever: a diagonal and a vertical-ish strut each side.
+    for y in (-8.0, 8.0):
+        strut(pb, (10.5, y, 58.0), (34.0, y, 88.0), 0.9, "dark", (0.07, 0.06, 0.1))
+        strut(pb, (10.5, y, 74.0), (22.0, y, 88.0), 0.7, "dark", (0.07, 0.06, 0.1))
+    # Lamp heads: a big dark drum on a pedestal with a glowing lens, tilted up and out.
+    for (lx, ly, lz) in SEARCHLIGHT_LAMPS:
+        box(pb, lx - 2.2, lx + 2.2, ly - 2.2, ly + 2.2, 90, lz - 2.5, "dark", (0.1, 0.1, 0.14))
+        frustum(pb, ring(lx - 1.0, ly, 3.2, 12), ring(lx + 1.2, ly, 3.6, 12), lz - 2.5, lz + 2.5, "dark", (0.08, 0.08, 0.12), cap_bottom=True, cap_top=False)
+        frustum(pb, ring(lx + 1.2, ly, 3.3, 12), ring(lx + 1.2, ly, 3.3, 12), lz + 2.5, lz + 3.0, "neon", (1, 1, 1))
+    return pb.done()
+
+
+def build_tempest_spire(out_dir):
+    C.reset_scene()
+    objs = [
+        build_deco_tower("deco_0", 503, [(56, 44, 110), (44, 36, 70), (32, 27, 55), (22, 19, 35)], 3, 30, wings=(8, 30, 60)),
+        build_deco_tower("deco_1", 509, [(36, 36, 120), (28, 28, 80), (20, 20, 40)], 3, 26, fins=False),
+        build_lightning_rod("rod_0"),
+        build_searchlight("searchlight_0"),
+    ]
+    export(out_dir, "tempest-spire", objs)
+
+
+# ---------------------------------------------------------------------------
+# Cinder Forge (IMPLEMENTATION §X5; assets/reference/worlds/cinder-forge/chosen.jpg)
+# ---------------------------------------------------------------------------
+
+# Baked colours (linear RGB). The theme's neon material multiplies the baked colour, so one neon mesh carries both
+# the molten orange and the smelters' cobalt bands.
+MOLTEN = (1.0, 0.42, 0.06)
+MOLTEN_HOT = (1.0, 0.78, 0.25)
+COBALT = (0.12, 0.36, 1.0)
+STEEL = (0.62, 0.62, 0.66)
+STEEL_DARK = (0.32, 0.32, 0.36)
+
+
+def basalt(seed, glow_to=10.0):
+    """Basalt: near-black with a little warmth, faceted per vertex, lit red-orange at the foot by the lava."""
+    rng = random.Random(seed)
+
+    def f(x, y, z):
+        k = rng.uniform(0.0, 1.0)
+        rock = lerp3((0.035, 0.03, 0.03), (0.085, 0.07, 0.065), k)
+        glow = max(0.0, 1.0 - z / glow_to) if glow_to > 0 else 0.0
+        return lerp3(rock, (0.32, 0.08, 0.02), glow * 0.8)
+
+    return f
+
+
+def steel(lo, hi, base=STEEL):
+    """Chrome steel, a little warmer and darker toward the foot (the lava's light, the soot)."""
+    return lambda x, y, z: lerp3(lerp3(base, (0.5, 0.36, 0.3), 0.35), base, min(1.0, max(0.0, (z - lo) / max(hi - lo, 1.0))))
+
+
+def tube(pb, a, b, r0, r1, n, role, color, cap0=False, cap1=False):
+    """A tapered tube of n sides from point a (radius r0) to point b (radius r1), along any axis."""
+    ax = [b[k] - a[k] for k in range(3)]
+    ln = math.sqrt(sum(c * c for c in ax)) or 1.0
+    ax = [c / ln for c in ax]
+    h = (0.0, 0.0, 1.0) if abs(ax[2]) < 0.9 else (1.0, 0.0, 0.0)
+    u = (ax[1] * h[2] - ax[2] * h[1], ax[2] * h[0] - ax[0] * h[2], ax[0] * h[1] - ax[1] * h[0])
+    ul = math.sqrt(sum(c * c for c in u))
+    u = [c / ul for c in u]
+    v = (ax[1] * u[2] - ax[2] * u[1], ax[2] * u[0] - ax[0] * u[2], ax[0] * u[1] - ax[1] * u[0])
+    verts = []
+    for (p, r) in ((a, r0), (b, r1)):
+        for i in range(n):
+            t = i / n * math.tau
+            c, s = math.cos(t) * r, math.sin(t) * r
+            verts.append((p[0] + u[0] * c + v[0] * s, p[1] + u[1] * c + v[1] * s, p[2] + u[2] * c + v[2] * s))
+    faces = [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+    if cap0:
+        faces.append(tuple(range(n - 1, -1, -1)))
+    if cap1:
+        faces.append(tuple(range(n, 2 * n)))
+    pb.add(verts, faces, role, color)
+
+
+def vein(pb, pts, r, role, color):
+    """A glowing crack: a chain of thin four-sided tubes through `pts`."""
+    for i in range(len(pts) - 1):
+        tube(pb, pts[i], pts[i + 1], r, r * 0.85, 4, role, color)
+
+
+def build_smelter(name):
+    """
+    Smelter tower (the concept sheet's left prop): a basalt-and-iron plinth standing in the lava, a chrome body
+    with a cobalt band and a glowing grate, a narrower upper stage with its own band, a capped chimney, pipes
+    climbing the sides and two more running down into the lava. 106 m tall.
+    """
+    pb = PropBuilder(name)
+    plinth = ring(0, 0, 22, 8, phase=math.pi / 8)
+    frustum(pb, plinth, scale_outline(plinth, 0.92), 0, 14, "dark", basalt(811, 12.0), rows=2, cap_bottom=False)
+    frustum(pb, ring(0, 0, 16.5, 14), ring(0, 0, 14, 14), 14, 22, "chrome", steel(14, 22, STEEL_DARK), cap_top=False)
+    frustum(pb, ring(0, 0, 13, 14), ring(0, 0, 13, 14), 22, 62, "chrome", steel(22, 62), rows=2, cap_top=False)
+    frustum(pb, ring(0, 0, 13.7, 14), ring(0, 0, 13.7, 14), 55.5, 58.5, "neon", COBALT, cap_top=False)
+    frustum(pb, ring(0, 0, 13, 14), ring(0, 0, 8, 14), 62, 70, "chrome", steel(60, 70), cap_top=False)
+    frustum(pb, ring(0, 0, 8, 12), ring(0, 0, 8, 12), 70, 88, "chrome", steel(70, 88), cap_top=False)
+    frustum(pb, ring(0, 0, 8.6, 12), ring(0, 0, 8.6, 12), 83.5, 85.5, "neon", COBALT, cap_top=False)
+    frustum(pb, ring(0, 0, 9.6, 12), ring(0, 0, 9.6, 12), 88, 91, "chrome", steel(0, 1, STEEL_DARK), cap_bottom=True)
+    frustum(pb, ring(0, 0, 4.8, 10), ring(0, 0, 4.4, 10), 91, 104, "chrome", steel(91, 104), cap_top=False)
+    frustum(pb, ring(0, 0, 5.4, 10), ring(0, 0, 5.4, 10), 104, 106, "dark", (0.05, 0.045, 0.045), cap_bottom=True)
+    # The glowing grate on the body's +x face, with dark bars across it.
+    box(pb, 11.6, 13.4, -5.5, 5.5, 30, 45, "neon", MOLTEN)
+    for y in (-3.6, -1.2, 1.2, 3.6):
+        box(pb, 13.2, 14.2, y - 0.5, y + 0.5, 29.5, 45.5, "dark", (0.05, 0.045, 0.045))
+    box(pb, 12.6, 14.4, -6.5, 6.5, 45.5, 47, "chrome", STEEL_DARK)
+    # Pipes up the sides, elbowed into the body near the top and the foot.
+    for k in range(4):
+        a = math.pi / 4 + k * math.pi / 2
+        c, s = math.cos(a), math.sin(a)
+        tube(pb, (c * 17, s * 17, 14), (c * 17, s * 17, 68), 1.6, 1.6, 8, "chrome", steel(14, 68, STEEL_DARK), cap1=True)
+        tube(pb, (c * 12.5, s * 12.5, 66.5), (c * 17, s * 17, 66.5), 1.4, 1.4, 8, "chrome", STEEL_DARK)
+        tube(pb, (c * 13, s * 13, 19), (c * 17, s * 17, 19), 1.4, 1.4, 8, "chrome", STEEL_DARK)
+    # Two pipes down into the lava (the concept's bent feet).
+    for a in (math.pi * 0.5, math.pi * 1.5):
+        c, s = math.cos(a), math.sin(a)
+        tube(pb, (c * 13, s * 13, 27), (c * 19.5, s * 19.5, 27), 1.5, 1.5, 8, "chrome", STEEL_DARK)
+        tube(pb, (c * 19.5, s * 19.5, 28.5), (c * 19.5, s * 19.5, 0), 1.5, 1.5, 8, "chrome", steel(0, 28, STEEL_DARK), cap0=True)
+    return done_by_role(pb)
+
+
+def build_gantry(name):
+    """
+    Crucible gantry (the concept sheet's middle prop): two trussed A-frames under a steel beam; a ladle hangs from
+    the beam on trunnions, tipped toward +x, and pours a molten stream into a splash at its feet. A gear wheel on one
+    frame, a pulley on the other. 64 m tall.
+    """
+    pb = PropBuilder(name)
+    frame = steel(0, 64, STEEL_DARK)
+    for y in (-18.0, 18.0):
+        for sx in (-1, 1):
+            strut(pb, (sx * 14.0, y, 0.0), (sx * 3.2, y, 58.0), 0.9, "chrome", frame)
+        # Ties and X-braces between the two legs of the A.
+        for (z0, z1) in ((6.0, 22.0), (22.0, 38.0), (38.0, 52.0)):
+            w0 = 14.0 - 10.8 * z0 / 58.0
+            w1 = 14.0 - 10.8 * z1 / 58.0
+            tube(pb, (-w0, y, z0), (w1, y, z1), 0.45, 0.45, 4, "chrome", frame)
+            tube(pb, (w0, y, z0), (-w1, y, z1), 0.45, 0.45, 4, "chrome", frame)
+            tube(pb, (-w1, y, z1), (w1, y, z1), 0.5, 0.5, 4, "chrome", frame)
+        box(pb, -15.5, 15.5, y - 2.5, y + 2.5, 0, 2.5, "chrome", STEEL_DARK)
+    box(pb, -3.2, 3.2, -24, 24, 58, 64, "chrome", steel(58, 64, STEEL_DARK))
+    # Gear (toothed) on the -y frame, pulley on the +y frame: discs across the beam's axis.
+    gear = [(math.cos(i / 24 * math.tau) * (7.0 if i % 2 else 6.0), 44 + math.sin(i / 24 * math.tau) * (7.0 if i % 2 else 6.0)) for i in range(24)]
+    slab(pb, [(x + 9.5, z) for (x, z) in gear], -21.5, -19.8, "chrome", STEEL)
+    pulley = [(math.cos(i / 14 * math.tau) * 4.8 - 9.0, 50 + math.sin(i / 14 * math.tau) * 4.8) for i in range(14)]
+    slab(pb, pulley, 19.8, 21.6, "chrome", STEEL)
+    tube(pb, (-9.0, 18.0, 50.0), (-9.0, 22.0, 50.0), 1.3, 1.3, 6, "chrome", STEEL_DARK)
+    # Hangers from the beam to the trunnions.
+    for y in (-11.0, 11.0):
+        strut(pb, (0.0, y, 30.0), (0.0, y, 58.0), 0.6, "chrome", frame)
+        tube(pb, (0.0, y * 0.72, 30.0), (0.0, y, 30.0), 1.2, 1.2, 6, "chrome", STEEL_DARK)
+    # The ladle, tipped 40° toward +x about the beam's axis, its molten surface glowing.
+    th = math.radians(40.0)
+    ax = (math.sin(th), 0.0, math.cos(th))
+    c = (0.0, 0.0, 30.0)
+    bot = tuple(c[k] - ax[k] * 6.5 for k in range(3))
+    top = tuple(c[k] + ax[k] * 6.0 for k in range(3))
+    tube(pb, bot, top, 6.6, 8.6, 14, "chrome", steel(18, 40), cap0=True)
+    lip_in = tuple(c[k] + ax[k] * 5.2 for k in range(3))
+    tube(pb, lip_in, top, 8.0, 8.4, 14, "neon", MOLTEN_HOT, cap0=True)
+    tube(pb, top, tuple(top[k] + ax[k] * 1.2 for k in range(3)), 8.9, 8.9, 14, "chrome", STEEL)
+    # The pour: from the low side of the lip down to a splash in the lava.
+    perp = (math.cos(th), 0.0, -math.sin(th))
+    lip = tuple(top[k] + perp[k] * 8.6 for k in range(3))
+    mid = (lip[0] + 1.6, 0.0, lip[2] * 0.5)
+    tube(pb, lip, mid, 1.8, 2.3, 8, "neon", MOLTEN_HOT)
+    tube(pb, mid, (lip[0] + 2.0, 0.0, 1.0), 2.3, 2.8, 8, "neon", MOLTEN)
+    frustum(pb, ring(lip[0] + 2.0, 0.0, 6.0, 10), ring(lip[0] + 2.0, 0.0, 2.6, 10), 0.0, 2.0, "neon", MOLTEN)
+    return done_by_role(pb)
+
+
+def build_crag(name, seed, height):
+    """
+    Lava rock spire (the concept sheet's right prop): a broad, jagged basalt spire with three smaller spikes round its
+    foot and glowing lava cracks zig-zagging down two of its faces into pools.
+    """
+    rng = random.Random(seed)
+    pb = PropBuilder(name)
+    col = basalt(seed, 16.0)
+    n = 7
+    faces = (0, 3)
+    cracks = [[] for _ in faces]
+    z = 0.0
+    r = height * 0.27
+    cur = ring(0, 0, r, n, rng, 0.24)
+    segs = 6
+    for i in range(segs):
+        h = height / segs
+        s = rng.uniform(0.7, 0.86) if i < segs - 1 else 0.1
+        nxt = scale_outline(cur, s)
+        off = (rng.uniform(-0.12, 0.12) * r, rng.uniform(-0.12, 0.12) * r)
+        nxt = [(x + off[0], y + off[1]) for (x, y) in nxt]
+        frustum(pb, cur, nxt, z, z + h, "dark", col, cap_bottom=False, cap_top=(i == segs - 1))
+        # Each crack follows its face, wandering across it from one level to the next, just proud of the rock.
+        for crack, f0 in zip(cracks, faces):
+            for (pts, zz) in ((cur, z), (nxt, z + h)) if i == 0 else ((nxt, z + h),):
+                px, py = pts[f0]
+                qx, qy = pts[(f0 + 1) % n]
+                t = 0.3 if len(crack) % 2 else 0.7
+                ex, ey = px + (qx - px) * t, py + (qy - py) * t
+                cx, cy = sum(p[0] for p in pts) / n, sum(p[1] for p in pts) / n
+                l = math.hypot(ex - cx, ey - cy) or 1.0
+                crack.append((ex + (ex - cx) / l * 0.6, ey + (ey - cy) / l * 0.6, zz))
+        cur, z = nxt, z + h
+    for crack in cracks:
+        vein(pb, crack[:-2], 1.3, "neon", MOLTEN)
+    # Smaller spikes round the foot.
+    a = rng.uniform(0, math.tau)
+    for k in range(3):
+        a += rng.uniform(1.6, 2.4)
+        cx, cy = math.cos(a) * r * 0.95, math.sin(a) * r * 0.95
+        hh = height * rng.uniform(0.22, 0.38)
+        base = ring(cx, cy, r * rng.uniform(0.35, 0.5), 5, rng, 0.2)
+        mid = scale_outline(base, 0.55, cx, cy)
+        frustum(pb, base, mid, 0, hh * 0.6, "dark", col)
+        frustum(pb, mid, scale_outline(mid, 0.1, cx, cy), hh * 0.6, hh, "dark", col)
+    # The pools at the foot, where the cracks run out.
+    for crack in cracks:
+        fx, fy, _ = crack[0]
+        frustum(pb, ring(fx * 1.06, fy * 1.06, 6.0, 8), ring(fx * 1.06, fy * 1.06, 4.0, 8), 0.0, 1.2, "neon", MOLTEN)
+    return done_by_role(pb)
+
+
+def build_cliff(name, seed, radius, height):
+    """
+    Basalt bluff of the crater rim (the concept's rock flanks beside the road): a broad columnar block with a ledge,
+    flat-topped, its faces split by glowing lava veins. The theme stretches it so its top sits just under the deck.
+    """
+    rng = random.Random(seed)
+    pb = PropBuilder(name)
+    col = basalt(seed, 22.0)
+    n = 11
+    base = ring(0, 0, radius, n, rng, 0.16, rng.uniform(0, math.tau))
+    h0 = height * 0.62
+    mid = scale_outline(base, 0.9)
+    frustum(pb, base, mid, 0, h0, "dark", col, rows=4, rng=rng, wobble=0.04)
+    ledge = scale_outline(mid, 0.72)
+    ledge = [(x + radius * 0.08, y) for (x, y) in ledge]
+    frustum(pb, mid, ledge, h0, h0 + 0.01, "dark", col, cap_top=False)
+    frustum(pb, ledge, scale_outline(ledge, 0.88, radius * 0.08, 0), h0, height, "dark", col, rows=2, rng=rng, wobble=0.05)
+    # Broken columns on the top, so the rim's edge is ragged against the sky.
+    for k in range(4):
+        a = rng.uniform(0, math.tau)
+        rr = rng.uniform(0.25, 0.5) * radius
+        cx, cy = radius * 0.08 + math.cos(a) * rr, math.sin(a) * rr
+        hh = rng.uniform(5.0, 12.0)
+        blk = ring(cx, cy, rng.uniform(4.0, 7.0), 5, rng, 0.2)
+        frustum(pb, blk, scale_outline(blk, 0.6, cx, cy), height - 1.0, height - 1.0 + hh, "dark", col)
+    # Veins down two faces of the lower block, from the ledge to the foot.
+    for k in (0, n // 2):
+        (ax_, ay_), (bx_, by_) = base[k], base[(k + 1) % n]
+        pts = []
+        for j in range(6):
+            t = j / 5
+            f = 0.35 + 0.3 * (j % 2)
+            s = 1.0 - 0.1 * (1.0 - t)  # the wall leans in as it rises
+            x = (ax_ + (bx_ - ax_) * f) * (s + 0.02)
+            y = (ay_ + (by_ - ay_) * f) * (s + 0.02)
+            pts.append((x, y, h0 * (1.0 - t) * 0.95))
+        vein(pb, pts, 1.1, "neon", MOLTEN)
+    return done_by_role(pb)
+
+
+def build_cinder_forge(out_dir):
+    C.reset_scene()
+    objs = [
+        build_smelter("smelter_0"),
+        build_gantry("gantry_0"),
+        build_crag("crag_0", 709, 70.0),
+        build_cliff("cliff_0", 719, 42.0, 150.0),
+    ]
+    export(out_dir, "cinder-forge", objs)
+
 
 # ---------------------------------------------------------------------------
 
 
 def export(out_dir, world, objs):
     path = os.path.join(out_dir, world, "props.glb")
-    tris = {o.name: C.triangle_count(o) for o in objs}
+    tris = {o.name: sum(C.triangle_count(c) for c in (o, *o.children) if c.type == "MESH") for o in objs}
     export_objs = list(objs)
     for o in objs:
         export_objs.extend(o.children)
@@ -1038,7 +1491,7 @@ def export(out_dir, world, objs):
     print(f"[props] {world}: {sum(tris.values())} tris {tris} -> {path}")
 
 
-WORLDS = {"sunset-mesa": build_sunset_mesa, "neon-bay": build_neon_bay, "cryo-station": build_cryo_station, "jade-ruins": build_jade_ruins, "orbital-ring": build_orbital_ring}
+WORLDS = {"sunset-mesa": build_sunset_mesa, "neon-bay": build_neon_bay, "cryo-station": build_cryo_station, "jade-ruins": build_jade_ruins, "orbital-ring": build_orbital_ring, "tempest-spire": build_tempest_spire, "cinder-forge": build_cinder_forge}
 
 
 def main():

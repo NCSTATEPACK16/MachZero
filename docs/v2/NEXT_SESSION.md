@@ -1,15 +1,56 @@
-# Next-session brief: MachZero (2.0 live, iOS 1.1.0; M6 audio done: M6a–M6d merged, #57 on 2026-12-01; the Garage redesign "Hangar Bay" is built: G1 #59, G2 #60, G3 steps 1–4 #61, step 5 (`hangar` on, the flag and the old garage removed) #62; the owner's device gates close §G; the scenery pass on the five 2.0 worlds is built (SPEC §14, IMPLEMENTATION §S, branch `v2/s-scenery`), waiting on the owner's look approval and device gate; the X4 Tempest Spire look built (#66), waiting on the owner; beta feedback (SPEC §15, IMPLEMENTATION §BF) approved 2026-12-11, not built; next: the X5 and X6 world looks, then §BF)
+# Next-session brief: MachZero (2.0 live, iOS 1.1.0; M6 audio done: M6a–M6d merged, #57 on 2026-12-01; the Garage redesign "Hangar Bay" is built: G1 #59, G2 #60, G3 steps 1–4 #61, step 5 (`hangar` on, the flag and the old garage removed) #62; the owner's device gates close §G; the scenery pass on the five 2.0 worlds is built (SPEC §14, IMPLEMENTATION §S, branch `v2/s-scenery`), waiting on the owner's look approval and device gate; the X4 Tempest Spire and X5 Cinder Forge looks are built (#66, which carries #68), waiting on the owner; beta feedback (SPEC §15, IMPLEMENTATION §BF) approved 2026-12-11, not built; next: §BF, then the X6 look)
 
 **MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is merged** (#56, 2026-11-29, its listening checklist blank: M6d's PR carries the listening approval of the whole sound set). **M6d is merged** (#57, 2026-12-01): the engine voices, the rivals, the ambience, the crowd, the echo, the mix, the meter; `music` removed as a flag with v1's graph. **M6 is done.** **The Garage redesign is specified** (layout A "Hangar Bay": SPEC §13, IMPLEMENTATION §G, 2026-12-07). **G1 is merged** (#59). **G2 merged into G1's branch** (#60), so it reaches `main` with G3's PR. **G3 steps 1–4 are built** (the accent lines), waiting on the owner's approvals; **next: G3 step 5** (`hangar` on and the old garage removed), after them. The 2.1 prompt at the bottom of this file continues the world looks.
 
-## Beta feedback approved; next, the new racetracks' looks (2026-12-11)
+## X5 look built: Cinder Forge (2026-12-12, branch `v2/x5-cinder-look`, stacked on the X4 look's PR)
+
+- **What:** the real look replaces the placeholder (IMPLEMENTATION §X5 "As built: the look"). From the owner's concept (`assets/reference/worlds/cinder-forge/chosen.jpg`):
+  - a smoke sky lit orange from beneath, with plumes beyond the crater;
+  - a lava floor 30–146 m under the road: a basalt crust with glowing cracks, slow rivers, a river under the jump and one by the Plunge's floor;
+  - crater walls round the track, with lava falls;
+  - 14 chrome smelter towers with cobalt bands and molten grates, 8 crucible gantries pouring molten metal, 72 lava rock spires, 19 basalt bluffs on the rim;
+  - embers rising, heat shimmer, a red fog on the lava, sparks behind ships, 3 gantries drifting round the crater floor, light shafts through the smoke.
+- **The Plunge is kept clear:** every prop stands 40 m off it, past its footprint (the test holds it).
+- **Cost:**
+  - draw calls: High 149 → 167 in a race (12 for the world, 5 for the effects);
+  - triangles: High 151k → 205k, Low 120k → 138k;
+  - `props.glb`: 44.8 KB;
+  - app JS: +3.7 KB gzip (the `looks` line: +6.6 KB for X4 and X5).
+- **Found on the way:** Blender 5.2's glTF exporter writes vertex colours only for a mesh's first material. The Cinder Forge props export one child mesh per role (`done_by_role` in `build_props.py`); use it for X6's props too.
+- **Waiting on the owner:**
+  - **the look:** shots in `docs/v2/shots/x5/` against `chosen.jpg`, and a race on Cinder Forge on a device (`VITE_FEATURES=expansion` build);
+  - **the device gate:** 60 fps on the iPhone and the iPad, with p95 no more than 1 ms above the build before. If it misses, the levers are the far spires and the smelters out on the lava.
+- **Next:** X6 Abyss Line's look (same pattern).
+
+## X4 look built: Tempest Spire (2026-12-11, branch `v2/x4-tempest-look`, PR into `main`)
+
+- **What:** the real look replaces the placeholder (IMPLEMENTATION §X4 "As built: the look"). From the owner's concept (`assets/reference/worlds/tempest-spire/chosen.jpg`):
+  - a violet storm ceiling with forked lightning;
+  - a storm-cloud floor under the road, lit from inside;
+  - 90 art-deco towers with gold windows and crowns;
+  - 19 lightning-rod masts (three by each lightning field);
+  - 9 searchlight platforms at deck height, their beams sweeping through the rain;
+  - heavy slanting rain, lightning, a wet deck with spray, mist on the clouds.
+- **Images:** all three `chosen.jpg` (Tempest Spire, Cinder Forge, Abyss Line) are committed. No more Gemini work is needed for X4–X6.
+- **Cost:**
+  - draw calls: High 154 → 169 in a race (13 for the world, 2 for the effects);
+  - triangles: High 156k → 243k, Low 108k → 146k;
+  - `props.glb`: 49.9 KB;
+  - app JS: +3.0 KB gzip.
+- **The size check:** `check-size`'s S line now stops at `main` (462,503 bytes); a `looks` line reports the X4–X6 looks' app JS, with no limit of its own under the 600 KB total (the owner, 2026-12-11).
+- **Waiting on the owner:**
+  - **the look:** shots in `docs/v2/shots/x4/`, and a race on Tempest Spire on a device (`VITE_FEATURES=expansion` build);
+  - **the device gate:** 60 fps on both devices, with p95 no more than 1 ms above the build before. If it misses, the levers are the skyline tower count (`FAR_TOWERS`) and the window strips.
+- **Next:** X5 Cinder Forge's look, then X6 Abyss Line's (same pattern: tests, Blender props, theme, perf, shots).
+
+## Beta feedback approved; the new racetracks' looks (2026-12-11; X5 built since, on #66)
 
 ### The new racetracks: Cinder Forge (X5) and Abyss Line (X6) looks
 
 - **Where they stand:** both tracks are on `main` and race on placeholder scenery behind the `expansion` flag (off): the track, the hazards, the AI, the sims and the songs. What is missing is the look: the theme, the props, the effect set, the perf table and the shots (IMPLEMENTATION §X5 and §X6, build step 8).
 - **The images are in:** `assets/reference/worlds/{cinder-forge,abyss-line}/chosen.jpg`, committed on `v2/x4-tempest-look` (PR #66, open), with X4's.
 - **The pattern to follow:** X4's look, IMPLEMENTATION §X4 "As built: the look" (on the #66 branch). It covers the tests first, the props in Blender with the PyPI `bpy`, the theme with the sky, floor and set pieces, the `envfx`, the perf audit, the shots, and the `looks` size line.
-- **Order:** Cinder Forge first, then Abyss Line. One world per session, one PR each, and stop for the owner after each.
+- **Order:** Cinder Forge first, then Abyss Line. One world per session, one PR each, and stop for the owner after each. **Cinder Forge is built** (#68, merged into #66's branch); Abyss Line is left.
 
 #### Paste this prompt to build the next racetrack's look (run it twice: X5, then X6)
 

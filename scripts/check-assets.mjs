@@ -69,6 +69,8 @@ export const WORLD_PROPS = {
   'cryo-station': ['spire_0', 'spire_1', 'spire_2', 'glacier_0', 'glacier_1', 'tower_0', 'dome_0', 'mast_0', 'icerock_0', 'crate_0'],
   'jade-ruins': ['temple_0', 'temple_1', 'column_0', 'column_1', 'column_2', 'statue_0', 'fern_0', 'fern_1', 'lantern_0'],
   'orbital-ring': ['rib_0', 'truss_0', 'solar_0', 'module_0', 'dish_0', 'shuttle_0', 'beacon_0', 'cargo_0'],
+  'tempest-spire': ['deco_0', 'deco_1', 'rod_0', 'searchlight_0'],
+  'cinder-forge': ['smelter_0', 'gantry_0', 'crag_0', 'cliff_0'],
 };
 /** The near-track props of the scenery pass (IMPLEMENTATION §S): at most 400 triangles each (2 roles: scenery.test.ts). */
 export const SCENERY_PASS_PROPS = ['lamp_0', 'sign_0', 'boulder_0', 'chevron_0', 'icerock_0', 'crate_0', 'lantern_0', 'beacon_0', 'cargo_0'];

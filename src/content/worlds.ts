@@ -96,7 +96,6 @@ export const WORLDS: readonly WorldDef[] = [
     ui: { from: '#8a5cff', to: '#ffe14d' },
     built: true,
     expansion: true,
-    props: false,
   },
   {
     id: 'cinder-forge',
@@ -110,7 +109,6 @@ export const WORLDS: readonly WorldDef[] = [
     ui: { from: '#ff6a1f', to: '#2b5cff' },
     built: true,
     expansion: true,
-    props: false,
   },
   {
     id: 'abyss-line',
