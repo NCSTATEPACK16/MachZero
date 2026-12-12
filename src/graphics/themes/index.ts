@@ -9,6 +9,7 @@ import { CryoStationTheme } from './cryoStation';
 import { JadeRuinsTheme } from './jadeRuins';
 import { OrbitalRingTheme } from './orbitalRing';
 import { TempestSpireTheme } from './tempestSpire';
+import { CinderForgeTheme } from './cinderForge';
 import { PlaceholderTheme } from './placeholder';
 import type { ThemeFactory, WorldTheme } from './WorldTheme';
 
@@ -19,8 +20,7 @@ const THEMES: Record<string, ThemeFactory> = {
   'jade-ruins': (fog) => new JadeRuinsTheme(fog),
   'orbital-ring': (fog) => new OrbitalRingTheme(fog),
   'tempest-spire': (fog) => new TempestSpireTheme(fog),
-  // Placeholder until assets/reference/worlds/cinder-forge/chosen.jpg arrives (IMPLEMENTATION §X5 step 8).
-  'cinder-forge': (fog) => new PlaceholderTheme('cinder-forge', fog),
+  'cinder-forge': (fog) => new CinderForgeTheme(fog),
   // Placeholder until assets/reference/worlds/abyss-line/chosen.jpg arrives (IMPLEMENTATION §X6 step 8).
   'abyss-line': (fog) => new PlaceholderTheme('abyss-line', fog),
 };
