@@ -32,8 +32,11 @@ export interface CupBooking {
 
 const NONE: CupBooking = { done: null, award: null, inSeason: false, ended: null };
 
-/** Book one cup race (`retire`: the player retired, 0 points) on `p`. `cups` are the season's cups. */
-export function bookCupRaceOn(p: Profile, standings: readonly RacerStanding[], cups: readonly CupDef[], retire?: ShipId): CupBooking {
+/**
+ * Book one cup race (`retire`: the player retired, 0 points) on `p`. `cups` are the season's cups; `random` draws the
+ * next season cup's worlds (IMPLEMENTATION §CD; the headless sims pass a seeded one).
+ */
+export function bookCupRaceOn(p: Profile, standings: readonly RacerStanding[], cups: readonly CupDef[], retire?: ShipId, random: () => number = Math.random): CupBooking {
   if (!p.cup) return NONE;
   const cup = recordRace(p.cup, standings, retire);
   if (!cupFinished(cup)) {
@@ -50,7 +53,7 @@ export function bookCupRaceOn(p: Profile, standings: readonly RacerStanding[], c
   const next = booked ? seasonCup(season, cups) : null;
   if (next) {
     p.season = season;
-    p.cup = newCup(next.id, season.tier);
+    p.cup = newCup(next.id, season.tier, random);
     return { done: cup, award, inSeason: true, ended: null };
   }
   // The season is over (or could not go on): crown the champion when it is the player.
