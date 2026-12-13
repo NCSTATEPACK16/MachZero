@@ -1062,7 +1062,7 @@ Commit after each part slot and each chassis, and push PR A before starting V3, 
 
 ---
 
-## X — 2.1 expansion: cups, environment effects, upgrades, three new worlds (planned 2026-11-10)
+## X — 2.1 expansion: cups, environment effects, upgrades, three new worlds (planned 2026-11-10) — ✅ BUILT; released by §R21
 
 SPEC §10 says what and why. This section is the how. **Design decisions (grilling session with the user, 2026-11-10; settled, don't re-open)** are listed per milestone below.
 
@@ -1074,9 +1074,9 @@ SPEC §10 says what and why. This section is the how. **Design decisions (grilli
 | X1 | Cups groundwork | `v2/x1-cups` | v5 → v6 | Device check (pad-only cup) |
 | X2 ✅ built (#34) | Environment effects framework | `v2/x2-envfx` | — | Look approval of Neon Bay; device gate (fps) |
 | X3 ✅ built (#35) | Upgrades: sidegrades and the Aero slot | `v2/x3-upgrades` | v6 → v7 | Look approval of the new parts; device gate |
-| X4 🟡 gameplay (PR #37) and look built | World 6, Tempest Spire | `v2/x4-tempest-spire`, look on `v2/x4-tempest-look` | — | the owner's look approval and the device gate |
-| X5 🟡 gameplay (PR #38) and look built | World 7, Cinder Forge | `v2/x5-cinder-forge`, look on `v2/x5-cinder-look` | — | the owner's look approval and the device gate |
-| X6 🟡 gameplay half built (PR #39) | World 8, Abyss Line (and the Storm Cup) | `v2/x6-abyss-line` | — | `chosen.jpg`; look approval; device gate |
+| X4 ✅ built (gameplay #37, look #66) | World 6, Tempest Spire | `v2/x4-tempest-spire`, look on `v2/x4-tempest-look` | — | Look approved with #66 (2026-12-13); the device gate (`OWNER_CHECKS.md`) |
+| X5 ✅ built (gameplay #38, look #68 in #66) | World 7, Cinder Forge | `v2/x5-cinder-forge`, look on `v2/x5-cinder-look` | — | Look approved with #66 (2026-12-13); the device gate |
+| X6 ✅ built (gameplay #39, look #70 in #66) | World 8, Abyss Line (and the Storm Cup) | `v2/x6-abyss-line`, look on `v2/x6-abyss-look` | — | Look approved with #66 (2026-12-13); the device gate |
 | X7 ✅ built (#52) | Effects polish on the five 2.0 worlds | `v2/x7-old-world-fx` | — | Look approval per world; device gate |
 
 **Rules for every X milestone** (in addition to §0):
@@ -1305,7 +1305,7 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
 
 ---
 
-### X4 — World 6: Tempest Spire (crosswinds and lightning) — 🟡 BUILT (gameplay PR #37; the look on `v2/x4-tempest-look`, 2026-12-11), waiting on the owner's look approval and device gate
+### X4 — World 6: Tempest Spire (crosswinds and lightning) — ✅ BUILT (gameplay PR #37; the look in #66, 2026-12-11; the look approved with #66, 2026-12-13); the device gate is in `OWNER_CHECKS.md`
 
 **As built: the look (branch `v2/x4-tempest-look`, from `main` at `279936c`)** (read before X5's and X6's looks):
 - **Source:** `assets/reference/worlds/tempest-spire/chosen.jpg` (the owner's Gemini pick, committed with Cinder Forge's and Abyss Line's, resized to 2000 × 1125). Art-deco towers in a violet storm, a lightning-rod mast and a searchlight platform on the concept sheet; yellow and teal rails (the world palette already had them, unchanged).
@@ -1459,7 +1459,7 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
 
 ---
 
-### X5 — World 7: Cinder Forge (the Plunge and lava geysers) — 🟡 BUILT (gameplay PR #38; the look on `v2/x5-cinder-look`, stacked on the X4 look, 2026-12-12), waiting on the owner's look approval and device gate
+### X5 — World 7: Cinder Forge (the Plunge and lava geysers) — ✅ BUILT (gameplay PR #38; the look #68, merged into #66, 2026-12-12; the look approved with #66, 2026-12-13); the device gate is in `OWNER_CHECKS.md`
 
 **As built: the look (branch `v2/x5-cinder-look`, from `v2/x4-tempest-look` at `65f1079`)** (read before X6's look, which follows it):
 - **Source:** `assets/reference/worlds/cinder-forge/chosen.jpg`. A road on trestles over a crater of lava, chrome smelter towers with cobalt bands and glowing grates, a crucible gantry pouring molten metal, lava-veined basalt, smoke; on the concept sheet the smelter, the gantry and a lava rock spire. Ember orange and cobalt rails (the world palette, unchanged).
@@ -1592,7 +1592,7 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
 
 ---
 
-### X6 — World 8: Abyss Line (the Spine and pressure jets), and the Storm Cup — 🟡 BUILT (gameplay PR #39; the look on `v2/x6-abyss-look`, stacked on #66, 2026-12-13), waiting on the owner's look approval, the device gate and the `expansion` call
+### X6 — World 8: Abyss Line (the Spine and pressure jets), and the Storm Cup — ✅ BUILT (gameplay PR #39; the look #70, merged into #66, 2026-12-13; the look approved with #66 the same day; `expansion` turns on in §R21); the device gate is in `OWNER_CHECKS.md`
 
 **As built: the look (branch `v2/x6-abyss-look`, from `v2/x4-tempest-look` at `19ab1b0`, which holds X5's look)**:
 - **Source:** `assets/reference/worlds/abyss-line/chosen.jpg`. An undersea city: a brass geodesic glass dome on legs, warm inside; kelp with glowing pink bulbs; a brass vent tower with red grilles pouring bubbles; glass-and-brass towers; coral on a sandy seabed; light shafts from the surface; fish schools. Aqua and coral pink rails, brass gold for the Spine's rings and the jets (the world palette, unchanged).
@@ -3395,7 +3395,7 @@ export function decodeGhost(buf: ArrayBuffer): GhostData | null; // null on a ba
 
 ---
 
-## G — The Garage redesign: Hangar Bay (designed 2026-12-07) — 🟡 BUILT (G1–G3; `hangar` on and removed with the old garage in G3 step 5); the owner's device gates close it
+## G — The Garage redesign: Hangar Bay (designed 2026-12-07) — ✅ MERGED (G1–G3, #59–#62; `hangar` on and removed with the old garage in G3 step 5); the owner's device gates (`OWNER_CHECKS.md`) close it
 
 SPEC §13 says what and why. This section is the how. The owner picked prototype A, "Hangar Bay" (`docs/v2/garage-a/HangarBay.dc.html`; the handoff is `docs/v2/GARAGE_A_HANDOFF.md`). **Design decisions (one round of questions with the owner, 2026-12-07; settled, don't re-open)** are listed below. The milestone is **presentation only**. The parts, prices, stats, economy, save and 3D models do not change: any sim, economy or save test diff is a bug.
 
@@ -3612,7 +3612,7 @@ SPEC §13 says what and why. This section is the how. The owner picked prototype
 
 ---
 
-### G1 — The Hangar Bay screen — 🟡 BUILT, waiting on the owner's device gates (branch `v2/g1-hangar-layout`)
+### G1 — The Hangar Bay screen — ✅ MERGED (#59; the device gates are in `OWNER_CHECKS.md`)
 
 **Build steps** (tests first, one commit per step; push after step 7 so a stop loses little):
 
@@ -3739,7 +3739,7 @@ SPEC §13 says what and why. This section is the how. The owner picked prototype
 - **Shots:** `docs/v2/shots/g1/` — UPGRADES with a preview, PAINT and ITEMS at 956 × 440 (`iphone-`), 1180 × 820 (`ipad-`) and 1280 × 800 (`desktop-`), and the two pose sheets.
 - **Owner's gates, still open:** the look on the iPhone and the iPad; garage use by pad only and by touch only; the garage fps readings (old garage first as the baseline, then the hangar with ENGINE picked; p95 ≤ baseline + 1 ms, 60 fps); the WebKit check of the lines.
 
-### G2 — The extras: hangar staging, run-up, the fit moment — 🟡 BUILT, waiting on the owner's device gates (branch `v2/g2-hangar-extras`, stacked on G1)
+### G2 — The extras: hangar staging, run-up, the fit moment — ✅ MERGED (#60; the device gates are in `OWNER_CHECKS.md`)
 
 **Build steps** (tests first, one commit per step):
 
@@ -3841,7 +3841,7 @@ SPEC §13 says what and why. This section is the how. The owner picked prototype
   - the look of the staging, the run-up and the fit moment on both devices;
   - garage fps on both devices: the G1 method with ENGINE picked for 20 s, then BOOSTER for 20 s. Both must read 60 fps, with p95 ≤ the old-garage baseline + 1 ms.
 
-### G3 — Accent lines; `hangar` on; the old garage removed — 🟡 BUILT (steps 1–4 #61; step 5 #62)
+### G3 — Accent lines; `hangar` on; the old garage removed — ✅ MERGED (steps 1–4 #61; step 5 #62)
 
 **Build steps** (tests first, one commit per step):
 
@@ -3994,7 +3994,7 @@ SPEC §13 says what and why. This section is the how. The owner picked prototype
 
 ---
 
-## S — Scenery pass on the five 2.0 worlds (designed 2026-12-09; approved with #63, the defaults taken) — 🟡 BUILT (branch `v2/s-scenery`; waiting on the owner's look approval per world and the device gate)
+## S — Scenery pass on the five 2.0 worlds (designed 2026-12-09; approved with #63, the defaults taken) — ✅ MERGED (#64, 2026-12-09; the look per world and the device gate are in `OWNER_CHECKS.md`)
 
 SPEC §14 says what and why. This section is the how. The owner picked "more scenery, old worlds" on 2026-12-09 and approved this design by merging #63 (no notes, so the defaults below are taken: the chevron boards stay; today's lined props keep their order). **"As built" at the end of this section records what changed while building.** One PR, one session, branch `v2/s-scenery`. It is **presentation only**: any sim, track, hazard, save or economy test diff is a bug.
 
@@ -4162,7 +4162,7 @@ SPEC §14 says what and why. This section is the how. The owner picked "more sce
 
 ---
 
-## BF — Beta feedback: the tutorial prompt, sound after an app switch, wall and low-energy sounds (designed 2026-12-11) — 🟡 BUILT (branch `v2/bf-beta-feedback`, 2026-12-12; waiting on the device checklist and the owner's ear)
+## BF — Beta feedback: the tutorial prompt, sound after an app switch, wall and low-energy sounds (designed 2026-12-11) — ✅ MERGED (#69, 2026-12-12; the device checklist and the owner's ear are in `OWNER_CHECKS.md`)
 
 SPEC §15 says what and why. This section is the how. TestFlight beta testers reported three problems: the first-race tutorial prompts cover the ship on iPhones; the sound goes out after leaving the app and coming back; and hitting a wall makes no sound although it costs energy. The owner added a warning sound for when energy goes red. **The owner listened to the prototypes and picked scenario A (the metal grind and the klaxon), and took every recommended default (§BF.6), on 2026-12-11.** One branch, `v2/bf-beta-feedback`, one PR. It is **presentation only**: any sim, track, damage, economy or save diff (other than the new `silentModeSound` field) is a bug.
 
@@ -4443,6 +4443,42 @@ The owner picked scenario A (`14-scenario-A-metal-klaxon.wav`) and took every re
 - **How the APIs were confirmed:**
   - **Web Audio:** browser runs in Chromium: `audioResume.spec` with a frozen context, `wallMix.spec` through `OfflineAudioContext`.
   - **WebKit's `interrupted` state and silent `running` context:** the design's web search (the WebKit bugs above). No iPhone here, so the device checklist is the judge.
+
+## R21 — The MachZero 2.1 release: `expansion` on, iOS 1.2.0 (asked 2026-12-13) — 🟡 BUILT (branch `v2/r21-release`, PR into `main`, stacked on #66; waiting on the owner's QA pass and the merge)
+
+The owner approved the three 2.1 looks with #66 ("66 is good", 2026-12-13) and asked for the release in the same
+message, with the docs brought up to date and the safe library updates. §X is the content; this section ships it. The
+pattern is M8d's.
+
+**Decisions (taken here; the owner can reverse any of them in the PR):**
+- **`expansion` turns on and the flag stays.** M8d removed its finished flags with their dead branches. This release
+  keeps `expansion` as the switch back to 2.0's content (`?features=none`, or one default) in case the device pass
+  finds a world that has to come out. Removing it, with the 2.0-only branches in the garage, the cups and the tour, is
+  a small follow-up once 2.1 has been out a while.
+- **Version 1.2.0** (`package.json`; `ios:sync` writes it to Xcode).
+- **The balance pass changes nothing unless a target fails.** The tier matrix, the economy bands, the World Tour, the
+  season, the Storm Cup and the parts guards already run over all eight worlds; they are re-run and recorded here.
+  A failing target is tuned in `content/tiers.ts` or the track, never in the assertion (§0).
+- **The release text and the one device pass** are in `RELEASE_2.1.md`: What's New for 1.2.0, TestFlight's What to
+  Test, and a 16-item QA checklist. `OWNER_CHECKS.md` maps every owner check still open since §V to one of its items.
+
+**Build steps (tests first, one commit each, the full gate before each push):**
+1. `game/modes/__tests__/release21.test.ts` (red): a live-site save (v9, `expansion` off) under 2.1 keeps its
+   credits, parts, records and trophies; the tour has eight worlds and Tempest Spire is open for a save that cleared
+   Orbital Ring (and only it); a save part-way along sees the new worlds locked; the Storm Cup shows beside the Neon
+   Cup and opens once Abyss Line is cleared; the hangar shows the Aero slot with the stock part fitted.
+2. `FEATURE_DEFAULTS.expansion = true` (its own commit, so it can be reverted alone). The two e2e checks of 2.0's
+   view ask for it with `features=none`; every other spec now runs as a player sees 2.1.
+3. Version 1.2.0; `IOS_TESTFLIGHT.md`: a plain sync has 2.1.
+4. Docs: `RELEASE_2.1.md`, `OWNER_CHECKS.md`, README for 2.1, stale statuses here (X4–X6, §G, §S, §BF), the header of
+   `NEXT_SESSION.md`, `npm run codebase`.
+5. The balance pass: every sim re-run with the numbers recorded below.
+6. Library updates within their major versions (Vite, Vitest, Preact Signals, three.js, Playwright with the CI image);
+   Capacitor 9 and Preact 11 wait for their own PR and a device pass.
+
+**Done when:** the release test and every sim are green; the full gate passes with `expansion` on by default (so the
+e2e suite plays 2.1); the sizes hold; the PR carries the QA checklist; #58 (turning `expansion` on with the
+placeholder looks) and #24 (the November Grand Prix PR, whose work is on `main`) are closed.
 
 ## Appendix A — Stats (Balanced/Stock = v1 `CONFIG` values)
 

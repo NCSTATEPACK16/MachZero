@@ -1,4 +1,18 @@
-# Next-session brief: MachZero (2.0 live, iOS 1.1.0; M6 audio done: M6a–M6d merged, #57 on 2026-12-01; the Garage redesign "Hangar Bay" is built: G1 #59, G2 #60, G3 steps 1–4 #61, step 5 (`hangar` on, the flag and the old garage removed) #62; the owner's device gates close §G; the scenery pass on the five 2.0 worlds is built (SPEC §14, IMPLEMENTATION §S, branch `v2/s-scenery`), waiting on the owner's look approval and device gate; the X4 Tempest Spire and X5 Cinder Forge looks are built (#66, which carries #68), waiting on the owner; beta feedback (SPEC §15, IMPLEMENTATION §BF) is merged (#69, 2026-12-12), its device checklist the owner's; the X6 Abyss Line look is built (branch `v2/x6-abyss-look`, stacked on #66), waiting on the owner and the `expansion` call; every 2.1 world now has its look)
+# Next-session brief: MachZero
+
+**Where things stand (2026-12-13):**
+- **Live:** MachZero 2.0 on `main` (every merge deploys the web build); iOS 1.1.0 on TestFlight.
+- **In review:** #66 (the Tempest Spire, Cinder Forge and Abyss Line looks, with #68 and #70 merged into it; the
+  owner approved it on 2026-12-13), and the 2.1 release PR (`v2/r21-release`, into `main`, stacked on #66):
+  `expansion` on by default, iOS 1.2.0, the release text and the QA checklist (`RELEASE_2.1.md`), the docs, the
+  library updates.
+- **Every milestone in `IMPLEMENTATION.md` is built and merged.** What is open is the owner's: look, listening and
+  device checks, listed in one place (`OWNER_CHECKS.md`) and covered by one pass of the 2.1 QA checklist.
+- **CI:** the e2e suite runs as two parallel shards (#66), with a last job that keeps the "Browser smoke test" name.
+- **Next, after 2.1 ships:** Capacitor 9 and Preact 11 (their own PR and a device pass); removing the `expansion` flag
+  with 2.0's branches; whatever the QA pass finds.
+
+The sections below are the history, newest first.
 
 **MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is merged** (#56, 2026-11-29, its listening checklist blank: M6d's PR carries the listening approval of the whole sound set). **M6d is merged** (#57, 2026-12-01): the engine voices, the rivals, the ambience, the crowd, the echo, the mix, the meter; `music` removed as a flag with v1's graph. **M6 is done.** **The Garage redesign is specified** (layout A "Hangar Bay": SPEC §13, IMPLEMENTATION §G, 2026-12-07). **G1 is merged** (#59). **G2 merged into G1's branch** (#60), so it reaches `main` with G3's PR. **G3 steps 1–4 are built** (the accent lines), waiting on the owner's approvals; **next: G3 step 5** (`hangar` on and the old garage removed), after them. The 2.1 prompt at the bottom of this file continues the world looks.
 
@@ -916,7 +930,7 @@ Stack each branch on the previous PR if that PR is still open (write "stacked on
 | Low preset | Washed out on every world (§H item 2); judge visuals at Med or High until it's fixed |
 | Assets | `npm run assets` (Blender + glTF Transform) rebuilds `public/game/`. Commit the GLBs; CI only validates them |
 
-## Paste this prompt: the 2.1 expansion (world looks and X7)
+## Paste this prompt: the 2.1 expansion (world looks and X7) (done: every look is built; kept for reference)
 
 ```
 You are the Principal Engineer building MachZero 2.0, a Three.js + Rapier + Vite anti-gravity racer (F-Zero-like)
