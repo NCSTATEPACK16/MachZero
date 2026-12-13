@@ -1,6 +1,6 @@
 /**
- * Grand Prix cups (IMPLEMENTATION §GP and §X1, SPEC §4.2 and §10.4): the races of one cup from `content/cups`
- * against one CPU tier, points 10-8-6-5-4-3-2-1, ties broken on best finish. From race 2 the grid is the reverse of the cup standings (the
+ * Grand Prix cups (IMPLEMENTATION §GP, §X1 and §CD, SPEC §4.2 and §10.4): three races drawn at the start from one
+ * cup's worlds (`content/cups`), five laps each, against one CPU tier, points 10-8-6-5-4-3-2-1, ties broken on best finish. From race 2 the grid is the reverse of the cup standings (the
  * leader starts last). Every race pays its normal payout; 1st overall adds the cup bonus and that cup's trophy
  * for the tier.
  *
@@ -9,7 +9,7 @@
  */
 import type { AITier, RacerStanding, ShipId } from '../../core/contracts';
 import { GP_CUP_BONUS, TIER_MULTIPLIER } from '../../content/economy';
-import { cupAvailable, cupById } from '../../content/cups';
+import { CUP_RACES, cupAvailable, cupById } from '../../content/cups';
 import { RACE_SIZE } from '../../content/pilots';
 
 /** Points by finishing position (index 0 = 1st). */
@@ -21,6 +21,8 @@ export interface CupState {
   cupId: string;
   /** CPU difficulty, fixed for the cup. */
   tier: AITier;
+  /** The worlds drawn when the cup started, in race order (IMPLEMENTATION §CD). */
+  worlds: string[];
   /** Per race done: the finishing position of each ship id (index = ship id), 0 = retired (no points). */
   results: number[][];
 }
@@ -39,18 +41,31 @@ export interface CupStanding {
   moved: number;
 }
 
-export function newCup(cupId: string, tier: AITier): CupState {
-  return { cupId, tier, results: [] };
+/** `n` different entries of `pool` in a random order (a partial Fisher–Yates shuffle). `random` returns [0, 1). */
+export function drawWorlds(pool: readonly string[], n: number, random: () => number = Math.random): string[] {
+  const left = [...pool];
+  const out: string[] = [];
+  for (let i = 0; i < Math.min(n, left.length); i++) {
+    const j = i + Math.min(left.length - i - 1, Math.floor(random() * (left.length - i)));
+    [left[i], left[j]] = [left[j], left[i]];
+    out.push(left[i]);
+  }
+  return out;
 }
 
-/** The cup's worlds, in race order (empty for an unknown cup). */
-export function cupWorlds(cup: Pick<CupState, 'cupId'>): readonly string[] {
-  return cupById(cup.cupId)?.worlds ?? [];
+/** A new cup: `CUP_RACES` worlds drawn from the cup's pool (none for an unknown cup), no race done. */
+export function newCup(cupId: string, tier: AITier, random: () => number = Math.random): CupState {
+  return { cupId, tier, worlds: drawWorlds(cupById(cupId)?.worlds ?? [], CUP_RACES, random), results: [] };
+}
+
+/** The cup's worlds, in race order. */
+export function cupWorlds(cup: Pick<CupState, 'worlds'>): readonly string[] {
+  return cup.worlds;
 }
 
 /** Races in the cup. */
-export function cupRaces(cup: Pick<CupState, 'cupId'>): number {
-  return cupWorlds(cup).length;
+export function cupRaces(cup: Pick<CupState, 'worlds'>): number {
+  return cup.worlds.length;
 }
 
 export function racesDone(cup: CupState): number {
@@ -187,14 +202,28 @@ export function cupAward(cup: CupState, playerId: ShipId = 0): CupAward | null {
  * A saved cup from an untrusted save: well formed, or null. A cup that is unknown or can't be played (one of
  * its worlds is not built) is dropped: the cup ends and nothing else in the profile is touched. With `finished`
  * the cup must have every race recorded (a championship season's finished cups, IMPLEMENTATION §M8c).
+ *
+ * The draw (IMPLEMENTATION §CD) must be distinct worlds of the cup's pool, at least `CUP_RACES` of them. A cup saved
+ * before the draw has none: it keeps its pool's fixed order, cut to the first max(`CUP_RACES`, races done + 1)
+ * worlds while it runs (no race done is lost, and it ends as soon as it can); finished, it raced the whole pool.
  */
 export function sanitizeCup(v: unknown, tiers: readonly AITier[], finished = false): CupState | null {
   if (typeof v !== 'object' || v === null) return null;
   const o = v as Record<string, unknown>;
   const def = typeof o.cupId === 'string' ? cupById(o.cupId) : undefined;
   if (!def || !cupAvailable(def)) return null;
-  const races = def.worlds.length;
-  if (!tiers.includes(o.tier as AITier) || !Array.isArray(o.results) || o.results.length > races) return null;
+  if (!tiers.includes(o.tier as AITier) || !Array.isArray(o.results)) return null;
+  let worlds: string[];
+  if (o.worlds === undefined) {
+    const n = o.results.length;
+    worlds = finished ? [...def.worlds] : def.worlds.slice(0, Math.max(CUP_RACES, n + 1));
+  } else {
+    const w = o.worlds;
+    if (!Array.isArray(w) || w.length < CUP_RACES || new Set(w).size !== w.length || !w.every((x) => typeof x === 'string' && def.worlds.includes(x))) return null;
+    worlds = w as string[];
+  }
+  const races = worlds.length;
+  if (o.results.length > races) return null;
   const results: number[][] = [];
   for (const r of o.results) {
     if (!Array.isArray(r) || r.length !== RACE_SIZE) return null;
@@ -203,5 +232,5 @@ export function sanitizeCup(v: unknown, tiers: readonly AITier[], finished = fal
   }
   // A finished cup is settled at its last race; one left over is dropped.
   if (finished ? results.length !== races : results.length >= races) return null;
-  return { cupId: def.id, tier: o.tier as AITier, results };
+  return { cupId: def.id, tier: o.tier as AITier, worlds: [...worlds], results };
 }

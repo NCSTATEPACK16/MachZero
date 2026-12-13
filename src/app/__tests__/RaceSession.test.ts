@@ -67,6 +67,15 @@ describe('RaceSession lifecycle', () => {
     s.dispose();
   });
 
+  it('the setup sets the race length: 3 laps by default, 5 for a cup race (IMPLEMENTATION §CD)', async () => {
+    const std = await RaceSession.create(setup());
+    expect(std.race.snapshot().totalLaps).toBe(3);
+    std.dispose();
+    const cup = await RaceSession.create(setup({ laps: 5 }));
+    expect(cup.race.snapshot().totalLaps).toBe(5);
+    cup.dispose();
+  });
+
   it('an autopilot race finishes and reports the lap record to the given store', async () => {
     let saved: number | null = null;
     const records: RecordStore = { load: () => 999, save: (v) => (saved = v) };
