@@ -50,7 +50,10 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npx vite preview --host 127.0.0.1 --port 4173 --strictPort',
+    // `--bypass-lock`: Vite 8.4 refuses to start while its last preview is still alive, and a run started right after
+    // another (the two shards back to back) can find the old server still shutting down. `--strictPort` already stops
+    // two servers sharing the port.
+    command: 'npx vite preview --host 127.0.0.1 --port 4173 --strictPort --bypass-lock',
     url: 'http://127.0.0.1:4173',
     reuseExistingServer: !CI,
     timeout: 60_000,
