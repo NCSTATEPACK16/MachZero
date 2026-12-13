@@ -77,11 +77,12 @@ test.describe('wide (1280 × 800)', () => {
 
   test('preview, buy and fit a part, switch ship, paint, persist, race with it (garage.spec ported)', async ({ page }) => {
     const errors = collectErrors(page);
-    await toHangar(page, '');
+    await toHangar(page, 'none');
     await expect(page.locator('[data-hangar]')).toHaveAttribute('data-layout', 'wide');
     await expect(page.locator('.mzu-credits')).toHaveText('2,000');
     await expect.poll(() => dbg(page, (d) => Boolean(d.app.graphics.preview?.model && d.app.graphics.previewEl))).toBe(true);
-    // The garage opens on the spinning showroom (no focus); without the expansion there is no Aero and no B part.
+    // The garage opens on the spinning showroom (no focus); with the expansion off (`none`, 2.0's garage) there is no
+    // Aero and no B part. The wide test below has them with it on.
     expect(await dbg(page, (d) => d.app.graphics.preview?.focus ?? null)).toBeNull();
     await expect(page.locator('[data-chip]')).toHaveCount(4);
     await expect(page.locator('[data-chip="aero"]')).toHaveCount(0);

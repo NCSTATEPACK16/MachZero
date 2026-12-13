@@ -1062,7 +1062,7 @@ Commit after each part slot and each chassis, and push PR A before starting V3, 
 
 ---
 
-## X — 2.1 expansion: cups, environment effects, upgrades, three new worlds (planned 2026-11-10)
+## X — 2.1 expansion: cups, environment effects, upgrades, three new worlds (planned 2026-11-10) — ✅ BUILT; released by §R21
 
 SPEC §10 says what and why. This section is the how. **Design decisions (grilling session with the user, 2026-11-10; settled, don't re-open)** are listed per milestone below.
 
@@ -1074,9 +1074,9 @@ SPEC §10 says what and why. This section is the how. **Design decisions (grilli
 | X1 | Cups groundwork | `v2/x1-cups` | v5 → v6 | Device check (pad-only cup) |
 | X2 ✅ built (#34) | Environment effects framework | `v2/x2-envfx` | — | Look approval of Neon Bay; device gate (fps) |
 | X3 ✅ built (#35) | Upgrades: sidegrades and the Aero slot | `v2/x3-upgrades` | v6 → v7 | Look approval of the new parts; device gate |
-| X4 🟡 gameplay half built (PR #37) | World 6, Tempest Spire | `v2/x4-tempest-spire` | — | **`chosen.jpg`** (the look waits for it); then look approval and the device gate |
-| X5 🟡 gameplay half built (PR #38) | World 7, Cinder Forge | `v2/x5-cinder-forge` | — | **`chosen.jpg`** (the look waits for it); then look approval and the device gate |
-| X6 🟡 gameplay half built (PR #39) | World 8, Abyss Line (and the Storm Cup) | `v2/x6-abyss-line` | — | `chosen.jpg`; look approval; device gate |
+| X4 ✅ built (gameplay #37, look #66) | World 6, Tempest Spire | `v2/x4-tempest-spire`, look on `v2/x4-tempest-look` | — | Look approved with #66 (2026-12-13); the device gate (`OWNER_CHECKS.md`) |
+| X5 ✅ built (gameplay #38, look #68 in #66) | World 7, Cinder Forge | `v2/x5-cinder-forge`, look on `v2/x5-cinder-look` | — | Look approved with #66 (2026-12-13); the device gate |
+| X6 ✅ built (gameplay #39, look #70 in #66) | World 8, Abyss Line (and the Storm Cup) | `v2/x6-abyss-line`, look on `v2/x6-abyss-look` | — | Look approved with #66 (2026-12-13); the device gate |
 | X7 ✅ built (#52) | Effects polish on the five 2.0 worlds | `v2/x7-old-world-fx` | — | Look approval per world; device gate |
 
 **Rules for every X milestone** (in addition to §0):
@@ -1305,7 +1305,61 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
 
 ---
 
-### X4 — World 6: Tempest Spire (crosswinds and lightning) — 🟡 GAMEPLAY HALF BUILT (PR #37, draft; the look waits for `assets/reference/worlds/tempest-spire/chosen.jpg`)
+### X4 — World 6: Tempest Spire (crosswinds and lightning) — ✅ BUILT (gameplay PR #37; the look in #66, 2026-12-11; the look approved with #66, 2026-12-13); the device gate is in `OWNER_CHECKS.md`
+
+**As built: the look (branch `v2/x4-tempest-look`, from `main` at `279936c`)** (read before X5's and X6's looks):
+- **Source:** `assets/reference/worlds/tempest-spire/chosen.jpg` (the owner's Gemini pick, committed with Cinder Forge's and Abyss Line's, resized to 2000 × 1125). Art-deco towers in a violet storm, a lightning-rod mast and a searchlight platform on the concept sheet; yellow and teal rails (the world palette already had them, unchanged).
+- **Theme** (`graphics/themes/tempestSpire.ts`, `TempestSpireTheme`, registered in `themes/index.ts`; `props: false` is gone from the world entry):
+  - **Sky:** a violet storm ceiling. Cloud masses drift on a ceiling plane over a near-black zenith, and the horizon takes the fog's colour. A forked bolt (a jagged core, one branch, the cloud lit where it leaves it) may appear in each 1.9 s slot somewhere round the horizon.
+  - **Cloud floor** (`cloud-floor`): a plane at `CLOUD_Y` = 0, 56–75 m under the road, following the camera. Billows at two scales drift with the wind. Cells of 900 m flicker with in-cloud lightning, violet or now and then teal. It fades into the fog. There is no ground: tower, mast and pier feet stand in the cloud, and so do the track's pylons.
+  - **Beams** (`beams`): one instanced draw call of open additive cones, two per searchlight, aimed from the lamp lenses. They lean out from the vertical and sweep slowly in the vertex shader. They are built with the scenery (from the layout, even without `props.glb`), so nothing compiles mid-race.
+  - **Reduced motion:** no bolts in the sky or the clouds, and the beams hold still (`setReducedMotion`).
+  - **Layout** (deterministic, `sceneryLayout`):
+    - 90 deco towers: 34 within 520 m of the road, at least 60 m clear past their footprint, and 56 on the skyline 600 m–3.2 km out, two in three of them the lighter `deco_1`. Their bases are 15–120 m (× scale) under the cloud floor.
+    - 19 lightning-rod masts: three along each lightning field, within 60 m of its strike line, plus one every 300 m elsewhere. The tips stand 40–55 m over the deck.
+    - 9 searchlight platforms (10 tried round the lap; one found no clear ground): the deck is at the road's height and the cantilever reaches toward the road.
+    - Every prop is at least 26 m clear of the road past its footprint (`TEMPEST_FOOTPRINT`).
+- **Props** (`blender/props/build_props.py` `build_tempest_spire`; `props.glb` **49.9 KB**, 2,916 triangles):
+  - `deco_0` (892 triangles; dark, chrome, neon): four setbacks with lit window strips up every face, gold cornices, chrome corner fins, low side wings, a three-step glowing crown and a chrome mast.
+  - `deco_1` (448; dark, neon): a slimmer three-setback tower with the same crown and a dark mast.
+  - `rod_0` (860; dark, chrome, neon): 130 m tall. A splayed lattice tower with X-bracing, a gold collar, chrome insulator discs and a spike with a glowing tip.
+  - `searchlight_0` (716; dark, neon): a stepped pier, a 90 m-high deck cantilevered on brackets, gold railings and two lamp drums (`SEARCHLIGHT_LAMPS`; the theme reads the same positions).
+- **Effects (`envfx`):**
+  - rain: 3,400 drops falling at 42 m/s, slanting [6, 2] even between gusts;
+  - lightning 5 times a minute;
+  - a wet deck (gloss 0.7) with spray;
+  - violet mist banks with their base at 22 m, on the cloud floor;
+  - a cool, slightly desaturated grade.
+
+  They use 2 draw calls (rain and mist) on every preset, within X2's 6. Low drops the wet deck; reduced motion drops the flashes.
+- **Gust end:** `EnvFx.resetWeatherWind()` returns the rain to the spec's slant. `GraphicsSystem` calls it on `ship:wind` with `active: false`, replacing `setWeatherWind(0, 0)` (the deviation below).
+- **Tests:** `themes/__tests__/tempestSpire.test.ts` (16) holds:
+  - the parts of the concept;
+  - the roles (at most 3 per prop);
+  - `props.glb` ≤ 150 KB, and footprints that cover each prop;
+  - a deterministic layout and the counts;
+  - clearances (26 m; towers 60 m), and tower feet under the cloud;
+  - rods by each field with their tips 15 m over the deck, and searchlight decks within 25 m of the road;
+  - the scenery's draw calls ≤ 14 (13: sky, cloud floor, beams and 10 prop meshes);
+  - the beams built with the scenery;
+  - the storm's numbers, its budget per preset, and Low and reduced motion.
+
+  `EnvFx.test.ts` holds the gust reset. `assets.test.ts` counts the four props. 1,441 unit and sim tests in total (main: 1,424).
+- **Desktop perf** (`perf-desktop --audit --world tempest-spire --features expansion`, 8 ships; SwiftShader in a cloud container, so fps is not meaningful here and the device gate is the owner's):
+
+  | Preset | Race median draw calls (main → look) | Race-frame triangles (main → look) | Theme draw calls | Effects draw calls |
+  |---|---|---|---|---|
+  | High | 154 → 169 | 156k → 243k | 13 | 2 |
+  | Med | — → 169 | — → 191k | 13 | 2 |
+  | Low | 119 → 137 | 108k → 146k | 13 | 2 |
+
+  The placeholder drew 1 call for the theme and none for effects. The props cast no shadows. The skyline's 56 towers carry most of the triangles; the levers are `FAR_TOWERS` and the window strips per tier.
+- **Sizes:** `public/game` 1,657.5 KB (+49.9 KB); app JS **+3.0 KB** gzip (462,503 → 465,526 bytes; 454.6 of 600 KB). `check-size`'s S line now stops at `main` (462,503 bytes), as G's stops at S. A `looks` line reports the X4–X6 looks' growth with no limit of its own, under the 600 KB total (the owner's choice, 2026-12-11).
+- **Shots:** `docs/v2/shots/x4/`: `tempest-spire-{high,low}-t{10,34}.jpg`, `tempest-spire-high-t16.jpg` (over the jump, a flash on), and `tempest-spire-props.jpg` (the four props).
+- **Deviations from the plan:**
+  - **No `shafts` in the `envfx`** (step 8 listed "searchlight shafts"). The beams come from the searchlights, aim from their lamps and sweep, which the effect set's sun-leaning cards cannot do. They are the theme's own single draw call.
+  - **The window glow is 1.4** (Orbital Ring's neon is 3). Towers beside the road bloomed to white under a flash at 1.8.
+
 
 **As built: the gameplay half (PR #37)** (read before X5, and before building the look):
 - **What is done:** build steps 1–7, the placeholder theme of step 8 and the HUD chip of step 9. **What is left (commit point 5):** the real theme, the props, the effect set, the perf table on the real look and the shots. All of it needs `chosen.jpg`.
@@ -1335,7 +1389,7 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
   The track visual is 17 draw calls on Tempest Spire against 9 on Neon Bay: 4 for the wind and lightning telegraphs, the rest for the jump. Ship draw calls did not change.
 - **Deviations from the plan:**
   - The lightning flash and the weather slant are wired in `GraphicsSystem.attachBus`, where every other event effect is, not in `RaceSession`. No pass-through methods were needed.
-  - **`setWeatherWind(0, 0)` on the end of a gust clears the theme's own base wind.** The placeholder has no weather, so nothing shows it. When the real theme has rain, restore the spec's `weather.wind` at the end of a gust instead.
+  - **`setWeatherWind(0, 0)` on the end of a gust clears the theme's own base wind.** The placeholder has no weather, so nothing shows it. When the real theme has rain, restore the spec's `weather.wind` at the end of a gust instead. *(Done with the look: `EnvFx.resetWeatherWind()`.)*
   - `LightningFeature` has `lane` (as the mine fields do). The plan's type did not list it, and "always leaving a clear lane" needs it.
   - No track-count assertion failed: `assets.test.ts` only changes when the world has props.
   - The hold sim uses a zone on Neon Bay, so it does not depend on the new track.
@@ -1400,12 +1454,71 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
 - [x] The wind hold test and the hazard tests pass; hazards are deterministic.
 - [x] The 4-tier sims pass: all 8 ships finish, order roughly follows tier, the SPEC §9 balance targets hold.
 - [x] `tracks:check` passes; the SVG preview is committed; lap 30–45 s.
-- [ ] World assets ≤ 2.5 MB; `public/game` ≤ 15 MB; effects within X2's budget. *(Waits for the look: the world has no assets yet.)*
-- [ ] **The user approves the look**, and the **device gate** passes on Tempest Spire. *(Waits for `chosen.jpg`.)*
+- [x] World assets ≤ 2.5 MB; `public/game` ≤ 15 MB; effects within X2's budget. *(The look: `props.glb` 49.9 KB; `public/game` 1.66 MB; 2 effect draw calls of 6.)*
+- [ ] **The user approves the look**, and the **device gate** passes on Tempest Spire. *(Built on `v2/x4-tempest-look`; shots in `docs/v2/shots/x4/`.)*
 
 ---
 
-### X5 — World 7: Cinder Forge (the Plunge and lava geysers) — 🟡 GAMEPLAY HALF BUILT (PR #38, draft, stacked on #37; the look waits for `assets/reference/worlds/cinder-forge/chosen.jpg`)
+### X5 — World 7: Cinder Forge (the Plunge and lava geysers) — ✅ BUILT (gameplay PR #38; the look #68, merged into #66, 2026-12-12; the look approved with #66, 2026-12-13); the device gate is in `OWNER_CHECKS.md`
+
+**As built: the look (branch `v2/x5-cinder-look`, from `v2/x4-tempest-look` at `65f1079`)** (read before X6's look, which follows it):
+- **Source:** `assets/reference/worlds/cinder-forge/chosen.jpg`. A road on trestles over a crater of lava, chrome smelter towers with cobalt bands and glowing grates, a crucible gantry pouring molten metal, lava-veined basalt, smoke; on the concept sheet the smelter, the gantry and a lava rock spire. Ember orange and cobalt rails (the world palette, unchanged).
+- **Theme** (`graphics/themes/cinderForge.ts`, `CinderForgeTheme`, registered in `themes/index.ts`; `props: false` is gone from the world entry):
+  - **Sky:** smoke overhead, near-black, its masses lit orange from beneath toward the horizon; an ember band at the horizon; three plumes rising beyond the crater.
+  - **Lava floor** (`lava-floor`): a plane at `LAVA_Y` = 8 m, 30–146 m under the road, following the camera. A basalt crust in plates with glowing cracks between them, slow rivers wandering through it, and two placed rivers: one across the road under the jump (the plan's "jump over a lava river") and one beside the Plunge's floor. The lava runs above 1 so the bloom takes it; it breathes and flows. There is no ground: prop and pylon feet stand in the lava.
+  - **Crater walls** (`crater-walls`): one mesh round the track, 420 m past its farthest point from the centre (381 m at the closest), from under the lava up a steep slope to a ragged rim 140–320 m up, with a ring of higher peaks 1.5 km further out. Lit red at their feet, with glowing cracks in the lower slopes and lava falls in about one place in four. Built with the scenery, from the track, so nothing compiles mid-race.
+  - **Prop materials:** the baked vertex colours on all three roles; the neon role (molten metal, lava, the cobalt bands) at 1.7 so it blooms. Steel and basalt take **their own lava-lit cube environment** (six 16 px faces: smoke above, lava below), not the shared neon studio, whose magenta horizon lit the steel pink.
+  - **Reduced motion:** the lava stops breathing and flowing and the lava falls hold still (`setReducedMotion`).
+  - **Layout** (deterministic, `sceneryLayout`):
+    - 19 basalt bluffs on the rim, one every 150 m where the road is at 145 m or more (not by the jump), alternating sides; stretched so their tops are 8–24 m under the deck.
+    - 14 smelter towers: 7 round the Plunge's floor, 7 out on the lava up to 700 m from the road.
+    - 8 crucible gantries: 4 beside the Plunge's floor, 2 on the banks of the jump's river, 2 out on the lava.
+    - 72 lava spires: 46 within 420 m of the road (clusters of up to 3), 26 out to 1 km.
+    - Every prop is at least 26 m clear of the road past its footprint (`CINDER_FOOTPRINT`), and **40 m clear of the Plunge** (`PLUNGE_CLEAR`), so nothing stands over or into the dive, the floor or the climb.
+- **Props** (`blender/props/build_props.py` `build_cinder_forge`; `props.glb` **44.8 KB**, 1,845 triangles):
+  - `smelter_0` (690 triangles; dark, chrome, neon): 106 m. A basalt-and-iron plinth, a steel body with two cobalt bands and a glowing grate behind dark bars, a narrower upper stage, a capped chimney, four pipes up the sides and two down into the lava.
+  - `gantry_0` (576; chrome, neon): 64 m. Two trussed A-frames under a steel beam, a gear and a pulley, a ladle on trunnions tipped 40° and pouring a molten stream into a splash.
+  - `crag_0` (275; dark, neon): 70 m. A broad, jagged basalt spire with three spikes round its foot and two lava cracks running into pools.
+  - `cliff_0` (304; dark, neon): 158 m at scale 1. A columnar basalt bluff with a ledge, a broken top and lava veins down two faces.
+  - **Each prop is an empty with one child mesh per role** (`done_by_role`). Blender 5.2's glTF exporter writes `COLOR_0` only for a mesh's first material (the others export white), which would have lost the molten orange and the cobalt bands. The other worlds are untouched (Tempest Spire rebuilds byte-identical); their later roles were baked white or near it anyway.
+- **Effects (`envfx`):**
+  - embers: 1,400 rising at 3.5 m/s, drifting [2.5, 1] with a sway, short streaks;
+  - heat shimmer (`shimmer` 1; Med and High, never with reduced motion);
+  - a red height fog lying on the lava, its top sheet at 30 m (under the Plunge's floor at 38 m);
+  - sparks behind the ships;
+  - 3 crucible gantries drifting round the crater floor on a 1 km orbit, feet in the lava (the track's mean height is 127 m; the orbit's height is −121 m);
+  - 9 light shafts through the smoke, leaning 0.3 rad toward the lava-lit sky;
+  - a warm grade.
+
+  They use 5 draw calls on High and Med (embers, fog, shafts, and the gantry's 2 meshes) and 4 on Low (no shafts; one gantry), within X2's 6.
+- **Tests:** `themes/__tests__/cinderForge.test.ts` (25) holds:
+  - the parts of the concept, and each prop's roles (at most 3);
+  - `props.glb` ≤ 150 KB, and footprints and heights that cover each prop (over the child meshes, with their translations);
+  - a deterministic layout and the counts;
+  - clearances: 26 m from the road, 40 m from the Plunge; every foot under the lava; bluff tops 4–40 m under the rim road; gantries and smelters by the Plunge's floor;
+  - the crater walls at least 300 m from the road, and the drifting gantries outside the 80 m corridor and 40 m clear of the Plunge all the way round their orbit;
+  - the scenery's draw calls ≤ 14 (13: sky, lava floor, crater walls and 10 prop meshes);
+  - the lava floor and the crater walls built with the scenery, and the drifting gantries sharing the scenery's materials;
+  - the forge's numbers, the budget per preset counted from `props.glb`, Low, and reduced motion.
+
+  `assets.test.ts` counts the four props.
+- **Desktop perf** (`perf-desktop --audit --world cinder-forge --features expansion`, 8 ships; SwiftShader in a cloud container, so fps is not meaningful here and the device gate is the owner's; main is the placeholder look):
+
+  | Preset | Race median draw calls (main → look) | Race-frame triangles (main → look) | Theme draw calls | Effects draw calls |
+  |---|---|---|---|---|
+  | High | 149 → 167 | 151k → 205k | 12 | 5 |
+  | Med | 149 → 167 | 126k → 166k | 12 | 5 |
+  | Low | 127 → 134 | 120k → 138k | 12 | 4 |
+
+  The placeholder drew 1 call for the theme and none for effects. The theme's 13 meshes draw 12 calls in the audited frame. The props cast no shadows. The levers are the far spires (26) and the smelters out on the lava.
+- **Sizes:** `public/game` 1,702.3 KB (+44.8 KB); app JS **+3.7 KB** gzip over the X4 look (465,526 → 469,226 bytes; 458.2 of 600 KB). The `looks` line reads +6.6 KB for X4 and X5 together.
+- **Shots:** `docs/v2/shots/x5/`: `cinder-forge-{high,low}-t10.jpg` (on the rim), `cinder-forge-{high,low}-d2700.jpg` (on the Plunge's floor), `cinder-forge-high-d2080.jpg` (at the top of the dive), and `cinder-forge-props.jpg` (the four props).
+- **Deviations from the plan:**
+  - **The rim bluffs are a fourth prop** (the concept sheet has three). The concept's road runs between basalt flanks on the rim; without them the rim read as a bridge over open lava.
+  - **The props use their own environment map**, not the shared one (above). Tempest Spire's chrome keeps the shared one.
+  - **The gantries drift on an orbit round the crater floor**, like the other worlds' set pieces, not on a line over the track: a line path crosses the corridor, and the Plunge must stay clear.
+  - **The steel is less mirror-like than Tempest Spire's chrome** (metalness 0.7, roughness 0.35).
+
 
 **As built: the gameplay half (PR #38)** (read before X6, and before building the look):
 - **What is done:** build steps 1–7 and the placeholder theme of step 8. **What is left:** the real theme, the props, the effect set, the perf table on the real look and the shots. All of it needs `chosen.jpg`.
@@ -1468,18 +1581,77 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
 3. `track/features/geyser.ts`, physics, `hazard:geyser`, policy, Shield, hazard sims.
 4. Authoring (`plunge`, `geysers`, per-track elevation bounds), validator, `cinder-forge.json`, preview.
 5. AI. 6. World entry and Appendix B. 7. `sim/cinder-forge.sim.test.ts` (tier matrix).
-8. Placeholder theme, then **(needs `chosen.jpg`)** `themes/cinderForge.ts`, props, and `envfx` (embers, heat shimmer, a lava-lit height fog, sparks behind ships, drifting crucible gantries, light shafts through smoke).
+8. Placeholder theme, then **(needs `chosen.jpg`)** `themes/cinderForge.ts`, props, and `envfx` (embers, heat shimmer, a lava-lit height fog, sparks behind ships, drifting crucible gantries, light shafts through smoke). *(Built on `v2/x5-cinder-look`.)*
 
 **Done when** (the same list as X4, with the Plunge hold test in place of the wind test):
 - [x] The Plunge hold test and the hazard tests pass; hazards are deterministic.
 - [x] The 4-tier sims pass: all 8 ships finish, order roughly follows tier, the SPEC §9 balance targets hold.
 - [x] `tracks:check` passes; the SVG preview is committed; lap 30–45 s.
-- [ ] World assets ≤ 2.5 MB; `public/game` ≤ 15 MB; effects within X2's budget. *(Waits for the look: the world has no assets yet.)*
-- [ ] **The user approves the look**, and the **device gate** passes on Cinder Forge. *(Waits for `chosen.jpg`.)*
+- [x] World assets ≤ 2.5 MB; `public/game` ≤ 15 MB; effects within X2's budget. *(The look: `props.glb` 44.8 KB; `public/game` 1.70 MB; 5 effect draw calls of 6.)*
+- [ ] **The user approves the look**, and the **device gate** passes on Cinder Forge. *(Built on `v2/x5-cinder-look`; shots in `docs/v2/shots/x5/`.)*
 
 ---
 
-### X6 — World 8: Abyss Line (the Spine and pressure jets), and the Storm Cup — 🟡 GAMEPLAY HALF BUILT (PR #39, draft, stacked on #38; the look waits for `assets/reference/worlds/abyss-line/chosen.jpg`)
+### X6 — World 8: Abyss Line (the Spine and pressure jets), and the Storm Cup — ✅ BUILT (gameplay PR #39; the look #70, merged into #66, 2026-12-13; the look approved with #66 the same day; `expansion` turns on in §R21); the device gate is in `OWNER_CHECKS.md`
+
+**As built: the look (branch `v2/x6-abyss-look`, from `v2/x4-tempest-look` at `19ab1b0`, which holds X5's look)**:
+- **Source:** `assets/reference/worlds/abyss-line/chosen.jpg`. An undersea city: a brass geodesic glass dome on legs, warm inside; kelp with glowing pink bulbs; a brass vent tower with red grilles pouring bubbles; glass-and-brass towers; coral on a sandy seabed; light shafts from the surface; fish schools. Aqua and coral pink rails, brass gold for the Spine's rings and the jets (the world palette, unchanged).
+- **Theme** (`graphics/themes/abyssLine.ts`, `AbyssLineTheme`, registered in `themes/index.ts`; `props: false` is gone from the world entry; `placeholder.ts` stays for any future world without its look):
+  - **Sky:** the water column. Deep blue-black below, teal at the horizon (the fog's colour), brightening overhead to the surface: a Snell's window of moving ripples, brightest at the zenith.
+  - **Seabed** (`seabed`): a plane at `SEABED_Y` = 4 m, 36–50 m under the road, following the camera. Pale sand in ripples, darker patches of silt and weed, and caustics playing across it. Prop and pylon feet stand in the sand.
+  - **Glass tunnel** (`glass-tunnel`): on the back straight's S-bend (d 3,060–3,500 m, `glassTunnelSpan`, Abyss Line's own track only: §X6's "glass-tunnel section through the city"). One mesh: a squared arch of aqua glass, 20 m out from the centre line and 22 m high, nearly clear head-on and brighter at grazing angles, with caustics drifting over it and a brass rib every 12 m. Drawn after the opaque scene, without writing depth.
+  - **Vent bubbles** (`vent-bubbles`): one points draw call, 24 bubbles per vent tower rising 90 m from its mouth, wobbling and growing. They follow the props' density (the drawn vents only) and are hidden when `props.glb` fails to load.
+  - **Prop materials:** the baked vertex colours on all three roles; the neon role (the domes' warm glass, the towers' aqua glass, the grilles, the bulbs) at 1.5 so it blooms. Brass and rock take **their own sea cube environment** (the bright surface above, the water darkening round the sides, sand below), as Cinder Forge's steel does.
+  - **Reduced motion:** the caustics on the seabed, the tunnel and the surface hold still (`setReducedMotion`). The bubbles keep rising, as the weather does.
+  - **Layout** (deterministic, `sceneryLayout`):
+    - 10 vent towers: 3 beside each of the Spine's jet fields (they feed the jets), 4 out on the seabed.
+    - 11 glass domes: 4 along the glass tunnel, 7 round the track up to 600 m out.
+    - 23 glass towers: 9 within 520 m of the road, 14 on the skyline 600 m–1.5 km out.
+    - 76 kelp beds: 64 crowding the road (clusters of 2–4, most rising past the deck), 12 out to 700 m.
+    - Every prop is at least 26 m clear of the road past its footprint (`ABYSS_FOOTPRINT`) and **36 m clear of the Spine** (`SPINE_CLEAR`): ships ride all the way round it. The open water at the track's centre is kept for the fish.
+- **Props** (`blender/props/build_props.py` `build_abyss_line`; `props.glb` **79.2 KB**, 3,568 triangles):
+  - `dome_0` (934 triangles; dark, chrome, neon): 66 m. Six raked brass legs on iron pads, a deck ring, a geodesic hemisphere of triangular glass panels, each framed in brass and glowing warm (one in eight dark), a cupola and a beacon.
+  - `tower_0` (806; chrome, neon): 113 m. A brass plinth, three aqua glass drums narrowing as they rise, floors as alternating lit and dim bands, brass rings and ribs, a brass spire with a glowing tip.
+  - `vent_0` (433; dark, chrome, neon): 54 m. A rock mound with sand at its foot, a banded brass stack, red grilles behind bars on four sides, two feed pipes and a flared mouth glowing red inside.
+  - `kelp_0` (975; dark, neon): 67 m. Five swaying strands with blades and glowing pink bulbs, out of a rock ringed with coral.
+  - `fish_0` (420; chrome): a school of 42 silver-blue fish, 34 m long, nose along −Z (the set pieces' convention).
+  - **Faces that must face one way:** the dome's glass panels and frames and the vent's grilles are lone faces, which `recalc_face_normals` orients at random. `PropBuilder.add(…, keep=True)` records each face's wound normal and `done_by_role` restores it. The other worlds do not use it and rebuild byte-identical.
+- **Effects (`envfx`):**
+  - bubbles: 1,100 rising at 2.4 m/s with a sway;
+  - a blue-green water haze, its top sheet at 22 m (between the seabed and the lowest road at 40 m);
+  - spray behind the ships;
+  - 3 fish schools (scale 1.6) circling the track's centre on an 80 m orbit, 36 m up, in the open water 120 m and more from the road;
+  - 10 aqua light shafts from the surface, nearly vertical;
+  - a deep-blue grade.
+
+  They use 4 draw calls on High and Med (bubbles, haze, shafts, the fish) and 3 on Low (no shafts; one school), within X2's 6.
+- **Tests:** `themes/__tests__/abyssLine.test.ts` (28) holds:
+  - the parts of the concept, and each prop's roles (at most 3);
+  - `props.glb` ≤ 150 KB, and footprints and heights that cover each prop (`propBounds`, now shared in `sceneryFixtures.ts` with Cinder Forge's test);
+  - a deterministic layout and the counts;
+  - clearances: 26 m from the road, 36 m from the Spine; every foot under the sand; at least 20 kelp beds within 90 m of the road and 10 of them rising past the deck; vents by both jet fields; domes along the tunnel;
+  - the tunnel: it covers a left and a right turn and no hazard; every vertex is 3 m outside the rails or 12 m over the deck; no tunnel on another track;
+  - the vents' bubbles (one points call, built with the scenery), and the fish orbit outside the 60 m corridor and clear of the Spine;
+  - the scenery's draw calls ≤ 14 (14: sky, seabed, tunnel, bubbles and 10 prop meshes);
+  - the water's numbers, the budget per preset counted from `props.glb`, Low, and reduced motion.
+
+  `assets.test.ts` counts the five props.
+- **Desktop perf** (`perf-desktop --audit --world abyss-line --features expansion`, 8 ships; SwiftShader in a cloud container, so fps is not meaningful here and the device gate is the owner's; before is `19ab1b0`, the placeholder look):
+
+  | Preset | Race median draw calls (before → look) | Race-frame triangles (before → look) | Theme draw calls | Effects draw calls |
+  |---|---|---|---|---|
+  | High | 153 → 174 | 188k → 301k | 14 | 4 |
+  | Med | 154 → 173 | 162k → 244k | 14 | 4 |
+  | Low | 133 → 141 | 151k → 196k | 14 | 3 |
+
+  The placeholder drew 1 call for the theme and none for effects. The props cast no shadows. The kelp beds carry most of the triangles (76 × 975, about 74k): the first build had 30 far beds and 4 coral branches per cluster (325k on High); 12 far beds and 3 branches brought it to 301k. If the device gate misses, the levers are the near kelp count (64) and the skyline towers (14).
+- **Sizes:** `public/game` 1,781.5 KB (+79.2 KB); app JS **+2.3 KB** gzip over the X5 look (460.5 of 600 KB). The `looks` line read +8.8 KB for X4–X6 before BF was merged in; from `main` with BF (470,126 bytes) it reads **+8.6 KB** (467.7 of 600 KB).
+- **Shots:** `docs/v2/shots/x6/`: `abyss-line-{high,low}-t8.jpg` (the kelp forest and the domes on the first sweeper), `abyss-line-{high,low}-d1900.jpg` (on the Spine, between the jet fields, rolled round the tube, with the vents' bubbles), `abyss-line-{high,low}-d3150.jpg` (in the glass tunnel), and `abyss-line-props.jpg` (the five props).
+- **Deviations from the plan:**
+  - **No pipeline the road spirals round.** The concept's brass pipeline is the Spine itself (the track's frosted tube, built by `TrackMesh`); nothing may stand under it, since ships ride all the way round.
+  - **The vents' bubbles are the theme's own points**, not the weather: the one weather slot holds the world's bubbles.
+  - **The props use their own environment map**, as Cinder Forge's do.
+  - **The fish swim round the track's centre** (an 80 m orbit), not outside the track: the open water inside the loop is the only place 60 m from the road that the camera sees up close.
 
 **As built: the gameplay half (PR #39)** (read before X7, and before building the look):
 - **What is done:** build steps 1–7 and the placeholder theme of step 8. **What is left:** the real theme, the props, the effect set, the perf table on the real look and the shots. All of it needs `chosen.jpg`. **The `expansion` flag is still off:** whether it turns on here is the owner's call at review (the plan's default was "on here"; see the PR).
@@ -3223,7 +3395,7 @@ export function decodeGhost(buf: ArrayBuffer): GhostData | null; // null on a ba
 
 ---
 
-## G — The Garage redesign: Hangar Bay (designed 2026-12-07) — 🟡 BUILT (G1–G3; `hangar` on and removed with the old garage in G3 step 5); the owner's device gates close it
+## G — The Garage redesign: Hangar Bay (designed 2026-12-07) — ✅ MERGED (G1–G3, #59–#62; `hangar` on and removed with the old garage in G3 step 5); the owner's device gates (`OWNER_CHECKS.md`) close it
 
 SPEC §13 says what and why. This section is the how. The owner picked prototype A, "Hangar Bay" (`docs/v2/garage-a/HangarBay.dc.html`; the handoff is `docs/v2/GARAGE_A_HANDOFF.md`). **Design decisions (one round of questions with the owner, 2026-12-07; settled, don't re-open)** are listed below. The milestone is **presentation only**. The parts, prices, stats, economy, save and 3D models do not change: any sim, economy or save test diff is a bug.
 
@@ -3440,7 +3612,7 @@ SPEC §13 says what and why. This section is the how. The owner picked prototype
 
 ---
 
-### G1 — The Hangar Bay screen — 🟡 BUILT, waiting on the owner's device gates (branch `v2/g1-hangar-layout`)
+### G1 — The Hangar Bay screen — ✅ MERGED (#59; the device gates are in `OWNER_CHECKS.md`)
 
 **Build steps** (tests first, one commit per step; push after step 7 so a stop loses little):
 
@@ -3567,7 +3739,7 @@ SPEC §13 says what and why. This section is the how. The owner picked prototype
 - **Shots:** `docs/v2/shots/g1/` — UPGRADES with a preview, PAINT and ITEMS at 956 × 440 (`iphone-`), 1180 × 820 (`ipad-`) and 1280 × 800 (`desktop-`), and the two pose sheets.
 - **Owner's gates, still open:** the look on the iPhone and the iPad; garage use by pad only and by touch only; the garage fps readings (old garage first as the baseline, then the hangar with ENGINE picked; p95 ≤ baseline + 1 ms, 60 fps); the WebKit check of the lines.
 
-### G2 — The extras: hangar staging, run-up, the fit moment — 🟡 BUILT, waiting on the owner's device gates (branch `v2/g2-hangar-extras`, stacked on G1)
+### G2 — The extras: hangar staging, run-up, the fit moment — ✅ MERGED (#60; the device gates are in `OWNER_CHECKS.md`)
 
 **Build steps** (tests first, one commit per step):
 
@@ -3669,7 +3841,7 @@ SPEC §13 says what and why. This section is the how. The owner picked prototype
   - the look of the staging, the run-up and the fit moment on both devices;
   - garage fps on both devices: the G1 method with ENGINE picked for 20 s, then BOOSTER for 20 s. Both must read 60 fps, with p95 ≤ the old-garage baseline + 1 ms.
 
-### G3 — Accent lines; `hangar` on; the old garage removed — 🟡 BUILT (steps 1–4 #61; step 5 #62)
+### G3 — Accent lines; `hangar` on; the old garage removed — ✅ MERGED (steps 1–4 #61; step 5 #62)
 
 **Build steps** (tests first, one commit per step):
 
@@ -3822,7 +3994,7 @@ SPEC §13 says what and why. This section is the how. The owner picked prototype
 
 ---
 
-## S — Scenery pass on the five 2.0 worlds (designed 2026-12-09; approved with #63, the defaults taken) — 🟡 BUILT (branch `v2/s-scenery`; waiting on the owner's look approval per world and the device gate)
+## S — Scenery pass on the five 2.0 worlds (designed 2026-12-09; approved with #63, the defaults taken) — ✅ MERGED (#64, 2026-12-09; the look per world and the device gate are in `OWNER_CHECKS.md`)
 
 SPEC §14 says what and why. This section is the how. The owner picked "more scenery, old worlds" on 2026-12-09 and approved this design by merging #63 (no notes, so the defaults below are taken: the chevron boards stay; today's lined props keep their order). **"As built" at the end of this section records what changed while building.** One PR, one session, branch `v2/s-scenery`. It is **presentation only**: any sim, track, hazard, save or economy test diff is a bug.
 
@@ -3990,7 +4162,7 @@ SPEC §14 says what and why. This section is the how. The owner picked "more sce
 
 ---
 
-## BF — Beta feedback: the tutorial prompt, sound after an app switch, wall and low-energy sounds (designed 2026-12-11) — 🟡 BUILT (branch `v2/bf-beta-feedback`, 2026-12-12; waiting on the device checklist and the owner's ear)
+## BF — Beta feedback: the tutorial prompt, sound after an app switch, wall and low-energy sounds (designed 2026-12-11) — ✅ MERGED (#69, 2026-12-12; the device checklist and the owner's ear are in `OWNER_CHECKS.md`)
 
 SPEC §15 says what and why. This section is the how. TestFlight beta testers reported three problems: the first-race tutorial prompts cover the ship on iPhones; the sound goes out after leaving the app and coming back; and hitting a wall makes no sound although it costs energy. The owner added a warning sound for when energy goes red. **The owner listened to the prototypes and picked scenario A (the metal grind and the klaxon), and took every recommended default (§BF.6), on 2026-12-11.** One branch, `v2/bf-beta-feedback`, one PR. It is **presentation only**: any sim, track, damage, economy or save diff (other than the new `silentModeSound` field) is a bug.
 
@@ -4260,7 +4432,7 @@ The owner picked scenario A (`14-scenario-A-metal-klaxon.wav`) and took every re
   | KB | 0.6 | 1.1 | 0.5 | 0.1 | 1.7 | 1.7 | 0.2 | 1.1 | 0.5 |
 
   - The wall and alarm DSP ships twice, in the audio Worker and in the main-thread render fallback (1.4 KB each way).
-  - The looks line (X4 onward) measures from the same `main`.
+  - The looks line (X4 onward) starts where BF's stops: `main` with BF merged (#69, 470,126 bytes).
 - **The tutorial placement, as fixed by its spec's first run** (`e2e/tutorialPlacement.spec.ts`: 5 prompts × 6 screens × button sizes × hands × notch padding, 275 placements):
   - **Two slots.** The first is under the position box (or under the lap box when the room before it is under 200 px). The second is mirrored under the minimap, right-aligned, 160–240 px wide. The HUD lays out both and takes the first clear of every touch button. On a short phone with large buttons the left-handed cluster climbs the left edge to about 80 px under the position box, so there the prompt goes right. 240 keeps it in a phone's right third, out of the ship's lane.
   - **Placed from layout offsets**, not bounding rectangles: the position box's pop on an overtake (a scale) had moved the prompt.
@@ -4271,6 +4443,72 @@ The owner picked scenario A (`14-scenario-A-metal-klaxon.wav`) and took every re
 - **How the APIs were confirmed:**
   - **Web Audio:** browser runs in Chromium: `audioResume.spec` with a frozen context, `wallMix.spec` through `OfflineAudioContext`.
   - **WebKit's `interrupted` state and silent `running` context:** the design's web search (the WebKit bugs above). No iPhone here, so the device checklist is the judge.
+
+## R21 — The MachZero 2.1 release: `expansion` on, iOS 1.2.0 (asked 2026-12-13) — 🟡 BUILT (branch `v2/r21-release`, PR into `main`, stacked on #66; waiting on the owner's QA pass and the merge)
+
+The owner approved the three 2.1 looks with #66 ("66 is good", 2026-12-13) and asked for the release in the same
+message, with the docs brought up to date and the safe library updates. §X is the content; this section ships it. The
+pattern is M8d's.
+
+**Decisions (taken here; the owner can reverse any of them in the PR):**
+- **`expansion` turns on and the flag stays.** M8d removed its finished flags with their dead branches. This release
+  keeps `expansion` as the switch back to 2.0's content (`?features=none`, or one default) in case the device pass
+  finds a world that has to come out. Removing it, with the 2.0-only branches in the garage, the cups and the tour, is
+  a small follow-up once 2.1 has been out a while.
+- **Version 1.2.0** (`package.json`; `ios:sync` writes it to Xcode).
+- **The balance pass changes nothing unless a target fails.** The tier matrix, the economy bands, the World Tour, the
+  season, the Storm Cup and the parts guards already run over all eight worlds; they are re-run and recorded here.
+  A failing target is tuned in `content/tiers.ts` or the track, never in the assertion (§0).
+- **The release text and the one device pass** are in `RELEASE_2.1.md`: What's New for 1.2.0, TestFlight's What to
+  Test, and a 16-item QA checklist. `OWNER_CHECKS.md` maps every owner check still open since §V to one of its items.
+
+**Build steps (tests first, one commit each, the full gate before each push):**
+1. `game/modes/__tests__/release21.test.ts` (red): a live-site save (v9, `expansion` off) under 2.1 keeps its
+   credits, parts, records and trophies; the tour has eight worlds and Tempest Spire is open for a save that cleared
+   Orbital Ring (and only it); a save part-way along sees the new worlds locked; the Storm Cup shows beside the Neon
+   Cup and opens once Abyss Line is cleared; the hangar shows the Aero slot with the stock part fitted.
+2. `FEATURE_DEFAULTS.expansion = true` (its own commit, so it can be reverted alone). The two e2e checks of 2.0's
+   view ask for it with `features=none`; every other spec now runs as a player sees 2.1. (As built: the World Tour
+   spec's new-profile menu line now reads "0 OF 8 WORLDS CLEARED", found by the gate.)
+3. Version 1.2.0; `IOS_TESTFLIGHT.md`: a plain sync has 2.1.
+4. Docs: `RELEASE_2.1.md`, `OWNER_CHECKS.md`, README for 2.1, stale statuses here (X4–X6, §G, §S, §BF), the header of
+   `NEXT_SESSION.md`, `npm run codebase`.
+5. Library updates within their major versions: Vite 8.4.2, Vitest 5.1.2, Preact Signals 2.12.0, fake-indexeddb
+   6.2.9, and the Capacitor CLI 8.7.1 with its rimraf and glob (the dev tools' audit findings: cross-spawn, tar, uuid,
+   glob, minimatch; `npm audit` was clean for the shipped code before and is clean for everything after). **Held:**
+   three.js r187 (its notes could not be read from the cloud session, and a three.js minor can change how a world
+   looks without failing a test: update it with a look check), Playwright 1.66 (the cloud session's browser matches
+   1.63 only, so the e2e gate could not run on it; bump it with the CI image tag together), and the majors,
+   Capacitor 9 and Preact 11 (their own PR and a device pass). The Capacitor runtime (`core`, `ios`) stays 8.5.3.
+6. The balance pass: every sim re-run with the numbers recorded below.
+
+**Done when:** the release test and every sim are green; the full gate passes with `expansion` on by default (so the
+e2e suite plays 2.1); the sizes hold; the PR carries the QA checklist; #58 (turning `expansion` on with the
+placeholder looks) and #24 (the November Grand Prix PR, whose work is on `main`) are closed.
+
+**As built (branch `v2/r21-release`, 2026-12-13):**
+- **The balance pass changed nothing.** Every sim is green with `expansion` on and the updated libraries (135 files,
+  1,547 tests). M8d had already measured the economy over all eight tracks, and the numbers are the same to the credit:
+
+  | Credits a race (mean of 8 tracks) | Mean | Tempest Spire | Cinder Forge | Abyss Line | Band |
+  |---|---|---|---|---|---|
+  | Pilot, stock | 800 | P3 720 | P4 520 | P2 980 | 650–1,000 |
+  | Ace, stock | 286 | P8 200 | P8 200 | P8 200 | ≤ 450 |
+  | Ace, Mk II kit | 359 | P6 370 | P7 270 | P4 680 | 250–600 |
+  | Ace, Mk III kit | 706 | P5 510 | P4 680 | P2 1,280 | 550–900 |
+  | Ace, Prototype kit | 970 | P5 510 | P3 940 | P2 1,280 | 750–1,150 |
+  | Legend, stock | 271 | P8 260 | P8 260 | P8 260 | ≤ 400 |
+
+  - The Rookie's first race on Neon Bay: P1, 1,000 credits.
+  - The tier matrix's Pilot stand-in (unassisted, stock) finishes P2–P4 on every world, within 1% of the field's median
+    time (Tempest Spire P3, 98.95 s against 99.37 s; Cinder Forge P4, 103.80 against 103.81; Abyss Line P2, 107.17
+    against 107.91); the Rookie-assisted stand-in holds its band on all eight.
+  - **World Tour:** a Rookie clears all eight worlds in eight races (P1 everywhere but Cryo Station and Cinder Forge,
+    P2), each first clear paying 1,000 and opening the next.
+  - **The Storm Cup** and **a Pilot season over both cups** run to the end headless; the medal times hold for the
+    new worlds (dev 93.6 / 98.2 / 101.3 s; stock ×1.044 / ×1.051 / ×1.045).
+- **No other change was needed** for 2.1 to be on: the tour, the cups, the championship and the hangar already read
+  the flag, and a live-site save loads as `release21.test` says.
 
 ## Appendix A — Stats (Balanced/Stock = v1 `CONFIG` values)
 

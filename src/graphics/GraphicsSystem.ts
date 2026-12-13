@@ -344,7 +344,7 @@ export class GraphicsSystem implements IGraphicsSystem {
         // The weather slants with the gust on the player's ship (worlds with weather particles).
         if (e.shipId !== this.playerId) return;
         const ship = this.models.get(e.shipId)?.ship;
-        if (!e.active || !ship) this.envfx.setWeatherWind(0, 0);
+        if (!e.active || !ship) this.envfx.resetWeatherWind();
         else {
           const right = this.windScratch.set(1, 0, 0).applyQuaternion(ship.quaternion);
           this.envfx.setWeatherWind(right.x * e.dir * WIND_WEATHER_SPEED, right.z * e.dir * WIND_WEATHER_SPEED);

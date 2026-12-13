@@ -30,10 +30,13 @@ const PRE_S_APP_GZIP = 458707;
 const S_BUDGET = 4 * 1024;
 // BF, the beta feedback fixes (IMPLEMENTATION §BF): app JS (all of it, on-demand chunks included) may grow by at most
 // 7.5 KB gzip over main before it (462,503 bytes gzip measured). Designed at 3 KB; built at 7.0 KB (the wall sound code
-// ships in both the audio worker and the render fallback), and the owner raised the line to 7.5 KB (2026-12-12). The
-// looks line (X4 onward) shares this baseline.
+// ships in both the audio worker and the render fallback), and the owner raised the line to 7.5 KB (2026-12-12).
 const PRE_BF_APP_GZIP = 462503;
 const BF_BUDGET = 7.5 * 1024;
+// The world looks (IMPLEMENTATION §X4–X6 step 8) count from main with BF merged (#69, edec7be: 470,126 bytes gzip):
+// BF's line stops there. No per-look line was designed, so theirs only reports; the 600 KB total holds (the owner,
+// 2026-12-11).
+const PRE_LOOKS_APP_GZIP = 470126;
 const ON_DEMAND = /[\\/](SoundTest|fallback|presets)-[^\\/]*\.js$/;
 
 function walk(dir, out = []) {
@@ -81,13 +84,16 @@ const gGrowth = Math.max(0, appGzip - PRE_G_APP_GZIP);
 const m6 = inPlay - gGrowth - PRE_M6_APP_GZIP;
 console.log(`  in play:     ${kb(inPlay)} (on demand: ${kb(onDemandGzip)})`);
 console.log(`  M6 so far:   ${m6 >= 0 ? '+' : ''}${kb(m6)} / +${kb(M6_BUDGET)} (left: ${kb(M6_BUDGET - m6)})`);
-// Each finished line stops where the next begins: G's at the build before S, S's at the build before BF.
-const bfGrowth = appGzip - PRE_BF_APP_GZIP;
-const sGrowth = appGzip - Math.max(0, bfGrowth) - PRE_S_APP_GZIP;
-const g = appGzip - Math.max(0, bfGrowth) - Math.max(0, sGrowth) - PRE_G_APP_GZIP;
+// Each finished line stops where the next begins: G's at the build before S, S's at the build before BF, BF's at the
+// build before the world looks.
+const looksGrowth = appGzip - PRE_LOOKS_APP_GZIP;
+const bfGrowth = appGzip - Math.max(0, looksGrowth) - PRE_BF_APP_GZIP;
+const sGrowth = appGzip - Math.max(0, looksGrowth) - Math.max(0, bfGrowth) - PRE_S_APP_GZIP;
+const g = appGzip - Math.max(0, looksGrowth) - Math.max(0, bfGrowth) - Math.max(0, sGrowth) - PRE_G_APP_GZIP;
 console.log(`  G so far:    ${g >= 0 ? '+' : ''}${kb(g)} / +${kb(G_BUDGET)} (left: ${kb(G_BUDGET - g)})`);
 console.log(`  S so far:    ${sGrowth >= 0 ? '+' : ''}${kb(sGrowth)} / +${kb(S_BUDGET)} (left: ${kb(S_BUDGET - sGrowth)})`);
 console.log(`  BF so far:   ${bfGrowth >= 0 ? '+' : ''}${kb(bfGrowth)} / +${kb(BF_BUDGET)} (left: ${kb(BF_BUDGET - bfGrowth)})`);
+console.log(`  looks:       ${looksGrowth >= 0 ? '+' : ''}${kb(looksGrowth)} (X4–X6 world looks; reported, no line of their own)`);
 console.log(`rapier (gzip): ${kb(rapierGzip)} / ${kb(RAPIER_GZIP_BUDGET)} (JS ${kb(rapierJsGzip)} + .wasm ${kb(rapierWasmGzip)})`);
 console.log(`public/game:   ${kb(content)} / ${kb(CONTENT_BUDGET)}`);
 let ok = true;

@@ -4,10 +4,10 @@
 
 **Play it:** https://machzero.netlify.app (also on TestFlight as an iOS app)
 
-MachZero is a single-player anti-gravity racer in the spirit of F-Zero X/GX, built with **Three.js**, **Rapier** and **Vite**. It runs in a desktop browser, on an iPad or iPhone by touch, and with a game controller. Version 2.0 turns the v1 tech demo into a full game:
+MachZero is a single-player anti-gravity racer in the spirit of F-Zero X/GX, built with **Three.js**, **Rapier** and **Vite**. It runs in a desktop browser, on an iPad or iPhone by touch, and with a game controller. Version 2.0 turned the v1 tech demo into a full game, and 2.1 (iOS 1.2.0) adds three worlds, a second cup, the Aero slot and two versions of every part:
 
-- **Five worlds** (Neon Bay, Sunset Mesa, Cryo Station, Jade Ruins, Orbital Ring), each with an authored track, a gimmick (corkscrew, jumps, full-pipe, split path, loop in low gravity) and its own hazards. Three more worlds (Tempest Spire, Cinder Forge, Abyss Line) are built and wait behind the `expansion` flag for their looks.
-- **Eight ships** from five chassis, with parts in five slots (engine, booster, stabilizer, hull, aero) bought with race credits, and a livery editor.
+- **Eight worlds**, each with an authored track, a gimmick and its own hazards: Neon Bay (corkscrew), Sunset Mesa (jumps), Cryo Station (full-pipe), Jade Ruins (split path), Orbital Ring (a loop in low gravity), and since 2.1 Tempest Spire (crosswinds and lightning), Cinder Forge (the Plunge into a crater, lava geysers) and Abyss Line (the Spine, a ride round the outside of a tube, and pressure jets). Each has its own weather and scenery.
+- **Eight ships** from five chassis, with parts in five slots (engine, booster, stabilizer, hull, aero) bought with race credits in the Hangar Bay garage; from Mk II up every part comes in two versions that trade speed for grip or armour. A livery editor.
 - **Seven CPU rivals** with names, portraits and driving styles, at four difficulties (Rookie, Pilot, Ace, Legend), with drafting and items (Shield, Drop Mine, EMP).
 - **Assists** for new players (auto-accelerate, steering help, no knock-outs, early boost) and comfort settings (HUD size up to EXTRA LARGE, reduced motion, a colour-blind mode).
 - Hover physics against the track normals, magnetic track gravity, and F-Zero energy: hits drain it, boost spends it, the pit strip refills it, and at zero you explode.
@@ -17,7 +17,7 @@ MachZero is a single-player anti-gravity racer in the spirit of F-Zero X/GX, bui
 ## Modes
 
 - **World Tour** is the main path. Each world opens when you finish in the top 3 on the one before it, and a first clear pays a bonus. The world map shows your trophies per difficulty. A new player's first race runs a short tutorial over the real race (steer, boost, air-brake, pit, item), with SKIP and Settings → Race → REPLAY TUTORIAL.
-- **Grand Prix:** five-race cups with points, a reverse grid after race 1, no restarts, a trophy per difficulty and a cup bonus. A cup opens when its last world is cleared on the World Tour. With two cups visible, the **Championship** runs every cup in a season, with a season table between cups and a Champion crown per difficulty.
+- **Grand Prix:** five-race cups (the Neon Cup, and the Storm Cup across old and new worlds) with points, a reverse grid after race 1, no restarts, a trophy per difficulty and a cup bonus. A cup opens when its last world is cleared on the World Tour. With two cups visible, the **Championship** runs every cup in a season, with a season table between cups and a Champion crown per difficulty.
 - **Time Trial:** solo against the clock, your best ghost and the developers' ghost, for bronze, silver and gold medals.
 
 Saves stay on the device (several pilot profiles, export and import in Settings → Saves). There is no account, no online play and no real money.
@@ -74,7 +74,7 @@ Open http://localhost:5173.
 - `?debug=1`: FPS, draw-call and physics overlay
 - `?seed=N`: race the v1 procedural circuit generated from seed N
 - `?quality=low|med|high`: pin a graphics preset
-- `?features=all` (or `?features=expansion`): turn on the surface still in progress: `expansion` (the three new worlds, the Storm Cup, part variants and the Aero tab). An iOS build takes the same list as `VITE_FEATURES=expansion npm run ios:sync`.
+- `?features=none`: 2.0's content only (five worlds, the Neon Cup, four part slots): `expansion`, the 2.1 content, is on by default and stays a flag as the switch back. `?features=all` turns every flag on; an iOS build takes the same list as `VITE_FEATURES=... npm run ios:sync`.
 - `?perf=1`: the frame-time panel, with the audio line and the loudness meter
 - `?jukebox=1`: open SOUND TEST once a profile is active
 

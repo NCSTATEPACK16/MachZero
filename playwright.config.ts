@@ -11,7 +11,7 @@ const CI = Boolean((globalThis as { process?: { env: Record<string, string | und
  */
 export default defineConfig({
   testDir: 'e2e',
-  // Ceiling for every test: 2 minutes (most take 15–35 s on CI). The three world-race smokes set their own 4.5 minutes.
+  // Ceiling for every test: 2 minutes (most take 15–35 s on CI). The three world-race smokes set their own 8 minutes (WORLD_RACE_TIMEOUT).
   timeout: 120_000,
   retries: CI ? 1 : 0,
   // Each worker is a SwiftShader (CPU) browser; more than two starve each other on a laptop.
@@ -33,11 +33,12 @@ export default defineConfig({
       },
     },
     {
-      // Touch controls (IMPLEMENTATION §M7b): an iPhone-sized landscape touch screen. It runs after the desktop project:
-      // the world-race smokes take close to their 2-minute cap on a CI runner, and a touch race beside them pushed them over.
+      // Touch controls (IMPLEMENTATION §M7b): an iPhone-sized landscape touch screen. It used to wait for the desktop
+      // project (`dependencies`), because a touch race beside a world-race smoke pushed the smoke past a 2-minute cap.
+      // Those smokes now set their own 4.5 minutes, and CI runs the suite as two shards (ci.yml), where a dependency
+      // would either hold touch behind its whole shard or pull every desktop test into the shard that has touch.
       name: 'touch',
       testMatch: /touch\.spec\.ts/,
-      dependencies: ['chromium'],
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 956, height: 440 },
@@ -49,7 +50,10 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npx vite preview --host 127.0.0.1 --port 4173 --strictPort',
+    // `--bypass-lock`: Vite 8.4 refuses to start while its last preview is still alive, and a run started right after
+    // another (the two shards back to back) can find the old server still shutting down. `--strictPort` already stops
+    // two servers sharing the port.
+    command: 'npx vite preview --host 127.0.0.1 --port 4173 --strictPort --bypass-lock',
     url: 'http://127.0.0.1:4173',
     reuseExistingServer: !CI,
     timeout: 60_000,
