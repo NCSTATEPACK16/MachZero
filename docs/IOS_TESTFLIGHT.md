@@ -10,7 +10,7 @@ The iOS app is the web game in a native shell ([Capacitor](https://capacitorjs.c
 | Bundle ID | `com.ncstatepack16.machzero` |
 | SKU (App Store Connect) | `machzero-ios` |
 | Team | `Q82SM8NY2Y` (set in the project; automatic signing) |
-| Version / build | The version is `"version"` in `package.json` (1.1.0 since MachZero 2.0); the build number is the git commit count. `npm run ios:sync` sets both in the Xcode project |
+| Version / build | The version is `"version"` in `package.json` (1.1.0 for MachZero 2.0, 1.2.0 for 2.1); the build number is the git commit count. `npm run ios:sync` sets both in the Xcode project |
 | Devices | iPhone and iPad, landscape only, iOS 15+ |
 | Controllers | Declared to the App Store as Extended Gamepad (Xbox / PlayStation / 8BitDo in X-input mode) |
 
@@ -49,11 +49,12 @@ The live site keeps unfinished features behind flags (`src/core/features.ts`), a
 `?features=...`. The app has no URL, so set the flags when you build it:
 
 ```bash
-VITE_FEATURES=expansion npm run ios:sync
+VITE_FEATURES=all npm run ios:sync
 ```
 
-`expansion` shows the 2.1 worlds, cups and parts. `VITE_FEATURES=all` turns every flag on. A plain
-`npm run ios:sync` builds what the live site shows.
+`VITE_FEATURES=all` turns every flag on. A plain `npm run ios:sync` builds what the live site shows. Since 2.1 the
+only flag, `expansion` (the 2.1 worlds, the Storm Cup, the Aero slot and the B parts), is on by default, so a plain
+sync has everything; `VITE_FEATURES=expansion` from older notes still works and changes nothing.
 
 ## Upload a build to TestFlight
 
