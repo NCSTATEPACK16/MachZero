@@ -34,7 +34,7 @@ jobs:
     # test time on 2 workers) and ran past this job's 30-min limit once the X4–X6 looks came in (#66, #70). Playwright
     # splits by file, in file order: shard 1 is assists → hangar (about 21 min of test time on main), shard 2 is
     # items → worldtour plus touch (about 23 min, smoke.spec's 12 among them). Each shard still has 2 workers and
-    # 30 min. Every e2e test keeps its own cap (playwright.config.ts; the world-race smokes set 4.5 min).
+    # 30 min. Every e2e test keeps its own cap (playwright.config.ts; the world-race smokes set 8 min).
     timeout-minutes: 30
     strategy:
       fail-fast: false

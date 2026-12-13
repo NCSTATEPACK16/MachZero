@@ -59,11 +59,18 @@ for (const quality of ['high', 'med', 'low'] as const) {
 // Tempest Spire (IMPLEMENTATION §X4) is behind the `expansion` flag, and `?world=` races it whatever the flag says.
 // Its wind streamers, deck chevrons, strike circles and bolts are built with the track, so the warm-up must cover
 // them: the race runs past the first crosswind zone and the first lightning field with no shader compiled on the way.
-/** The three world-race smokes run a race to 2,400–2,500 m on CI's software renderer. */
-const WORLD_RACE_TIMEOUT = 270_000;
+/**
+ * The three world-race smokes run a race to 2,400–2,500 m on CI's software renderer, with another worker beside them.
+ * With the X4–X6 looks, Cinder Forge on High took longer than 60 s to reach the lights on a GitHub runner, and its
+ * retry ran past 270 s (#66, 13 Dec; on main, with the placeholder look, it took 222 s). The budgets are time on a CPU
+ * renderer, not the game's: the checks are the same.
+ */
+const WORLD_RACE_START = 120_000;
+const WORLD_RACE_MARK = 330_000;
+const WORLD_RACE_TIMEOUT = 480_000;
 
 test('races Tempest Spire through a wind zone and a lightning field without console errors or mid-race shader compiles', async ({ page }) => {
-  // Its own wait below allows 240 s to reach the mark; at the config's 2-minute cap this race on CI's CPU renderer
+  // Its own wait below allows WORLD_RACE_MARK to reach the mark; at the config's 2-minute cap this race on CI's CPU renderer
   // passed or failed on the runner's speed (about 2.0 min). Same assertions, a test budget that matches the wait.
   test.setTimeout(WORLD_RACE_TIMEOUT);
   const errors: string[] = [];
@@ -75,7 +82,7 @@ test('races Tempest Spire through a wind zone and a lightning field without cons
   await page.goto('/?autopilot=1&debug=1&quality=high&world=tempest-spire');
   await expect(page.locator('#app canvas')).toBeVisible();
   type Debug = MachZeroDebug & { app: { session: { track: { id: string; length: number } } }; ships: { trackU: number }[] };
-  await page.waitForFunction(() => (window as unknown as { __machzero?: Debug }).__machzero?.race?.state === 'racing', undefined, { timeout: 60_000 });
+  await page.waitForFunction(() => (window as unknown as { __machzero?: Debug }).__machzero?.race?.state === 'racing', undefined, { timeout: WORLD_RACE_START });
   expect(await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.app.session.track.id)).toBe('tempest-spire');
   const programsAtGo = await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.programs());
 
@@ -88,7 +95,7 @@ test('races Tempest Spire through a wind zone and a lightning field without cons
       return d > 1900 && d < 3000;
     },
     undefined,
-    { timeout: 240_000 },
+    { timeout: WORLD_RACE_MARK },
   );
   expect(await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.programs()), 'shader programs compiled mid-race').toBe(programsAtGo);
   expect(errors, errors.join('\n')).toEqual([]);
@@ -98,7 +105,7 @@ test('races Tempest Spire through a wind zone and a lightning field without cons
 // with the track, so the warm-up must cover them: the race runs past both geyser fields, down the Plunge's dive and
 // onto the crater floor with no shader compiled on the way.
 test('races Cinder Forge past the geysers and down the Plunge without console errors or mid-race shader compiles', async ({ page }) => {
-  // Its own wait below allows 240 s to reach the mark; at the config's 2-minute cap this race on CI's CPU renderer
+  // Its own wait below allows WORLD_RACE_MARK to reach the mark; at the config's 2-minute cap this race on CI's CPU renderer
   // passed or failed on the runner's speed (about 2.0 min). Same assertions, a test budget that matches the wait.
   test.setTimeout(WORLD_RACE_TIMEOUT);
   const errors: string[] = [];
@@ -110,7 +117,7 @@ test('races Cinder Forge past the geysers and down the Plunge without console er
   await page.goto('/?autopilot=1&debug=1&quality=high&world=cinder-forge');
   await expect(page.locator('#app canvas')).toBeVisible();
   type Debug = MachZeroDebug & { app: { session: { track: { id: string; length: number } } }; ships: { trackU: number; position: { y: number } }[] };
-  await page.waitForFunction(() => (window as unknown as { __machzero?: Debug }).__machzero?.race?.state === 'racing', undefined, { timeout: 60_000 });
+  await page.waitForFunction(() => (window as unknown as { __machzero?: Debug }).__machzero?.race?.state === 'racing', undefined, { timeout: WORLD_RACE_START });
   expect(await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.app.session.track.id)).toBe('cinder-forge');
   const programsAtGo = await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.programs());
   const rimY = await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.ships[0].position.y);
@@ -124,7 +131,7 @@ test('races Cinder Forge past the geysers and down the Plunge without console er
       return d > 2500 && d < 3000;
     },
     undefined,
-    { timeout: 240_000 },
+    { timeout: WORLD_RACE_MARK },
   );
   // The ship is on the crater floor, about 110 m below the rim.
   const floorY = await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.ships[0].position.y);
@@ -137,7 +144,7 @@ test('races Cinder Forge past the geysers and down the Plunge without console er
 // are built with the track, so the warm-up must cover them: the race runs round the Spine and past both jet fields
 // with no shader compiled on the way.
 test('races Abyss Line round the Spine and past the jets without console errors or mid-race shader compiles', async ({ page }) => {
-  // Its own wait below allows 240 s to reach the mark; at the config's 2-minute cap this race on CI's CPU renderer
+  // Its own wait below allows WORLD_RACE_MARK to reach the mark; at the config's 2-minute cap this race on CI's CPU renderer
   // passed or failed on the runner's speed (about 2.0 min). Same assertions, a test budget that matches the wait.
   test.setTimeout(WORLD_RACE_TIMEOUT);
   const errors: string[] = [];
@@ -149,7 +156,7 @@ test('races Abyss Line round the Spine and past the jets without console errors 
   await page.goto('/?autopilot=1&debug=1&quality=high&world=abyss-line');
   await expect(page.locator('#app canvas')).toBeVisible();
   type Debug = MachZeroDebug & { app: { session: { track: { id: string; length: number } } }; ships: { trackU: number }[] };
-  await page.waitForFunction(() => (window as unknown as { __machzero?: Debug }).__machzero?.race?.state === 'racing', undefined, { timeout: 60_000 });
+  await page.waitForFunction(() => (window as unknown as { __machzero?: Debug }).__machzero?.race?.state === 'racing', undefined, { timeout: WORLD_RACE_START });
   expect(await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.app.session.track.id)).toBe('abyss-line');
   const programsAtGo = await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.programs());
 
@@ -162,7 +169,7 @@ test('races Abyss Line round the Spine and past the jets without console errors 
       return d > 2400 && d < 2900;
     },
     undefined,
-    { timeout: 240_000 },
+    { timeout: WORLD_RACE_MARK },
   );
   expect(await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.programs()), 'shader programs compiled mid-race').toBe(programsAtGo);
   expect(errors, errors.join('\n')).toEqual([]);
