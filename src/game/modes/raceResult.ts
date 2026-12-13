@@ -3,6 +3,7 @@
  * finished race's outcome. Pure: App builds a RaceResult from the race and the save update, the screen draws it.
  */
 import type { AITier, RacerStanding, ShipId } from '../../core/contracts';
+import { CONFIG } from '../../core/config';
 import { ordinal } from '../../core/math';
 import { RACE_PAYOUTS, TIER_MULTIPLIER, racePayout } from '../../content/economy';
 import { TIERS } from '../../content/tiers';
@@ -61,7 +62,7 @@ export function resultsOpenOf(r: Pick<RaceResult, 'mode' | 'standings' | 'player
   return { mode: r.mode, position, medal: r.trial?.reached ?? null, previousMedal: r.trial?.previous ?? null, best: r.trial?.best ?? false };
 }
 
-export function raceTally(me: RacerStanding | undefined, tier: AITier, bonuses: { firstClear?: number; cup?: number; champion?: number } = {}): TallyLine[] {
+export function raceTally(me: RacerStanding | undefined, tier: AITier, bonuses: { firstClear?: number; cup?: number; champion?: number } = {}, laps: number = CONFIG.TOTAL_LAPS): TallyLine[] {
   const lines: TallyLine[] = [];
   if (me) {
     const pos = Math.min(RACE_PAYOUTS.length, Math.floor(me.position));
@@ -69,6 +70,9 @@ export function raceTally(me: RacerStanding | undefined, tier: AITier, bonuses: 
     const pay = racePayout(me.position, tier);
     lines.push({ label: me.status === 'retired' ? 'RETIRED' : `${ordinal(pos).toUpperCase()} PLACE`, amount: base });
     if (pay !== base) lines.push({ label: `${TIERS[tier].label} ×${TIER_MULTIPLIER[tier]}`, amount: pay - base });
+    // A longer race (a 5-lap cup race, IMPLEMENTATION §CD) pays for its distance on its own line.
+    const long = racePayout(me.position, tier, laps);
+    if (long !== pay) lines.push({ label: `${laps} LAPS ×${laps}/${CONFIG.TOTAL_LAPS}`, amount: long - pay });
   }
   if (bonuses.firstClear) lines.push({ label: 'FIRST CLEAR', amount: bonuses.firstClear });
   if (bonuses.cup) lines.push({ label: 'CUP BONUS', amount: bonuses.cup });

@@ -1303,6 +1303,7 @@ export class App {
         return;
       }
       const tier = s.player.def.tier ?? 'rookie';
+      const laps = s.setup.laps ?? CONFIG.TOTAL_LAPS; // a cup race pays for its 5 laps (IMPLEMENTATION §CD)
       // A race on a world counts on the World Tour (a cup race too); the classic and Bonus tracks do not.
       const world = this.flags.seed === null && s.setup.source.kind === 'authored' ? worldById(s.setup.worldId) : undefined;
       let pay = 0;
@@ -1310,7 +1311,7 @@ export class App {
       this.updateSave((d) => {
         const p = d.profiles.find((x) => x.id === profileId);
         if (!p) return;
-        pay = settleRace(p, me, tier);
+        pay = settleRace(p, me, tier, laps);
         if (!world) return;
         tour = bookTourRace(p.tour, world.id, tier, me, tourWorlds(this.features));
         p.tour = tour.tour;
@@ -1334,7 +1335,7 @@ export class App {
         standings: standings.map((x) => ({ ...x })),
         playerId: s.player.def.id,
         roster,
-        tally: raceTally(me, tier, { firstClear, cup: cupBonus, champion: booked.champion }),
+        tally: raceTally(me, tier, { firstClear, cup: cupBonus, champion: booked.champion }, laps),
         credits: total,
         unlocked: t?.unlocked ?? null,
         newTrophies: t?.newTrophies ?? [],
