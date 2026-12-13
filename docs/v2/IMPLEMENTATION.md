@@ -4468,7 +4468,8 @@ pattern is M8d's.
    Orbital Ring (and only it); a save part-way along sees the new worlds locked; the Storm Cup shows beside the Neon
    Cup and opens once Abyss Line is cleared; the hangar shows the Aero slot with the stock part fitted.
 2. `FEATURE_DEFAULTS.expansion = true` (its own commit, so it can be reverted alone). The two e2e checks of 2.0's
-   view ask for it with `features=none`; every other spec now runs as a player sees 2.1.
+   view ask for it with `features=none`; every other spec now runs as a player sees 2.1. (As built: the World Tour
+   spec's new-profile menu line now reads "0 OF 8 WORLDS CLEARED", found by the gate.)
 3. Version 1.2.0; `IOS_TESTFLIGHT.md`: a plain sync has 2.1.
 4. Docs: `RELEASE_2.1.md`, `OWNER_CHECKS.md`, README for 2.1, stale statuses here (X4–X6, §G, §S, §BF), the header of
    `NEXT_SESSION.md`, `npm run codebase`.
