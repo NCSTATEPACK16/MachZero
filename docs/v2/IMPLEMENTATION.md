@@ -1645,7 +1645,7 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
   | Low | 133 → 141 | 151k → 196k | 14 | 3 |
 
   The placeholder drew 1 call for the theme and none for effects. The props cast no shadows. The kelp beds carry most of the triangles (76 × 975, about 74k): the first build had 30 far beds and 4 coral branches per cluster (325k on High); 12 far beds and 3 branches brought it to 301k. If the device gate misses, the levers are the near kelp count (64) and the skyline towers (14).
-- **Sizes:** `public/game` 1,781.5 KB (+79.2 KB); app JS **+2.3 KB** gzip over the X5 look (460.5 of 600 KB). The `looks` line read +8.8 KB for X4–X6 before BF was merged in.
+- **Sizes:** `public/game` 1,781.5 KB (+79.2 KB); app JS **+2.3 KB** gzip over the X5 look (460.5 of 600 KB). The `looks` line read +8.8 KB for X4–X6 before BF was merged in; from `main` with BF (470,126 bytes) it reads **+8.6 KB** (467.7 of 600 KB).
 - **Shots:** `docs/v2/shots/x6/`: `abyss-line-{high,low}-t8.jpg` (the kelp forest and the domes on the first sweeper), `abyss-line-{high,low}-d1900.jpg` (on the Spine, between the jet fields, rolled round the tube, with the vents' bubbles), `abyss-line-{high,low}-d3150.jpg` (in the glass tunnel), and `abyss-line-props.jpg` (the five props).
 - **Deviations from the plan:**
   - **No pipeline the road spirals round.** The concept's brass pipeline is the Spine itself (the track's frosted tube, built by `TrackMesh`); nothing may stand under it, since ships ride all the way round.
