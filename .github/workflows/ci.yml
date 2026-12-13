@@ -27,14 +27,19 @@ jobs:
       - run: npx vite build
       - run: npm run size
 
-  smoke:
-    name: Browser smoke test
+  smoke-shard:
+    name: Browser smoke test (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
-    # About 11 min since the X4–X6 world smokes (each about 2 min on the runner) and the touch project (M7b); every
-    # e2e test is still capped at 2 min (playwright.config.ts). At 10 the job was cancelled after every spec had passed.
-    # M8a–M8c's specs (World Tour, Time Trial, the championship, the tutorial) took it past 20 (M8c's first run was
-    # cancelled at 20 with every finished spec passing and the touch project under way): 30 leaves room.
+    # The e2e suite runs as two shards on two runners at once. In one job it passed 24 min on main with BF (44 min of
+    # test time on 2 workers) and ran past this job's 30-min limit once the X4–X6 looks came in (#66, #70). Playwright
+    # splits by file, in file order: shard 1 is assists → hangar (about 21 min of test time on main), shard 2 is
+    # items → worldtour plus touch (about 23 min, smoke.spec's 12 among them). Each shard still has 2 workers and
+    # 30 min. Every e2e test keeps its own cap (playwright.config.ts; the world-race smokes set 4.5 min).
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     # Browsers and their system libraries come preinstalled; installing them on the runner took up to 11 min.
     # The tag must match @playwright/test in package-lock.json (scripts/check-playwright-image.mjs enforces it).
     container:
@@ -49,12 +54,22 @@ jobs:
       - run: npm ci
       - run: node scripts/check-playwright-image.mjs
       - run: npx vite build
-      - run: npm run smoke
+      - run: npm run smoke -- --shard=${{ matrix.shard }}/2
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/
           retention-days: 7
+
+  smoke:
+    # The check's old name, green only when both shards pass, so a rule or a habit that looks for it still works.
+    name: Browser smoke test
+    if: always()
+    needs: smoke-shard
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.smoke-shard.result }}" = success

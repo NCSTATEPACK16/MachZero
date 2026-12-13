@@ -33,11 +33,12 @@ export default defineConfig({
       },
     },
     {
-      // Touch controls (IMPLEMENTATION §M7b): an iPhone-sized landscape touch screen. It runs after the desktop project:
-      // the world-race smokes take close to their 2-minute cap on a CI runner, and a touch race beside them pushed them over.
+      // Touch controls (IMPLEMENTATION §M7b): an iPhone-sized landscape touch screen. It used to wait for the desktop
+      // project (`dependencies`), because a touch race beside a world-race smoke pushed the smoke past a 2-minute cap.
+      // Those smokes now set their own 4.5 minutes, and CI runs the suite as two shards (ci.yml), where a dependency
+      // would either hold touch behind its whole shard or pull every desktop test into the shard that has touch.
       name: 'touch',
       testMatch: /touch\.spec\.ts/,
-      dependencies: ['chromium'],
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 956, height: 440 },
