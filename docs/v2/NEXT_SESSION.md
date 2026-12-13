@@ -9,8 +9,9 @@
 - **Every milestone in `IMPLEMENTATION.md` is built and merged.** What is open is the owner's: look, listening and
   device checks, listed in one place (`OWNER_CHECKS.md`) and covered by one pass of the 2.1 QA checklist.
 - **CI:** the e2e suite runs as two parallel shards (#66), with a last job that keeps the "Browser smoke test" name.
-- **Next, after 2.1 ships:** Capacitor 9 and Preact 11 (their own PR and a device pass); removing the `expansion` flag
-  with 2.0's branches; whatever the QA pass finds.
+- **Next, after 2.1 ships:** three.js r187 with a look check of every world; Playwright 1.66 with its CI image tag (in a
+  session whose browser matches it); Capacitor 9 and Preact 11 (their own PR and a device pass); removing the
+  `expansion` flag with 2.0's branches; whatever the QA pass finds.
 
 The sections below are the history, newest first.
 

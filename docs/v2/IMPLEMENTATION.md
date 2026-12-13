@@ -4472,9 +4472,14 @@ pattern is M8d's.
 3. Version 1.2.0; `IOS_TESTFLIGHT.md`: a plain sync has 2.1.
 4. Docs: `RELEASE_2.1.md`, `OWNER_CHECKS.md`, README for 2.1, stale statuses here (X4–X6, §G, §S, §BF), the header of
    `NEXT_SESSION.md`, `npm run codebase`.
-5. The balance pass: every sim re-run with the numbers recorded below.
-6. Library updates within their major versions (Vite, Vitest, Preact Signals, three.js, Playwright with the CI image);
-   Capacitor 9 and Preact 11 wait for their own PR and a device pass.
+5. Library updates within their major versions: Vite 8.4.2, Vitest 5.1.2, Preact Signals 2.12.0, fake-indexeddb
+   6.2.9, and the Capacitor CLI 8.7.1 with its rimraf and glob (the dev tools' audit findings: cross-spawn, tar, uuid,
+   glob, minimatch; `npm audit` was clean for the shipped code before and is clean for everything after). **Held:**
+   three.js r187 (its notes could not be read from the cloud session, and a three.js minor can change how a world
+   looks without failing a test: update it with a look check), Playwright 1.66 (the cloud session's browser matches
+   1.63 only, so the e2e gate could not run on it; bump it with the CI image tag together), and the majors,
+   Capacitor 9 and Preact 11 (their own PR and a device pass). The Capacitor runtime (`core`, `ios`) stays 8.5.3.
+6. The balance pass: every sim re-run with the numbers recorded below.
 
 **Done when:** the release test and every sim are green; the full gate passes with `expansion` on by default (so the
 e2e suite plays 2.1); the sizes hold; the PR carries the QA checklist; #58 (turning `expansion` on with the
