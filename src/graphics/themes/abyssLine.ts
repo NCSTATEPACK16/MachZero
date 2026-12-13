@@ -543,7 +543,7 @@ export class AbyssLineTheme implements WorldTheme {
       kelp.push({ prop: 'kelp_0', matrix: placement(x, SEABED_Y - 2 * sc, z, rng.range(0, Math.PI * 2), sc, sc * rng.range(0.9, 1.3), sc), neon: tint });
     };
     for (const s of nearScatter(track, plan, rng, { count: 64, clear: [ROAD_CLEAR + MARGIN, 160], footprint: ABYSS_FOOTPRINT.kelp_0, scale: [0.8, 1.25], taken, gap: 6, cluster: [2, 4], spread: 40 })) bed(s.x, s.z, s.scale);
-    for (const s of nearScatter(track, plan, rng, { count: 30, clear: [160, 700], footprint: ABYSS_FOOTPRINT.kelp_0, scale: [0.9, 1.5], taken, gap: 10 })) bed(s.x, s.z, s.scale);
+    for (const s of nearScatter(track, plan, rng, { count: 12, clear: [160, 700], footprint: ABYSS_FOOTPRINT.kelp_0, scale: [0.9, 1.5], taken, gap: 10 })) bed(s.x, s.z, s.scale);
 
     const shuffled = (list: PropInstance[]) => {
       for (let i = list.length - 1; i > 0; i--) {

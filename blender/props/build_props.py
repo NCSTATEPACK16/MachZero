@@ -1672,7 +1672,7 @@ def build_vent_tower(name):
 def build_kelp_bed(name, seed):
     """
     A kelp bed (the concept's foreground): five tall strands swaying out of a rock with coral round it, blades along
-    each stalk and glowing pink bulbs at the blades' roots, and three coral branches with glowing tips. About 62 m tall.
+    each stalk and glowing pink bulbs at the blades' roots, and three coral clusters of three branches with glowing tips. About 62 m tall.
     """
     pb = PropBuilder(name)
     rng = random.Random(seed)
@@ -1709,7 +1709,7 @@ def build_kelp_bed(name, seed):
     for k in range(3):
         a = k / 3 * math.tau + 0.5
         base = (math.cos(a) * 6.5, math.sin(a) * 6.5, 1.0)
-        for j in range(4):
+        for j in range(3):
             b = a + rng.uniform(-0.9, 0.9)
             mid = (base[0] + math.cos(b) * 2.0, base[1] + math.sin(b) * 2.0, base[2] + rng.uniform(3.0, 5.0))
             tip = (mid[0] + math.cos(b) * 2.5, mid[1] + math.sin(b) * 2.5, mid[2] + rng.uniform(2.5, 4.5))
