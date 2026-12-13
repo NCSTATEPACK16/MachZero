@@ -1,6 +1,28 @@
-# Next-session brief: MachZero (2.0 live, iOS 1.1.0; M6 audio done: M6a–M6d merged, #57 on 2026-12-01; the Garage redesign "Hangar Bay" is built: G1 #59, G2 #60, G3 steps 1–4 #61, step 5 (`hangar` on, the flag and the old garage removed) #62; the owner's device gates close §G; the scenery pass on the five 2.0 worlds is built (SPEC §14, IMPLEMENTATION §S, branch `v2/s-scenery`), waiting on the owner's look approval and device gate; the X4 Tempest Spire and X5 Cinder Forge looks are built (#66, which carries #68), waiting on the owner; beta feedback (SPEC §15, IMPLEMENTATION §BF) approved 2026-12-11, not built; next: §BF, then the X6 look)
+# Next-session brief: MachZero (2.0 live, iOS 1.1.0; M6 audio done: M6a–M6d merged, #57 on 2026-12-01; the Garage redesign "Hangar Bay" is built: G1 #59, G2 #60, G3 steps 1–4 #61, step 5 (`hangar` on, the flag and the old garage removed) #62; the owner's device gates close §G; the scenery pass on the five 2.0 worlds is built (SPEC §14, IMPLEMENTATION §S, branch `v2/s-scenery`), waiting on the owner's look approval and device gate; the X4 Tempest Spire and X5 Cinder Forge looks are built (#66, which carries #68), waiting on the owner; beta feedback (SPEC §15, IMPLEMENTATION §BF) is merged (#69, 2026-12-12), its device checklist the owner's; the X6 Abyss Line look is built (branch `v2/x6-abyss-look`, stacked on #66), waiting on the owner and the `expansion` call; every 2.1 world now has its look)
 
 **MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is merged** (#56, 2026-11-29, its listening checklist blank: M6d's PR carries the listening approval of the whole sound set). **M6d is merged** (#57, 2026-12-01): the engine voices, the rivals, the ambience, the crowd, the echo, the mix, the meter; `music` removed as a flag with v1's graph. **M6 is done.** **The Garage redesign is specified** (layout A "Hangar Bay": SPEC §13, IMPLEMENTATION §G, 2026-12-07). **G1 is merged** (#59). **G2 merged into G1's branch** (#60), so it reaches `main` with G3's PR. **G3 steps 1–4 are built** (the accent lines), waiting on the owner's approvals; **next: G3 step 5** (`hangar` on and the old garage removed), after them. The 2.1 prompt at the bottom of this file continues the world looks.
+
+## X6 look built: Abyss Line (2026-12-13, branch `v2/x6-abyss-look`, stacked on #66)
+
+- **What:** the real look replaces the last placeholder (IMPLEMENTATION §X6 "As built: the look"). From the owner's concept (`assets/reference/worlds/abyss-line/chosen.jpg`):
+  - a water-column sky, the surface rippling far above;
+  - a sandy seabed 36–50 m under the road, with caustics;
+  - a glass tunnel ribbed in brass over the back straight's S-bend;
+  - 11 geodesic glass domes on brass legs, glowing warm; 23 glass-and-brass towers; 10 brass vent towers with red grilles, 3 by each jet field, pouring bubbles; 76 kelp beds with glowing pink bulbs and coral;
+  - bubbles rising, a blue-green haze, spray behind ships, 3 fish schools circling the track's centre, aqua light shafts, a deep-blue grade.
+- **The Spine is kept clear:** every prop stands 36 m off it, past its footprint (the test holds it); ships ride all the way round.
+- **Cost:**
+  - draw calls: High 153 → 174 in a race (14 for the world, 4 for the effects);
+  - triangles: High 188k → 301k, Low 151k → 196k (the kelp is most of it);
+  - `props.glb`: 79.2 KB;
+  - app JS: +2.3 KB gzip.
+- **#66 brought up to `main` again** (BF #69 merged into it): `check-size`'s BF line now stops at `main` with BF in (470,126 bytes), and the `looks` line counts from there.
+- **Blender here:** PyPI `bpy` 5.2.0 through a stand-in script for the Blender binary (`BLENDER=<script> npm run assets -- props`); the stand-in imports `bpy` before running the build script, so `bmesh` imports. Every other world's `props.glb` rebuilt byte-identical.
+- **Waiting on the owner:**
+  - **the look:** shots in `docs/v2/shots/x6/` against `chosen.jpg`, and a race on Abyss Line on a device (`VITE_FEATURES=expansion` build);
+  - **the device gate:** 60 fps on the iPhone and the iPad, with p95 no more than 1 ms above the build before. If it misses, the levers are the near kelp beds (64) and the skyline towers (14);
+  - **`expansion`:** whether it turns on now that all three 2.1 worlds have their looks (the plan's default was on with X6). It stays off here.
+- **Next:** the owner's reviews: the §G Hangar Bay, the §S scenery, the X4–X6 looks, BF's device checklist. Merge #66, then this branch's PR.
 
 ## X5 look built: Cinder Forge (2026-12-12, branch `v2/x5-cinder-look`, stacked on the X4 look's PR)
 
@@ -20,7 +42,7 @@
 - **Waiting on the owner:**
   - **the look:** shots in `docs/v2/shots/x5/` against `chosen.jpg`, and a race on Cinder Forge on a device (`VITE_FEATURES=expansion` build);
   - **the device gate:** 60 fps on the iPhone and the iPad, with p95 no more than 1 ms above the build before. If it misses, the levers are the far spires and the smelters out on the lava.
-- **Next:** X6 Abyss Line's look (same pattern).
+- **Next:** X6 Abyss Line's look (same pattern; built, above).
 
 ## X4 look built: Tempest Spire (2026-12-11, branch `v2/x4-tempest-look`, PR into `main`)
 

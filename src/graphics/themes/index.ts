@@ -10,7 +10,7 @@ import { JadeRuinsTheme } from './jadeRuins';
 import { OrbitalRingTheme } from './orbitalRing';
 import { TempestSpireTheme } from './tempestSpire';
 import { CinderForgeTheme } from './cinderForge';
-import { PlaceholderTheme } from './placeholder';
+import { AbyssLineTheme } from './abyssLine';
 import type { ThemeFactory, WorldTheme } from './WorldTheme';
 
 const THEMES: Record<string, ThemeFactory> = {
@@ -21,8 +21,7 @@ const THEMES: Record<string, ThemeFactory> = {
   'orbital-ring': (fog) => new OrbitalRingTheme(fog),
   'tempest-spire': (fog) => new TempestSpireTheme(fog),
   'cinder-forge': (fog) => new CinderForgeTheme(fog),
-  // Placeholder until assets/reference/worlds/abyss-line/chosen.jpg arrives (IMPLEMENTATION §X6 step 8).
-  'abyss-line': (fog) => new PlaceholderTheme('abyss-line', fog),
+  'abyss-line': (fog) => new AbyssLineTheme(fog),
 };
 
 export function createTheme(worldId: string, fog: FogUniforms): WorldTheme {

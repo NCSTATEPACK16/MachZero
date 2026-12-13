@@ -1461,7 +1461,7 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
 
 ### X5 — World 7: Cinder Forge (the Plunge and lava geysers) — 🟡 BUILT (gameplay PR #38; the look on `v2/x5-cinder-look`, stacked on the X4 look, 2026-12-12), waiting on the owner's look approval and device gate
 
-**As built: the look (branch `v2/x5-cinder-look`, from `v2/x4-tempest-look` at `65f1079`)** (read before X6's look):
+**As built: the look (branch `v2/x5-cinder-look`, from `v2/x4-tempest-look` at `65f1079`)** (read before X6's look, which follows it):
 - **Source:** `assets/reference/worlds/cinder-forge/chosen.jpg`. A road on trestles over a crater of lava, chrome smelter towers with cobalt bands and glowing grates, a crucible gantry pouring molten metal, lava-veined basalt, smoke; on the concept sheet the smelter, the gantry and a lava rock spire. Ember orange and cobalt rails (the world palette, unchanged).
 - **Theme** (`graphics/themes/cinderForge.ts`, `CinderForgeTheme`, registered in `themes/index.ts`; `props: false` is gone from the world entry):
   - **Sky:** smoke overhead, near-black, its masses lit orange from beneath toward the horizon; an ember band at the horizon; three plumes rising beyond the crater.
@@ -1592,7 +1592,66 @@ Reduced motion: no lightning flash, no camera shake from effects, weather streak
 
 ---
 
-### X6 — World 8: Abyss Line (the Spine and pressure jets), and the Storm Cup — 🟡 GAMEPLAY HALF BUILT (PR #39, draft, stacked on #38; the look waits for `assets/reference/worlds/abyss-line/chosen.jpg`)
+### X6 — World 8: Abyss Line (the Spine and pressure jets), and the Storm Cup — 🟡 BUILT (gameplay PR #39; the look on `v2/x6-abyss-look`, stacked on #66, 2026-12-13), waiting on the owner's look approval, the device gate and the `expansion` call
+
+**As built: the look (branch `v2/x6-abyss-look`, from `v2/x4-tempest-look` at `19ab1b0`, which holds X5's look)**:
+- **Source:** `assets/reference/worlds/abyss-line/chosen.jpg`. An undersea city: a brass geodesic glass dome on legs, warm inside; kelp with glowing pink bulbs; a brass vent tower with red grilles pouring bubbles; glass-and-brass towers; coral on a sandy seabed; light shafts from the surface; fish schools. Aqua and coral pink rails, brass gold for the Spine's rings and the jets (the world palette, unchanged).
+- **Theme** (`graphics/themes/abyssLine.ts`, `AbyssLineTheme`, registered in `themes/index.ts`; `props: false` is gone from the world entry; `placeholder.ts` stays for any future world without its look):
+  - **Sky:** the water column. Deep blue-black below, teal at the horizon (the fog's colour), brightening overhead to the surface: a Snell's window of moving ripples, brightest at the zenith.
+  - **Seabed** (`seabed`): a plane at `SEABED_Y` = 4 m, 36–50 m under the road, following the camera. Pale sand in ripples, darker patches of silt and weed, and caustics playing across it. Prop and pylon feet stand in the sand.
+  - **Glass tunnel** (`glass-tunnel`): on the back straight's S-bend (d 3,060–3,500 m, `glassTunnelSpan`, Abyss Line's own track only: §X6's "glass-tunnel section through the city"). One mesh: a squared arch of aqua glass, 20 m out from the centre line and 22 m high, nearly clear head-on and brighter at grazing angles, with caustics drifting over it and a brass rib every 12 m. Drawn after the opaque scene, without writing depth.
+  - **Vent bubbles** (`vent-bubbles`): one points draw call, 24 bubbles per vent tower rising 90 m from its mouth, wobbling and growing. They follow the props' density (the drawn vents only) and are hidden when `props.glb` fails to load.
+  - **Prop materials:** the baked vertex colours on all three roles; the neon role (the domes' warm glass, the towers' aqua glass, the grilles, the bulbs) at 1.5 so it blooms. Brass and rock take **their own sea cube environment** (the bright surface above, the water darkening round the sides, sand below), as Cinder Forge's steel does.
+  - **Reduced motion:** the caustics on the seabed, the tunnel and the surface hold still (`setReducedMotion`). The bubbles keep rising, as the weather does.
+  - **Layout** (deterministic, `sceneryLayout`):
+    - 10 vent towers: 3 beside each of the Spine's jet fields (they feed the jets), 4 out on the seabed.
+    - 11 glass domes: 4 along the glass tunnel, 7 round the track up to 600 m out.
+    - 23 glass towers: 9 within 520 m of the road, 14 on the skyline 600 m–1.5 km out.
+    - 76 kelp beds: 64 crowding the road (clusters of 2–4, most rising past the deck), 12 out to 700 m.
+    - Every prop is at least 26 m clear of the road past its footprint (`ABYSS_FOOTPRINT`) and **36 m clear of the Spine** (`SPINE_CLEAR`): ships ride all the way round it. The open water at the track's centre is kept for the fish.
+- **Props** (`blender/props/build_props.py` `build_abyss_line`; `props.glb` **79.2 KB**, 3,568 triangles):
+  - `dome_0` (934 triangles; dark, chrome, neon): 66 m. Six raked brass legs on iron pads, a deck ring, a geodesic hemisphere of triangular glass panels, each framed in brass and glowing warm (one in eight dark), a cupola and a beacon.
+  - `tower_0` (806; chrome, neon): 113 m. A brass plinth, three aqua glass drums narrowing as they rise, floors as alternating lit and dim bands, brass rings and ribs, a brass spire with a glowing tip.
+  - `vent_0` (433; dark, chrome, neon): 54 m. A rock mound with sand at its foot, a banded brass stack, red grilles behind bars on four sides, two feed pipes and a flared mouth glowing red inside.
+  - `kelp_0` (975; dark, neon): 67 m. Five swaying strands with blades and glowing pink bulbs, out of a rock ringed with coral.
+  - `fish_0` (420; chrome): a school of 42 silver-blue fish, 34 m long, nose along −Z (the set pieces' convention).
+  - **Faces that must face one way:** the dome's glass panels and frames and the vent's grilles are lone faces, which `recalc_face_normals` orients at random. `PropBuilder.add(…, keep=True)` records each face's wound normal and `done_by_role` restores it. The other worlds do not use it and rebuild byte-identical.
+- **Effects (`envfx`):**
+  - bubbles: 1,100 rising at 2.4 m/s with a sway;
+  - a blue-green water haze, its top sheet at 22 m (between the seabed and the lowest road at 40 m);
+  - spray behind the ships;
+  - 3 fish schools (scale 1.6) circling the track's centre on an 80 m orbit, 36 m up, in the open water 120 m and more from the road;
+  - 10 aqua light shafts from the surface, nearly vertical;
+  - a deep-blue grade.
+
+  They use 4 draw calls on High and Med (bubbles, haze, shafts, the fish) and 3 on Low (no shafts; one school), within X2's 6.
+- **Tests:** `themes/__tests__/abyssLine.test.ts` (28) holds:
+  - the parts of the concept, and each prop's roles (at most 3);
+  - `props.glb` ≤ 150 KB, and footprints and heights that cover each prop (`propBounds`, now shared in `sceneryFixtures.ts` with Cinder Forge's test);
+  - a deterministic layout and the counts;
+  - clearances: 26 m from the road, 36 m from the Spine; every foot under the sand; at least 20 kelp beds within 90 m of the road and 10 of them rising past the deck; vents by both jet fields; domes along the tunnel;
+  - the tunnel: it covers a left and a right turn and no hazard; every vertex is 3 m outside the rails or 12 m over the deck; no tunnel on another track;
+  - the vents' bubbles (one points call, built with the scenery), and the fish orbit outside the 60 m corridor and clear of the Spine;
+  - the scenery's draw calls ≤ 14 (14: sky, seabed, tunnel, bubbles and 10 prop meshes);
+  - the water's numbers, the budget per preset counted from `props.glb`, Low, and reduced motion.
+
+  `assets.test.ts` counts the five props.
+- **Desktop perf** (`perf-desktop --audit --world abyss-line --features expansion`, 8 ships; SwiftShader in a cloud container, so fps is not meaningful here and the device gate is the owner's; before is `19ab1b0`, the placeholder look):
+
+  | Preset | Race median draw calls (before → look) | Race-frame triangles (before → look) | Theme draw calls | Effects draw calls |
+  |---|---|---|---|---|
+  | High | 153 → 174 | 188k → 301k | 14 | 4 |
+  | Med | 154 → 173 | 162k → 244k | 14 | 4 |
+  | Low | 133 → 141 | 151k → 196k | 14 | 3 |
+
+  The placeholder drew 1 call for the theme and none for effects. The props cast no shadows. The kelp beds carry most of the triangles (76 × 975, about 74k): the first build had 30 far beds and 4 coral branches per cluster (325k on High); 12 far beds and 3 branches brought it to 301k. If the device gate misses, the levers are the near kelp count (64) and the skyline towers (14).
+- **Sizes:** `public/game` 1,781.5 KB (+79.2 KB); app JS **+2.3 KB** gzip over the X5 look (460.5 of 600 KB). The `looks` line read +8.8 KB for X4–X6 before BF was merged in; from `main` with BF (470,126 bytes) it reads **+8.6 KB** (467.7 of 600 KB).
+- **Shots:** `docs/v2/shots/x6/`: `abyss-line-{high,low}-t8.jpg` (the kelp forest and the domes on the first sweeper), `abyss-line-{high,low}-d1900.jpg` (on the Spine, between the jet fields, rolled round the tube, with the vents' bubbles), `abyss-line-{high,low}-d3150.jpg` (in the glass tunnel), and `abyss-line-props.jpg` (the five props).
+- **Deviations from the plan:**
+  - **No pipeline the road spirals round.** The concept's brass pipeline is the Spine itself (the track's frosted tube, built by `TrackMesh`); nothing may stand under it, since ships ride all the way round.
+  - **The vents' bubbles are the theme's own points**, not the weather: the one weather slot holds the world's bubbles.
+  - **The props use their own environment map**, as Cinder Forge's do.
+  - **The fish swim round the track's centre** (an 80 m orbit), not outside the track: the open water inside the loop is the only place 60 m from the road that the camera sees up close.
 
 **As built: the gameplay half (PR #39)** (read before X7, and before building the look):
 - **What is done:** build steps 1–7 and the placeholder theme of step 8. **What is left:** the real theme, the props, the effect set, the perf table on the real look and the shots. All of it needs `chosen.jpg`. **The `expansion` flag is still off:** whether it turns on here is the owner's call at review (the plan's default was "on here"; see the PR).
