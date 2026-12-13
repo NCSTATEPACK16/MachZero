@@ -78,7 +78,15 @@ export class AmbiencePlayer {
   constructor(
     private readonly engine: AudioEngine,
     private readonly source: AmbienceSource,
-  ) {}
+  ) {
+    // A rebuilt context (BF.2): the loops go with the old one; the next update starts them again from the samples kept.
+    engine.onRebuild(() => {
+      this.world = null;
+      this.crowd = null;
+      this.crowdGainNode = null;
+      this.crowdSent = -1;
+    });
+  }
 
   /** Bytes of loop samples held (the debug hook's bufferBytes). */
   get bufferBytes(): number {

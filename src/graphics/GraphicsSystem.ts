@@ -564,6 +564,33 @@ export class GraphicsSystem implements IGraphicsSystem {
     this.previewEl = el;
   }
 
+  /**
+   * The player hull's box on screen, in CSS px (BF.1's geometry test; debug, read once): the model's bounding box
+   * projected through the chase camera as last rendered. Null before a race.
+   */
+  shipScreenBox(): { left: number; top: number; right: number; bottom: number } | null {
+    const m = this.modelList.find((x) => x.ship.def.isPlayer && x.visible);
+    if (!m) return null;
+    m.root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(m.root, true);
+    if (box.isEmpty()) return null;
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+    const v = new THREE.Vector3();
+    for (let i = 0; i < 8; i++) {
+      v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(this.camera);
+      const x = ((v.x + 1) / 2) * this.width;
+      const y = ((1 - v.y) / 2) * this.height;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+    return { left, top, right, bottom };
+  }
+
   /** Each ship's accent level in the race (e2e): its id, whether it is the player's, and the level (null: procedural). */
   accentLevels(): { id: number; player: boolean; level: number | null }[] {
     return this.modelList.map((m) => ({ id: m.ship.def.id, player: m.ship.def.isPlayer, level: m.assembled ? m.assembled.accent : null }));

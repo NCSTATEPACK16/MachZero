@@ -322,6 +322,15 @@ describe('save v8 (IMPLEMENTATION §M7a)', () => {
     expect(sanitizeSave(migrate({ version: 7, profiles: [] })).settings).toEqual(defaultSettings());
   });
 
+  it('"Sound in silent mode" (BF.2): off by default and for a save without it; a bad value falls back; true stays', () => {
+    expect(defaultSettings().silentModeSound).toBe(false);
+    const old = { ...defaultSettings() } as Record<string, unknown>;
+    delete old.silentModeSound;
+    expect(sanitizeSave({ version: SAVE_VERSION, profiles: [], settings: old }).settings.silentModeSound).toBe(false);
+    expect(sanitizeSave({ version: SAVE_VERSION, profiles: [], settings: { ...defaultSettings(), silentModeSound: 'yes' } }).settings.silentModeSound).toBe(false);
+    expect(sanitizeSave({ version: SAVE_VERSION, profiles: [], settings: { ...defaultSettings(), silentModeSound: true } }).settings.silentModeSound).toBe(true);
+  });
+
   it('bad touch and pad-binding values fall back to the defaults', () => {
     const bad = sanitizeSave({
       version: SAVE_VERSION,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PRESET_IDS, PRESETS, renderPreset, type SfxPreset } from '../sfx/presets';
-import { PRESET_LEVELS } from '../sfx/presetMeta';
+import { isBfPreset, PRESET_LEVELS } from '../sfx/presetMeta';
+import { BF_SHARE } from '../BufferCache';
 import { renderSfxr, sfxrLength } from '../sfx/sfxr';
 
 const peakOf = (b: Float32Array) => b.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
@@ -54,10 +55,18 @@ describe('sfxr presets (§M6a step 2)', () => {
 
   it('renders the whole batch in ≤ 2 s and ≤ 3 MB', () => {
     let bytes = 0;
-    for (const b of rendered.values()) bytes += b.byteLength;
+    for (const [id, b] of rendered) if (!isBfPreset(id)) bytes += b.byteLength;
     console.info(`[sfxr] ${PRESET_IDS.length} presets in ${ms.toFixed(0)} ms, ${(bytes / 1048576).toFixed(2)} MB`);
     expect(ms).toBeLessThanOrEqual(2000);
     expect(bytes).toBeLessThanOrEqual(3 * 1048576);
+  });
+
+  it("holds BF's wall sounds to their own share (BF_SHARE, 1.5 MB)", () => {
+    let bytes = 0;
+    for (const [id, b] of rendered) if (isBfPreset(id)) bytes += b.byteLength;
+    console.info(`[sfxr] BF wall sounds ${(bytes / 1048576).toFixed(2)} MB`);
+    expect(bytes).toBeGreaterThan(0);
+    expect(bytes).toBeLessThanOrEqual(BF_SHARE);
   });
 
   it('resamples to another rate', () => {

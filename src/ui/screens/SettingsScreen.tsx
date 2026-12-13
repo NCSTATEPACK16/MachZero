@@ -407,6 +407,7 @@ export function SettingsScreen({ app }: { app: App }) {
           <Slider label="MUSIC" value={s.musicVolume.value} onChange={(v) => (s.musicVolume.value = v)} />
           <Toggle label="MUTE" hint="Also M on the keyboard" value={s.muted.value} onChange={(v) => (s.muted.value = v)} />
           <Toggle label="MONO" hint="The same sound in both ears; for one earbud or one speaker" value={s.mono.value} onChange={(v) => (s.mono.value = v)} />
+          <Toggle label="SOUND IN SILENT MODE" hint="Play sound with the iPhone's ring switch on silent; other apps' music stops while you play" value={s.silentModeSound.value} onChange={(v) => (s.silentModeSound.value = v)} />
           <button type="button" class="mzu-chip" data-soundtest onClick={() => app.openSoundTest()}>
             SOUND TEST
           </button>

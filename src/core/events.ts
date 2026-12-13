@@ -15,7 +15,12 @@ export interface GameEvents {
   'race:finish': { shipId: ShipId; position: number; totalTime: number };
   'race:results': { standings: RacerStanding[] };
   /** intensity 0..1 */
-  'ship:railHit': { shipId: ShipId; point: THREE.Vector3; normal: THREE.Vector3; intensity: number };
+  /**
+   * A wall contact (throttled to 15 a second, but an impact over 2 m/s after an event with none is always sent).
+   * `impact`: closing speed into the wall, m/s (0 for a slide); `slide`: speed along it, m/s; `damage`: energy taken
+   * this step; `side`: −1 the wall is on the ship's left, 1 on its right (BF.3).
+   */
+  'ship:railHit': { shipId: ShipId; point: THREE.Vector3; normal: THREE.Vector3; intensity: number; impact: number; slide: number; damage: number; side: -1 | 1 };
   'ship:shipHit': { a: ShipId; b: ShipId; point: THREE.Vector3; intensity: number };
   'ship:boost': { shipId: ShipId };
   'ship:dash': { shipId: ShipId };

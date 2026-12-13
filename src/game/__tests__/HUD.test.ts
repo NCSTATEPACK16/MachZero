@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SHIP_ROSTER } from '../../core/config';
 import type { HudActions, ShipState } from '../../core/contracts';
 import { EventBus, type GameEvents } from '../../core/events';
-import { HUD, SPLIT_SECONDS, formatSplit, trialSplit } from '../HUD';
+import { HUD, SPLIT_SECONDS, TUTORIAL_GAP, TUTORIAL_MAX_W, TUTORIAL_MIN_W, TUTORIAL_MIRROR_MAX_W, TUTORIAL_MIRROR_MIN_W, firstClearSlot, formatSplit, trialSplit, tutorialPlacement, tutorialPlacementRight } from '../HUD';
 import { RaceManager } from '../RaceManager';
 import { rosterOf } from '../pilotPortrait';
 import { buildRaceField, defaultLoadout } from '../../content/pilots';
@@ -228,6 +228,42 @@ describe('HUD (fake DOM smoke test)', () => {
     hud.dispose();
   });
 
+  it('the health warning (BF.4): 40 → 22 → 9 → the pit → 35%: the bar flashes in the red, faster when critical; the edges pulse, not in the pit', () => {
+    const track = makeCircleTrack(500);
+    const bus = new EventBus<GameEvents>();
+    const ships: ShipState[] = SHIP_ROSTER.map((d) => {
+      const s = makeShip(d.id, d.isPlayer, d.personality);
+      placeShip(s, track, 0.99 - d.gridIndex * 0.003, 0);
+      return s;
+    });
+    const race = new RaceManager(track, ships, bus);
+    const actions: HudActions = { onStart: () => undefined, onRestart: () => undefined, onResume: () => undefined, onToggleMute: () => undefined };
+    const root = new FakeEl('div');
+    const hud = new HUD(root as unknown as HTMLElement, bus, track, actions, { showTitle: false });
+    race.start();
+    for (let i = 0; i < 4 * 60 && race.state !== 'racing'; i++) race.fixedUpdate(1 / 60);
+    expect(race.state).toBe('racing');
+    const p = ships[0];
+    const max = p.def.stats.energyMax;
+    const box = root.find('mz-energy')!;
+    const strip = root.find('mz-strip')!;
+    const layer = root.find('mz-race')!;
+    const at = (pct: number, inPit = false) => {
+      p.energy = (pct / 100) * max;
+      p.inPit = inPit;
+      hud.update(race.snapshot(), 1 / 60);
+      return [box.classList.contains('low'), box.classList.contains('critical'), layer.classList.contains('mz-critical'), strip.classList.contains('low'), strip.classList.contains('critical')];
+    };
+    expect(at(40)).toEqual([false, false, false, false, false]);
+    expect(at(22)).toEqual([true, false, false, true, false]);
+    expect(at(9)).toEqual([true, true, true, true, true]);
+    expect(at(12)).toEqual([true, true, true, true, true]); // critical holds to 13%
+    expect(at(12, true)).toEqual([true, true, false, true, true]); // the pit: no edge pulse
+    expect(at(28, true)).toEqual([true, false, false, true, false]); // low holds to 30%
+    expect(at(35)).toEqual([false, false, false, false, false]);
+    hud.dispose();
+  });
+
   it('splits: elapsed time against the best ghost, and their text', () => {
     expect(trialSplit([32, 31], [33, 31, 31], 1)).toBeCloseTo(-1, 9);
     expect(trialSplit([32, 31.5], [33, 31, 31], 2)).toBeCloseTo(-0.5, 9);
@@ -314,5 +350,60 @@ describe('HUD (fake DOM smoke test)', () => {
     // Mute events from the audio system relabel the buttons.
     bus.emit('audio:mute', { muted: true });
     expect(container.findAll('mz-chip')[0].textContent).toContain('OFF');
+  });
+});
+
+describe('tutorialPlacement (IMPLEMENTATION §BF.1)', () => {
+  const race = { left: 0, top: 0, right: 667, bottom: 375 };
+  it('puts the prompt under the position box, left-aligned, as wide as the room before the lap box (at most 280)', () => {
+    // The iPhone SE, measured: the position box 24, 22, 102 × 48; the lap box from x 239 to its bottom at 89.
+    const p = tutorialPlacement(race, { left: 24, top: 22, right: 126, bottom: 70 }, { left: 239, top: 6, right: 428, bottom: 89 });
+    expect(p).toEqual({ left: 24, top: 70 + TUTORIAL_GAP, width: 239 - 24 - 12, under: false });
+    const wide = tutorialPlacement({ left: 0, top: 0, right: 1280, bottom: 720 }, { left: 38, top: 35, right: 200, bottom: 120 }, { left: 464, top: 26, right: 816, bottom: 140 });
+    expect(wide.width).toBe(TUTORIAL_MAX_W);
+    expect(wide.under).toBe(false);
+  });
+  it('drops below the lap box when the room is under 200, at up to 280', () => {
+    // The SE with the notch on the left: the race layer starts 47 px in.
+    const r = { left: 47, top: 0, right: 667, bottom: 354 };
+    const p = tutorialPlacement(r, { left: 71, top: 22, right: 173, bottom: 70 }, { left: 262, top: 6, right: 451, bottom: 89 });
+    expect(262 - 71 - 12).toBeLessThan(TUTORIAL_MIN_W);
+    expect(p).toEqual({ left: 24, top: 89 + TUTORIAL_GAP, width: TUTORIAL_MAX_W, under: true });
+  });
+  it('is measured from the race layer, so the safe-area insets move it', () => {
+    const p = tutorialPlacement({ left: 0, top: 10, right: 800, bottom: 400 }, { left: 30, top: 32, right: 130, bottom: 80 }, { left: 300, top: 16, right: 500, bottom: 100 });
+    expect(p.top).toBe(80 - 10 + TUTORIAL_GAP);
+    expect(p.left).toBe(30);
+  });
+  it('has a mirrored slot under the minimap, right-aligned with it, as wide as the room after the lap box (at most 240)', () => {
+    // The iPhone SE left-handed, measured: the minimap 531..654 down to 123, the lap box 237..430.
+    const p = tutorialPlacementRight(race, { left: 237, top: 16, right: 430, bottom: 88 }, { left: 531, top: 18, right: 654, bottom: 123 });
+    const width = 654 - 430 - 12;
+    expect(p).toEqual({ left: 654 - width, top: 123 + TUTORIAL_GAP, width, under: false });
+    // On a wide screen it stops at 240, in the right third of a phone (the iPhone 13 with the notch on the right: the
+    // race layer ends 47 px in, its right third starts at 531).
+    const wide = tutorialPlacementRight({ left: 0, top: 0, right: 1280, bottom: 720 }, { left: 464, top: 26, right: 816, bottom: 140 }, { left: 1050, top: 30, right: 1240, bottom: 220 });
+    expect(wide).toEqual({ left: 1240 - TUTORIAL_MIRROR_MAX_W, top: 220 + TUTORIAL_GAP, width: TUTORIAL_MIRROR_MAX_W, under: false });
+    const notch = tutorialPlacementRight({ left: 0, top: 0, right: 797, bottom: 369 }, { left: 302, top: 16, right: 495, bottom: 88 }, { left: 650, top: 18, right: 773, bottom: 123 });
+    expect(notch.left + notch.width).toBe(773);
+    expect(notch.left).toBeGreaterThanOrEqual(797 * (2 / 3));
+  });
+  it('narrows the mirrored slot to the room (down to 160) rather than leave the minimap\'s column', () => {
+    // The SE left-handed with the notch on the right: the race layer is 620 wide.
+    const r = { left: 0, top: 0, right: 620, bottom: 354 };
+    const p = tutorialPlacementRight(r, { left: 213, top: 16, right: 406, bottom: 88 }, { left: 484, top: 18, right: 607, bottom: 123 });
+    expect(p).toEqual({ left: 607 - (607 - 406 - 12), top: 123 + TUTORIAL_GAP, width: 607 - 406 - 12, under: false });
+    const tight = tutorialPlacementRight(r, { left: 213, top: 16, right: 500, bottom: 88 }, { left: 484, top: 18, right: 607, bottom: 123 });
+    expect(tight).toEqual({ left: 607 - TUTORIAL_MIRROR_MIN_W, top: 123 + TUTORIAL_GAP, width: TUTORIAL_MIRROR_MIN_W, under: false });
+  });
+  it('takes the first slot clear of every touch button, the first one when none is', () => {
+    const buttons = [{ left: 48, top: 159, right: 115, bottom: 226 }, { left: 24, top: 263, right: 112, bottom: 351 }];
+    const left = { left: 24, top: 78, right: 225, bottom: 196 };
+    const right = { left: 442, top: 131, right: 654, bottom: 230 };
+    expect(firstClearSlot([left, right], buttons)).toBe(1);
+    expect(firstClearSlot([left, right], [])).toBe(0);
+    // Touching edges are clear.
+    expect(firstClearSlot([{ left: 24, top: 78, right: 225, bottom: 159 }, right], buttons)).toBe(0);
+    expect(firstClearSlot([left, { ...right, left: 40 }], buttons)).toBe(0);
   });
 });
