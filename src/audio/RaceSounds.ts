@@ -12,6 +12,8 @@ import { CONFIG } from '../core/config';
 import type { FrameContext, ShipId, ShipState } from '../core/contracts';
 import type { GameBus, GameEvents } from '../core/events';
 import { clamp } from '../core/math';
+import { nextEnergyTier, type EnergyTier } from '../core/energyWarning';
+import { WALL_KNOCK_MIN, WALL_SLAM_MIN, WALL_TIER_RANK, wallTier, type WallTier } from '../core/wallTiers';
 import { buildGates, gateWarning, type BuiltGate } from '../track/features/gate';
 import { buildGeysers, GEYSER_TIME, GEYSER_WARNING, geyserActive, geyserWarning } from '../track/features/geyser';
 import { buildJets, JET_TIME, JET_WARNING, jetActive, jetWarning } from '../track/features/jet';
@@ -20,12 +22,13 @@ import type { TimedPoint } from '../track/features/timedField';
 import type { AmbienceFrame, AmbiencePlayer } from './AmbiencePlayer';
 import type { AudioEngine } from './AudioEngine';
 import { EngineVoice, engineClassOf, type EngineClass } from './EngineVoice';
-import { ENGINE_TRIM } from './mixLevels';
+import { ENGINE_TRIM, WALL_GAIN_FLOOR } from './mixLevels';
 import { ParamSender } from './ParamSender';
 import { RivalVoices, type RivalFrame } from './RivalVoices';
 import type { PlayOptions, SfxBank } from './SfxBank';
 import { PRESET_LEVELS } from './sfx/presetMeta';
-import type { SoundId } from './soundTable';
+import { WALL_SOUNDS, type SoundId } from './soundTable';
+import { WallVoice, WIND_DIP } from './WallVoice';
 import type { Priority } from './VoicePool';
 
 /** Sound is audible for ships this close to the player (m); the player itself is always audible. */
@@ -47,6 +50,18 @@ const BOLT_RANGE = 120;
 const BLAST_RANGE = 100;
 /** A sounding telegraph holds the music's warning duck this long past each update. */
 const TELEGRAPH_DUCK = 0.15;
+/** BF.4: the klaxon's pace, low and critical (s), and the sting's length (the music's warning duck holds for it). */
+const LOW_KLAXON_EVERY = 1.2;
+const CRITICAL_KLAXON_EVERY = 0.6;
+const STING_SECONDS = 0.75;
+/** BF.3: one wall impact per ship every 0.08 s, unless the new one is a higher tier. */
+const WALL_SPACING = 0.08;
+/** Each wall tier's closing speeds (m/s) across which its gain rises from WALL_GAIN_FLOOR to 1. */
+const WALL_RANGE: Readonly<Record<WallTier, readonly [number, number]>> = {
+  tap: [0.8, WALL_KNOCK_MIN],
+  knock: [WALL_KNOCK_MIN, WALL_SLAM_MIN],
+  slam: [WALL_SLAM_MIN, 100],
+};
 
 /** What the music needs from the race (§M6b): the countdown, the player's laps and finish, the warnings. */
 export interface RaceMusicHooks {
@@ -113,8 +128,8 @@ export class RaceSounds {
   private readonly panTmp = new Vector3();
   private windFilter: BiquadFilterNode | null = null;
   private windGain: GainNode | null = null;
-  private scrapeFilter: BiquadFilterNode | null = null;
-  private scrapeGain: GainNode | null = null;
+  /** The player's wall contact: the scrape, its sparks and the drain whine (BF.3). */
+  private wall: WallVoice | null = null;
   private humOscs: OscillatorNode[] = [];
   private humGain: GainNode | null = null;
   // the M6 continuous voices
@@ -124,12 +139,16 @@ export class RaceSounds {
 
   private frame: FrameContext | null = null;
   private accum = 0;
-  private scrape = 0;
-  private alarmClock = 1;
+  private alarmClock = 0;
+  /** The player's health warning tier (BF.4), with its hysteresis. */
+  private energyTier: EnergyTier = 'ok';
   private beepClock = 0;
   private readonly ahead = new Vector3();
   private readonly tmp = new Vector3();
   private readonly lastImpact = new Map<ShipId, number>();
+  private readonly lastImpactRank = new Map<ShipId, number>();
+  /** Each wall tier's next variant. */
+  private readonly wallTurn: Record<WallTier, number> = { tap: 0, knock: 0, slam: 0 };
   private readonly lastPairHit = new Map<number, number>();
   private readonly offs: Array<() => void> = [];
   private readonly queue: Queued[] = [];
@@ -145,11 +164,18 @@ export class RaceSounds {
     private readonly engine: AudioEngine,
     private readonly bank: SfxBank,
   ) {
+    // A rebuilt context (BF.2): the looping voices made on demand go with the old one; the fixed ones are built again.
+    engine.onRebuild(() => {
+      this.ice = null;
+      this.telegraphs.clear();
+      this.humOscs = [];
+      this.wall = null;
+    });
     engine.onContext((ac) => {
       const out = engine.sfx!;
       this.voice = new EngineVoice(engine, ac, out, 'balanced');
       this.buildWind(ac, out);
-      this.buildScrape(ac, out);
+      this.wall = new WallVoice(engine, ac, out, bank);
       this.buildHum(ac, out);
       this.rivals = new RivalVoices(engine, ac, out);
     });
@@ -204,7 +230,8 @@ export class RaceSounds {
     this.offs.length = 0;
     this.queue.length = 0;
     this.frame = null;
-    this.scrape = 0;
+    this.energyTier = 'ok';
+    this.alarmClock = 0;
     this.lastImpact.clear();
     this.lastPairHit.clear();
     this.timelines = null;
@@ -216,7 +243,8 @@ export class RaceSounds {
     if (!ac) return;
     const t = ac.currentTime;
     this.voice?.silence(t, 0.08);
-    for (const g of [this.windGain, this.scrapeGain, this.humGain]) if (g) this.send.target(g.gain, 0, t, 0.08);
+    for (const g of [this.windGain, this.humGain]) if (g) this.send.target(g.gain, 0, t, 0.08);
+    this.wall?.silence(t, 0.08);
     this.silenceM6(t, 0.08);
   }
 
@@ -247,8 +275,7 @@ export class RaceSounds {
     const ac = this.engine.ac;
     if (!ac || ac.state !== 'running') return;
 
-    // Scrape decays every frame; audio params are refreshed at a bounded rate.
-    this.scrape = Math.max(0, this.scrape - ctx.dt * 5);
+    // Audio params are refreshed at a bounded rate.
     this.accum += ctx.dt;
     if (this.accum < UPDATE_INTERVAL) return;
     const dt = this.accum;
@@ -279,8 +306,11 @@ export class RaceSounds {
       boostTau: fade ?? (boosting ? 0.05 : 0.2),
     });
 
+    // The wall: the scrape and the drain (BF.3), before the wind, which dips while the player scrapes.
+    this.wall?.update(t, dt, driving, p.energy, p.def.stats.energyMax);
+
     // Wind
-    const windLevel = live ? 0.28 * ratio * ratio : 0;
+    const windLevel = live ? 0.28 * ratio * ratio * (1 - WIND_DIP * (this.wall?.level ?? 0)) : 0;
     if (this.windGain) this.send.target(this.windGain.gain, windLevel, t, fade ?? 0.12);
     if (this.windFilter) this.send.target(this.windFilter.frequency, 350 + 2600 * Math.min(ratio, 1.3), t, 0.12);
 
@@ -291,10 +321,6 @@ export class RaceSounds {
       const rise = 1 + (p.energy / p.def.stats.energyMax) * 0.5;
       this.humOscs.forEach((o, i) => this.send.target(o.frequency, [196, 294.3, 392.6][i] * rise, t, 0.2));
     }
-
-    // Rail scrape
-    if (this.scrapeGain) this.send.target(this.scrapeGain.gain, this.scrape * 0.32, t, fade ?? 0.03);
-    if (this.scrapeFilter) this.send.target(this.scrapeFilter.frequency, 900 + this.scrape * 3200, t, 0.04);
 
     // The slow voices (the rivals, the ambience and the crowd) update at half the rate: 20 Hz is smooth under their
     // time constants, and it halves their main-thread cost (§M6.5's audio line).
@@ -311,16 +337,7 @@ export class RaceSounds {
 
     this.mineBeep(ctx, dt);
 
-    // Low-energy alarm
-    if (driving && p.energy < (CONFIG.LOW_ENERGY_THRESHOLD / 100) * p.def.stats.energyMax && p.energy > 0) {
-      this.alarmClock += dt;
-      if (this.alarmClock >= 1.1) {
-        this.alarmClock = 0;
-        this.play('alarm.energy', { priority: 0 });
-      }
-    } else {
-      this.alarmClock = 1;
-    }
+    this.energyWarning(p, driving, dt);
 
     this.m6Update(ctx, t, live);
   }
@@ -349,7 +366,7 @@ export class RaceSounds {
         if (item.e.active && this.nearness(item.e.shipId) >= 1) this.play('draft.whoosh', { priority: 3 });
         break;
       case 'ship:railHit':
-        this.onRailHit(item.e.shipId, item.e.intensity);
+        this.onRailHit(item.e);
         break;
       case 'ship:shipHit':
         this.onShipHit(item.e.a, item.e.b, item.e.intensity);
@@ -387,10 +404,7 @@ export class RaceSounds {
         if (item.e.active && this.isPlayer(item.e.shipId)) this.play('pit.enter', { priority: 1 });
         break;
       case 'ship:lowEnergy':
-        if (this.isPlayer(item.e.shipId)) {
-          this.play('alarm.energy', { priority: 0 });
-          this.alarmClock = 0;
-        }
+        // The "LOW POWER" toast's event (once a race); the sting and the klaxons follow the energy tier (BF.4).
         break;
       case 'ship:destroyed':
         this.near('ko', item.e.shipId);
@@ -476,19 +490,34 @@ export class RaceSounds {
     return k * k * 0.85;
   }
 
-  private onRailHit(id: ShipId, intensity: number): void {
+  /**
+   * A wall contact (BF.3): the impact's tier plays one of its three variants in turn, its gain rising with the
+   * closing speed across the tier; one impact per ship every 0.08 s unless the new one is a higher tier. Rivals play
+   * knocks and slams only, at their distance. A slide plays no impact.
+   */
+  private onRailHit(e: GameEvents['ship:railHit']): void {
+    const id = e.shipId;
+    const impact = e.impact;
     const g = this.nearness(id);
     if (g <= 0.02) return;
-    const i = clamp(intensity, 0, 1) * g;
-    this.scrape = Math.max(this.scrape, i);
     const ac = this.engine.ac;
     if (!ac) return;
-    const last = this.lastImpact.get(id) ?? -1;
-    if (intensity > 0.35 && ac.currentTime - last > 0.15) {
-      this.lastImpact.set(id, ac.currentTime);
-      const player = this.isPlayer(id);
-      this.play('hit.rail', { gain: i, priority: player ? 1 : 2, pan: !player ? this.panOf(id) : 0 });
-    }
+    const player = this.isPlayer(id);
+    // The scrape and the drain are the player's only (Q8).
+    if (player) this.wall?.contact(ac.currentTime, e.slide, e.side, impact);
+    const tier = wallTier(impact);
+    if (!tier) return;
+    if (!player && tier === 'tap') return;
+    const rank = WALL_TIER_RANK[tier];
+    const last = this.lastImpact.get(id) ?? -Infinity;
+    if (ac.currentTime - last < WALL_SPACING && rank <= (this.lastImpactRank.get(id) ?? 0)) return;
+    this.lastImpact.set(id, ac.currentTime);
+    this.lastImpactRank.set(id, rank);
+    const [lo, hi] = WALL_RANGE[tier];
+    const scale = WALL_GAIN_FLOOR + (1 - WALL_GAIN_FLOOR) * clamp((impact - lo) / (hi - lo), 0, 1);
+    const variants = WALL_SOUNDS[tier];
+    const turn = this.wallTurn[tier]++ % variants.length;
+    this.play(variants[turn], { gain: g * scale, priority: player ? 1 : 2, pan: !player ? this.panOf(id) : 0 });
   }
 
   private onShipHit(a: ShipId, b: ShipId, intensity: number): void {
@@ -541,6 +570,45 @@ export class RaceSounds {
     this.voice = new EngineVoice(this.engine, ac, out, cls);
   }
 
+  /**
+   * The health warning (BF.4): entering the red plays the power-down sting once (with the warning duck on the music);
+   * while low the klaxon repeats every 1.2 s, while critical the critical klaxon every 0.6 s. Silent in the pit, while
+   * paused, in the countdown, after the finish and once retired. The tiers' hysteresis re-arms the sting only past 30%.
+   */
+  private energyWarning(p: ShipState, driving: boolean, dt: number): void {
+    const prev = this.energyTier;
+    const tier = (this.energyTier = nextEnergyTier(prev, (p.energy / p.def.stats.energyMax) * 100));
+    const on = driving && !p.inPit && !this.paused && tier !== 'ok' && p.energy > 0;
+    if (!on) {
+      this.alarmClock = 0;
+      return;
+    }
+    if (prev === 'ok') {
+      this.play('energy.sting', { priority: 0 });
+      this.music?.warning(STING_SECONDS);
+      this.alarmClock = 0;
+      return;
+    }
+    const every = tier === 'critical' ? CRITICAL_KLAXON_EVERY : LOW_KLAXON_EVERY;
+    // Entering critical sounds its klaxon at once.
+    if (tier === 'critical' && prev !== 'critical') this.alarmClock = every;
+    else this.alarmClock += dt;
+    if (this.alarmClock >= every) {
+      this.alarmClock -= every;
+      this.play(tier === 'critical' ? 'energy.klaxon.critical' : 'energy.klaxon', { priority: 0 });
+    }
+  }
+
+  /** The wind's gain target now (tests: the dip while scraping). */
+  debugWind(): number {
+    return this.windGain?.gain.value ?? 0;
+  }
+
+  /** The player's wall voice: the scrape, the sparks and the drain (tests). */
+  get wallVoice(): WallVoice | null {
+    return this.wall;
+  }
+
   /** The player's engine voice now (tests). */
   get engineVoice(): EngineVoice | null {
     return this.voice;
@@ -549,11 +617,17 @@ export class RaceSounds {
   private setPaused(paused: boolean): void {
     if (this.paused === paused) return;
     this.paused = paused;
+    // Every unpause checks the sound (BF.2 decision 3): a context that went silent during the pause is caught here.
+    if (!paused) {
+      this.engine.ensureRunning('unpause');
+      this.wall?.setPaused(false, 0, 0);
+    }
     const ac = this.engine.ac;
     if (!ac || !paused) return;
     const t = ac.currentTime;
     this.voice?.silence(t, PAUSE_TAU);
-    for (const g of [this.windGain, this.scrapeGain, this.humGain]) if (g) this.send.target(g.gain, 0, t, PAUSE_TAU);
+    for (const g of [this.windGain, this.humGain]) if (g) this.send.target(g.gain, 0, t, PAUSE_TAU);
+    this.wall?.setPaused(true, t, PAUSE_TAU);
     this.silenceM6(t, PAUSE_TAU);
   }
 
@@ -748,23 +822,6 @@ export class RaceSounds {
     src.start(0, Math.random() * 2 * 0.5);
     this.windFilter = filter;
     this.windGain = gain;
-    this.engine.made(3);
-  }
-
-  private buildScrape(ac: AudioContext, out: AudioNode): void {
-    const src = this.noiseLoop(ac);
-    const filter = ac.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.value = 2000;
-    filter.Q.value = 1.6;
-    const gain = ac.createGain();
-    gain.gain.value = 0;
-    src.connect(filter);
-    filter.connect(gain);
-    gain.connect(out);
-    src.start(0, Math.random() * 2 * 0.5);
-    this.scrapeFilter = filter;
-    this.scrapeGain = gain;
     this.engine.made(3);
   }
 

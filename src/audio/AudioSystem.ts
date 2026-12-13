@@ -16,11 +16,16 @@ import { catalogEntry } from './songs/catalog';
 import type { MusicId, StingerId } from './songs/format';
 import { RenderClient, type RenderClientOptions } from './render/RenderClient';
 import { SfxBank } from './SfxBank';
-import { PRESET_IDS } from './sfx/presetMeta';
+import { PRESET_IDS, PRESET_RATES, type PresetId } from './sfx/presetMeta';
 import type { SoundId, UiSoundKind } from './soundTable';
 
 export interface AudioDebug {
   state: string;
+  /** BF.2 recovery: contexts rebuilt, the "Tap for sound" chip showing, the gesture step waiting, the audio session. */
+  rebuilds: number;
+  stuck: boolean;
+  gestureWaiting: boolean;
+  session: 'ambient' | 'playback';
   nodes: number;
   voices: number;
   bufferBytes: number;
@@ -265,7 +270,7 @@ export class AudioSystem implements IAudioSystem {
     this.engine.onContext(() => this.bank.renderV1());
     const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     void this.render.renderPresets(PRESET_IDS, 44100).then((res) => {
-      for (const [id, data] of res.samples) this.bank.addRendered(id, data, res.sampleRate);
+      for (const [id, data] of res.samples) this.bank.addRendered(id, data, PRESET_RATES[id as PresetId] ?? res.sampleRate);
       this.presetsMs = res.ms ?? (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
       this.presetsBy = res.by;
     });
@@ -275,6 +280,10 @@ export class AudioSystem implements IAudioSystem {
     const m = this.player.debug();
     return {
       state: this.engine.state,
+      rebuilds: this.engine.rebuilds,
+      stuck: this.engine.stuck,
+      gestureWaiting: this.engine.gestureWaiting,
+      session: this.engine.sessionType,
       nodes: this.engine.nodeCount,
       voices: this.bank.activeVoices,
       bufferBytes: this.bank.bufferBytes + (m?.bufferBytes ?? 0) + this.ambience.bufferBytes,

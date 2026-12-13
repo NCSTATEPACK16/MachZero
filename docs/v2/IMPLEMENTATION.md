@@ -4103,7 +4103,7 @@ SPEC §14 says what and why. This section is the how. The owner picked "more sce
 
 ---
 
-## BF — Beta feedback: the tutorial prompt, sound after an app switch, wall and low-energy sounds (designed 2026-12-11) — 🟢 APPROVED (2026-12-11: scenario A, every default taken; not built)
+## BF — Beta feedback: the tutorial prompt, sound after an app switch, wall and low-energy sounds (designed 2026-12-11) — 🟡 BUILT (branch `v2/bf-beta-feedback`, 2026-12-12; waiting on the device checklist and the owner's ear)
 
 SPEC §15 says what and why. This section is the how. TestFlight beta testers reported three problems: the first-race tutorial prompts cover the ship on iPhones; the sound goes out after leaving the app and coming back; and hitting a wall makes no sound although it costs energy. The owner added a warning sound for when energy goes red. **The owner listened to the prototypes and picked scenario A (the metal grind and the klaxon), and took every recommended default (§BF.6), on 2026-12-11.** One branch, `v2/bf-beta-feedback`, one PR. It is **presentation only**: any sim, track, damage, economy or save diff (other than the new `silentModeSound` field) is a bug.
 
@@ -4292,7 +4292,7 @@ Also, the race is paused on return by design, and the pause menu muffles the mus
 
 ### BF.5 Budgets
 
-- **App JS:** at most +3 KB gzip for all of BF (`check-size.mjs` gets a `BF` line, as S and G did). **No new asset files:** every sound is rendered by code at load.
+- **App JS:** at most +3 KB gzip for all of BF (`check-size.mjs` gets a `BF` line, as S and G did). *Built at +7.5 KB; the owner raised the line to 7.5 KB on 2026-12-12 (see "As built").* **No new asset files:** every sound is rendered by code at load.
 - **Load:** the new presets add at most 40 ms of render time on the container (timed in the build session on the container, as the M6 render times were). The scrape loops are rendered in the audio worker with the others.
 - **Audio graph:** at most +6 nodes always present (scrape loop, sparks loop, their filters and the panner). The drain oscillators exist only during contact.
 - **Per frame:** no allocation; the new voices use `ParamSender` like the others. The HUD computes the prompt placement and the vignette only on change, never per frame.
@@ -4339,6 +4339,51 @@ The owner picked scenario A (`14-scenario-A-metal-klaxon.wav`) and took every re
 - the device checklist passes on the iPhone and the iPad;
 - the owner approves the sounds by ear on the device;
 - the testers' three reports are closed.
+
+**As built (branch `v2/bf-beta-feedback`, base `main` at `1f1fd89`):**
+
+- **Step 0, the audit** (`node scripts/wall-audit.mjs`, 20 races per world, 8 worlds, the player's autopilot and the AI together): closing speed into the wall per impact, m/s:
+
+  | p10 | p25 | p50 | p75 | p90 | p95 | p99 | max |
+  |---|---|---|---|---|---|---|---|
+  | 1.91 | 4.30 | 8.37 | 14.22 | 40.09 | 51.75 | 63.05 | 147.77 |
+
+  Contacts per world: Neon Bay 357, Sunset Mesa 211, Cryo Station 342, Jade Ruins 742, Orbital Ring 1,694, Tempest Spire 226, Cinder Forge 196, Abyss Line 221.
+  - **The tiers move up from the design's 4 and 12 m/s:** tap under **10**, knock **10–54**, slam **54** and up (`core/wallTiers.ts`). That gives taps 58%, knocks 38%, slams 3.9% of impacts: taps the majority, slams under 5%, as the design asked. At 4 and 12 m/s, half of all contacts would have been knocks or slams.
+- **Step 4, the payload:** 16 headless races (8 worlds × rookie and legend, one grid) give byte-identical standings, times, hazard counts, final energy and sim time before and after the step. The scripted hits (3, 8, 20 m/s; 120 m/s slides on each side) are in `PhysicsSystem.test.ts`.
+- **The wall levels are set by balance, not by peak.** As first built, each wall sound sat under −1 dBTP at its own level, and the offline mix test failed: scrape −0.7 dB, slam +3.8 dB over engine and wind. At 140 m/s the game's wind bed is about 6 dB hotter than the prototype bed (−14.6 LUFS here). The owner chose scenario A's balance (2026-12-12):
+  - the tiers +6.2 dB (tap 0.61, knock 0.96, slam 1.53; still 4 dB apart) and the scrape and sparks +7.6 dB (1.2, 0.6);
+  - a slam now runs above full scale on its own, and the master chain (compressor, limiter, soft clip) holds it;
+  - the per-sound −1 dBTP test gave way to the master's, as SPEC §15.4 states it.
+- **Measured margins** (`e2e/wallMix.spec.ts`: Chromium's `OfflineAudioContext`, the game's presets, levels and master chain; engine and wind −14.6 LUFS):
+
+  | Check | Needed | Measured |
+  |---|---|---|
+  | Scrape at a full slide over engine and wind | ≥ +6 dB | **+6.9 dB** (−7.7 LUFS) |
+  | The quietest slam (54 m/s), loudest 400 ms | ≥ +9 dB | **+10.0 dB** (−4.6 LUFS) |
+  | Master true peak with the loudest slam and the scrape | ≤ −1 dBTP | **−5.6 dBTP** |
+- **The sound budget:**
+  - The 14 BF presets take 1.46 MB of decoded audio. They get their own **`BF_SHARE` of 1.5 MB**, taken from the music cache (the owner, 2026-12-12), so the M6 presets keep their 3 MB test (2.86 MB). The scrape loop is 1.5 s and the sparks 0.5 s (designed: 2 s), and the three alarms render at 22.05 kHz (`PRESET_RATES`) to fit.
+  - **Load: 29.6 ms** of render time on the container (budget 40). It was 81 ms until the impacts' decays and clang partials ran recursively, with the same sound to 7.5e-9.
+- **Audio graph:** +3 nodes at race start (the scrape filter, its gain, the sparks gain) and +3 at the first wall contact (the panner and the two loops), so +6 in all, as budgeted. The drain whine's 9 nodes exist only while it sounds and stop 0.3 s after.
+- **App JS: +7.5 KB gzip**, over the designed 3 KB. The owner raised `check-size`'s BF line to 7.5 KB on 2026-12-12, after measuring per step:
+
+  | Step | 1 tutorial | 2 recovery | 3 rebuild-safe | 4 payload | 5 tiers | 6 scrape, drain | 7 haptics | 8 warning | fixes |
+  |---|---|---|---|---|---|---|---|---|---|
+  | KB | 0.6 | 1.1 | 0.5 | 0.1 | 1.7 | 1.7 | 0.2 | 1.1 | 0.5 |
+
+  - The wall and alarm DSP ships twice, in the audio Worker and in the main-thread render fallback (1.4 KB each way).
+  - The looks line (X4 onward) starts where BF's stops: `main` with BF merged (#69, 470,126 bytes).
+- **The tutorial placement, as fixed by its spec's first run** (`e2e/tutorialPlacement.spec.ts`: 5 prompts × 6 screens × button sizes × hands × notch padding, 275 placements):
+  - **Two slots.** The first is under the position box (or under the lap box when the room before it is under 200 px). The second is mirrored under the minimap, right-aligned, 160–240 px wide. The HUD lays out both and takes the first clear of every touch button. On a short phone with large buttons the left-handed cluster climbs the left edge to about 80 px under the position box, so there the prompt goes right. 240 keeps it in a phone's right third, out of the ship's lane.
+  - **Placed from layout offsets**, not bounding rectangles: the position box's pop on an overtake (a scale) had moved the prompt.
+  - **The chips keep to the lap box's width** (`--chips-w`), and the EMP warning is smaller on touch (it was 257 px against a 193 px lap box).
+  - **It fades in.** The designed slide carried it 12 px past the safe area for a moment.
+  - The HUD re-places it when the touch layout changes (hand, button size), on resize, and when a prompt shows.
+  - Shots, touch, 2 s into the first race (the debug overlay hidden): `docs/v2/shots/b/tutorial-{iphoneSE,iphone13,ipad}-{before,after}.jpg`.
+- **How the APIs were confirmed:**
+  - **Web Audio:** browser runs in Chromium: `audioResume.spec` with a frozen context, `wallMix.spec` through `OfflineAudioContext`.
+  - **WebKit's `interrupted` state and silent `running` context:** the design's web search (the WebKit bugs above). No iPhone here, so the device checklist is the judge.
 
 ## Appendix A — Stats (Balanced/Stock = v1 `CONFIG` values)
 

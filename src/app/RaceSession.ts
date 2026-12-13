@@ -253,6 +253,15 @@ export class RaceSession {
     return this.tutorialActive ? this.tutorialStep : null;
   }
 
+  /** A prompt forced by the debug hook (`__machzero.tutorial.show`, BF.1's geometry test), or null. */
+  private forcedTutorial: TutorialStep | null = null;
+
+  /** Show `step`'s prompt now, whatever the tutorial's own progress (tests); null hands it back to the tutorial. */
+  showTutorialStep(step: TutorialStep | null): void {
+    this.forcedTutorial = step;
+    if (this.tutorial) this.hud?.setTutorial(step ?? this.tutorialPrompt, this.tutorialEnded);
+  }
+
   /** SKIP (the prompt's button or the pause panel's SKIP TUTORIAL). */
   skipTutorial(): void {
     this.tutorial?.skip();
@@ -294,7 +303,7 @@ export class RaceSession {
     };
     this.view.graphics.update(ctx);
     this.hud?.setItems(this.items.playerView(), this.items.incomingAtPlayer());
-    if (this.tutorial) this.hud?.setTutorial(this.tutorialPrompt, this.tutorialEnded);
+    if (this.tutorial) this.hud?.setTutorial(this.forcedTutorial ?? this.tutorialPrompt, this.tutorialEnded);
     this.hud?.update(ctx.race, dt, ctx.hazardTime, ctx.ghosts, ctx.ghosts ? this.view.graphics.ghostTag : null);
     this.view.audio.update(ctx);
   }

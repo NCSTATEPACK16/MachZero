@@ -50,7 +50,31 @@ export const PRESET_LEVELS = {
   'ui.coin': 0.2,
   'ui.tutorial': 0.16,
   'ui.sparkle': 0.15,
+  // BF.3: the wall impacts, 4 dB apart (the prototypes' −9, −5 and −1 dB), three variants each at one level. Within a
+  // tier the gain scales with the closing speed (RaceSounds, WALL_GAIN_FLOOR). Set by balance, not by peak: scenario
+  // A's margins over the engine and wind at 140 m/s (SPEC §15.4; wallMix.spec), the bed being about 6 dB hotter than
+  // the prototype's. A slam runs above full scale on its own; the master's compressor, limiter and soft clip hold the
+  // output under −1 dBTP (the owner's call, 2026-12-12).
+  'wall.tap': 0.61,
+  'wall.tap.2': 0.61,
+  'wall.tap.3': 0.61,
+  'wall.knock': 0.96,
+  'wall.knock.2': 0.96,
+  'wall.knock.3': 0.96,
+  'wall.slam': 1.53,
+  'wall.slam.2': 1.53,
+  'wall.slam.3': 1.53,
+  // The scrape loop and its sparks at a full slide (140 m/s); WallVoice shapes them down from there.
+  'wall.scrape': 1.2,
+  'wall.sparks': 0.6,
+  // BF.4: the health warning. Priority 0, never ducked; the klaxon louder as it gets critical.
+  'energy.sting': 0.4,
+  'energy.klaxon': 0.32,
+  'energy.klaxon.critical': 0.4,
 } as const;
+
+/** A wall impact's gain at the bottom of its tier's speed range (× the level; 1 at the top). */
+export const WALL_GAIN_FLOOR = 0.7;
 
 /**
  * The engine per class, × v1's level (Balanced is v1 exactly). Measured (M6d, each voice rendered in an

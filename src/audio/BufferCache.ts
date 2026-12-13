@@ -15,7 +15,12 @@ export const PRESET_BYTES = 3 * 1024 * 1024;
 export const AMBIENCE_SHARE = 2 * 1024 * 1024;
 /** M6d: v1's sounds, rendered once at V1_RATE (`sfx/v1Render.ts`: 17.7 s in all, 2.3 MB), the same way. */
 export const V1_SHARE = 2.5 * 1024 * 1024;
-export const MUSIC_CACHE_BYTES = CACHE_BYTES - PRESET_BYTES - AMBIENCE_SHARE - V1_SHARE;
+/**
+ * BF.3: the beta feedback's wall sounds (the impacts' 3 × 3 variants, the scrape and sparks loops, the `wall.*`
+ * presets), rendered with the presets but held to their own 1.5 MB (the owner's call, 2026-12-12), the same way.
+ */
+export const BF_SHARE = 1.5 * 1024 * 1024;
+export const MUSIC_CACHE_BYTES = CACHE_BYTES - PRESET_BYTES - AMBIENCE_SHARE - V1_SHARE - BF_SHARE;
 
 export class BufferCache<T> {
   private readonly entries = new Map<string, { value: T; bytes: number }>();

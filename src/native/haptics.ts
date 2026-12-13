@@ -1,11 +1,12 @@
 /**
  * Native haptics in the iOS app (Capacitor): taps for the player's boost, wall and ship hits, landings,
- * gate hits and EMPs, a heavy thump for a KO. Does nothing in a browser. Fires at most one impact per 60 ms so a
- * scrape along a rail does not buzz continuously.
+ * gate hits and EMPs, a heavy thump for a KO. Does nothing in a browser. Fires at most one impact per 60 ms; a
+ * wall hit taps by its tier, and a scrape along a rail ticks lightly every 120 ms (BF.3).
  */
 import { Capacitor } from '@capacitor/core';
 import type { ShipId } from '../core/contracts';
 import type { GameBus } from '../core/events';
+import { SCRAPE_TICK_MS, SCRAPE_TICK_SLIDE, wallTier, type WallTier } from '../core/wallTiers';
 
 type Impact = 'light' | 'medium' | 'heavy';
 type Fire = (style: Impact) => void;
@@ -24,6 +25,9 @@ function loadFire(): Promise<Fire | null> {
 }
 
 export const MIN_GAP_MS = 60;
+
+/** The wall tiers' taps (BF.3 decision 7). */
+const WALL_HAPTIC: Readonly<Record<WallTier, Impact>> = { tap: 'light', knock: 'medium', slam: 'heavy' };
 
 /** Settings → HAPTICS (save v8): off stops every impact (race events and touch-button ticks). */
 let enabled = true;
@@ -61,9 +65,22 @@ export function bindHaptics(bus: GameBus, playerId: ShipId, fire?: Fire, now: ()
     last = t;
     impl(style);
   };
+  // A wall impact taps by its tier; a slide over 40 m/s ticks lightly every 120 ms (BF.3 decision 7).
+  let lastTick = -Infinity;
+  const wall = (impact: number, slide: number) => {
+    const tier = wallTier(impact);
+    const t = now();
+    if (tier) {
+      lastTick = t;
+      tap(WALL_HAPTIC[tier]);
+    } else if (slide > SCRAPE_TICK_SLIDE && t - lastTick >= SCRAPE_TICK_MS) {
+      lastTick = t;
+      tap('light');
+    }
+  };
   const offs = [
     bus.on('ship:boost', ({ shipId }) => shipId === playerId && tap('medium')),
-    bus.on('ship:railHit', ({ shipId, intensity }) => shipId === playerId && intensity > 0.25 && tap(intensity > 0.7 ? 'heavy' : 'light')),
+    bus.on('ship:railHit', ({ shipId, impact, slide }) => shipId === playerId && wall(impact, slide)),
     bus.on('ship:shipHit', ({ a, b, intensity }) => (a === playerId || b === playerId) && intensity > 0.2 && tap(intensity > 0.7 ? 'medium' : 'light')),
     bus.on('ship:land', ({ shipId, intensity }) => shipId === playerId && intensity > 0.3 && tap('light')),
     bus.on('hazard:gate', ({ shipId }) => shipId === playerId && tap('heavy')),

@@ -626,7 +626,7 @@ The pass gives each world:
 
 ## 15. Beta feedback: the tutorial prompt, sound after an app switch, wall and low-energy sounds (approved 2026-12-11)
 
-> Status: **approved** (2026-12-11), not built. TestFlight beta testers reported three problems. The owner listened to the prototypes, picked **scenario A** (the metal grind and the klaxon alarm), and took every recommended default (IMPLEMENTATION §BF.6). [`IMPLEMENTATION.md`](IMPLEMENTATION.md) §BF has the facts, the root causes and the build plan. It changes **no** track, part, price, stat, damage number or sim result. The one save change is a settings field, "Sound in silent mode" (off by default).
+> Status: **built** (branch `v2/bf-beta-feedback`, 2026-12-12), waiting on the device checklist and the owner's ear; approved 2026-12-11. TestFlight beta testers reported three problems. The owner listened to the prototypes, picked **scenario A** (the metal grind and the klaxon alarm), and took every recommended default (IMPLEMENTATION §BF.6). [`IMPLEMENTATION.md`](IMPLEMENTATION.md) §BF has the facts, the root causes and the build plan. It changes **no** track, part, price, stat, damage number or sim result. The one save change is a settings field, "Sound in silent mode" (off by default).
 
 ### 15.1 What the testers reported, and what we found
 
@@ -638,7 +638,7 @@ The pass gives each world:
 
 ### 15.2 What changes
 
-**1. The tutorial prompt moves to the top left**, under the position box ("3rd / 8"), on every screen (phones, iPad and desktop). The DRAFT, WIND and EMP chips move off the ship too, to just under the lap box. It stays clear of the ship, the lap box, the minimap, the touch buttons and the strip, on every iPhone from the SE to the Pro Max, on iPad, left- or right-handed, and at each touch-control size. It slides in from the left. The SKIP button keeps its 44-point target. Mock: `docs/v2/shots/b/tutorial-iphone13-mock.jpg`.
+**1. The tutorial prompt moves to the top left**, under the position box ("3rd / 8"), on every screen (phones, iPad and desktop). The DRAFT, WIND and EMP chips move off the ship too, to just under the lap box. It stays clear of the ship, the lap box, the minimap, the touch buttons and the strip, on every iPhone from the SE to the Pro Max, on iPad, left- or right-handed, and at each touch-control size. Where the left-handed controls climb the left edge (a short phone with large buttons), it moves to the top right, under the minimap. It fades in (a slide would cross the safe area for a moment). The SKIP button keeps its 44-point target. Mock: `docs/v2/shots/b/tutorial-iphone13-mock.jpg`.
 
 **2. Sound always comes back.** When the app is in front, music and effects play, including in the pause menu, where the music is quieter and muffled by design.
 - The game checks that sound is really running after every return, every interruption (a call, Siri, an alarm, Control Center) and every audio-device change (AirPods).
@@ -679,5 +679,5 @@ The game builds its final sounds from code at load, as every M6 sound is. These 
 - **Sound after a switch:** in the device checklist (home, lock, app switcher, Control Center, a call, Siri, a timer alarm, AirPods in and out, in the menu, the countdown, a race and the pause menu), sound plays within 1 s of return, or on the first touch where iOS requires one. The music picks up the cue it was on. **0 failures** in the checklist on the iPhone and the iPad.
 - **Walls:** every contact that costs energy plays an impact or a scrape. At 140 m/s the scrape is **at least 6 dB above** the engine and wind, the slam at least 9 dB above, and nothing clips (true peak at most −1 dBTP on the master in the offline mix test).
 - **Warning:** the sting plays once per entry into the red; the alarm repeats at the chosen pace and stops in the pit; every warning has its visual twin (§M6.6).
-- **No sim or save diff** beyond the new settings field. No per-frame allocation. App JS grows by no more than 3 KB gzip. The sounds add no asset files.
+- **No sim or save diff** beyond the new settings field. No per-frame allocation. App JS grows by no more than 7.5 KB gzip (designed at 3 KB; built at 7.0 KB, and the owner raised the line on 2026-12-12). The sounds add no asset files.
 - **The owner approves the sounds by ear** on the device, and the testers' three reports are closed.
