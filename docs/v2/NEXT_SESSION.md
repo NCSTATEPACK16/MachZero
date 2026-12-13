@@ -15,6 +15,19 @@
 
 The sections below are the history, newest first.
 
+## 2.1 release built (2026-12-13, branch `v2/r21-release`, PR into `main`, stacked on #66)
+
+- **What:** `expansion` on by default (the flag kept as the switch back, `?features=none`); iOS 1.2.0; the balance pass
+  (nothing tuned: the economy over eight tracks is M8d's to the credit, every sim green); `RELEASE_2.1.md` (What's New,
+  What to Test, the 16-item QA checklist); `OWNER_CHECKS.md`; docs brought up to date; libraries within their majors
+  (`npm audit` clean, dev tools included). IMPLEMENTATION §R21 has the detail and "As built".
+- **CI (on #66):** the e2e suite runs as two shards; the world-race smokes allow 8 min on the runner's software
+  renderer; `audio.mix.spec`'s audio p95 ≤ 1 ms reads high on a slow GitHub VM (1.5 ms once): don't raise it, give it
+  a job of its own if it keeps failing.
+- **Held:** three.js r187 (a look check), Playwright 1.66 (with the CI image; this cloud session's browser is 1.63),
+  Capacitor 9 and Preact 11.
+- **Waiting on the owner:** the QA pass on the devices, then the merges: #66, then the release PR.
+
 **MachZero 2.0 is live** (#50 merged M8d into `main`; #51 set the iOS version to 1.1.0). M7, M8 and X7 are built; what is left of 2.0 is the owner's QA checklist. Beta testing on TestFlight is going well (the owner, 2026-11-29). **M6 (audio):** M6a (#54) and M6b (#55) are merged. **M6c is merged** (#56, 2026-11-29, its listening checklist blank: M6d's PR carries the listening approval of the whole sound set). **M6d is merged** (#57, 2026-12-01): the engine voices, the rivals, the ambience, the crowd, the echo, the mix, the meter; `music` removed as a flag with v1's graph. **M6 is done.** **The Garage redesign is specified** (layout A "Hangar Bay": SPEC §13, IMPLEMENTATION §G, 2026-12-07). **G1 is merged** (#59). **G2 merged into G1's branch** (#60), so it reaches `main` with G3's PR. **G3 steps 1–4 are built** (the accent lines), waiting on the owner's approvals; **next: G3 step 5** (`hangar` on and the old garage removed), after them. The 2.1 prompt at the bottom of this file continues the world looks.
 
 ## X6 look built: Abyss Line (2026-12-13, branch `v2/x6-abyss-look`, stacked on #66)
