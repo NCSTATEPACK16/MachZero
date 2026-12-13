@@ -75,7 +75,7 @@ test('races Tempest Spire through a wind zone and a lightning field without cons
   await page.goto('/?autopilot=1&debug=1&quality=high&world=tempest-spire');
   await expect(page.locator('#app canvas')).toBeVisible();
   type Debug = MachZeroDebug & { app: { session: { track: { id: string; length: number } } }; ships: { trackU: number }[] };
-  await page.waitForFunction(() => (window as unknown as { __machzero?: Debug }).__machzero?.race.state === 'racing', undefined, { timeout: 60_000 });
+  await page.waitForFunction(() => (window as unknown as { __machzero?: Debug }).__machzero?.race?.state === 'racing', undefined, { timeout: 60_000 });
   expect(await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.app.session.track.id)).toBe('tempest-spire');
   const programsAtGo = await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.programs());
 
@@ -110,7 +110,7 @@ test('races Cinder Forge past the geysers and down the Plunge without console er
   await page.goto('/?autopilot=1&debug=1&quality=high&world=cinder-forge');
   await expect(page.locator('#app canvas')).toBeVisible();
   type Debug = MachZeroDebug & { app: { session: { track: { id: string; length: number } } }; ships: { trackU: number; position: { y: number } }[] };
-  await page.waitForFunction(() => (window as unknown as { __machzero?: Debug }).__machzero?.race.state === 'racing', undefined, { timeout: 60_000 });
+  await page.waitForFunction(() => (window as unknown as { __machzero?: Debug }).__machzero?.race?.state === 'racing', undefined, { timeout: 60_000 });
   expect(await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.app.session.track.id)).toBe('cinder-forge');
   const programsAtGo = await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.programs());
   const rimY = await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.ships[0].position.y);
@@ -149,7 +149,7 @@ test('races Abyss Line round the Spine and past the jets without console errors 
   await page.goto('/?autopilot=1&debug=1&quality=high&world=abyss-line');
   await expect(page.locator('#app canvas')).toBeVisible();
   type Debug = MachZeroDebug & { app: { session: { track: { id: string; length: number } } }; ships: { trackU: number }[] };
-  await page.waitForFunction(() => (window as unknown as { __machzero?: Debug }).__machzero?.race.state === 'racing', undefined, { timeout: 60_000 });
+  await page.waitForFunction(() => (window as unknown as { __machzero?: Debug }).__machzero?.race?.state === 'racing', undefined, { timeout: 60_000 });
   expect(await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.app.session.track.id)).toBe('abyss-line');
   const programsAtGo = await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.programs());
 
