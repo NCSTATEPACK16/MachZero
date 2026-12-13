@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { FEATURE_DEFAULTS, FEATURE_NAMES, buildDefaults, resolveFeatures } from './features';
 
 describe('feature flags', () => {
-  it('one flag, `expansion`, off (M8d removed the finished ones, M6d `music`, G3 step 5 `hangar`)', () => {
+  it('one flag, `expansion`, on since 2.1 (M8d removed the finished ones, M6d `music`, G3 step 5 `hangar`)', () => {
     expect([...FEATURE_NAMES]).toEqual(['expansion']);
     expect(resolveFeatures('')).toEqual(FEATURE_DEFAULTS);
-    expect(FEATURE_DEFAULTS).toEqual({ expansion: false });
+    expect(FEATURE_DEFAULTS).toEqual({ expansion: true });
+    // The switch back to 2.0's content (R21 kept the flag for it).
+    expect(resolveFeatures('?features=none')).toEqual({ expansion: false });
   });
   it('a G preview link or iOS build command naming `hangar` still loads: the name is ignored (the Hangar Bay is the garage)', () => {
     expect(resolveFeatures('?features=hangar')).toEqual(FEATURE_DEFAULTS);

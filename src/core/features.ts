@@ -18,10 +18,11 @@ export type FeatureSet = Readonly<Record<FeatureName, boolean>>;
  * Defaults shipped on `main`. A flag turns on in the PR that completes its milestone. MachZero 2.0 (M8d) removed the
  * flags of the finished milestones (profiles, garage, worlds, tiers, touch, modes) with their dead branches, and M6d
  * removed `music`, and G3 step 5 removed `hangar` with the old garage; an old link that names one still loads, since
- * unknown names are ignored.
+ * unknown names are ignored. MachZero 2.1 (IMPLEMENTATION §R21) turned `expansion` on and kept the flag as the switch
+ * back: `?features=none` (or `false` here) shows 2.0's five worlds, one cup and four part slots.
  */
 export const FEATURE_DEFAULTS: FeatureSet = {
-  expansion: false,
+  expansion: true,
 };
 
 const isFeature = (s: string): s is FeatureName => (FEATURE_NAMES as readonly string[]).includes(s);
