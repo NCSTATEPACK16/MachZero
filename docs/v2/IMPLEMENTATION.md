@@ -4485,6 +4485,30 @@ pattern is M8d's.
 e2e suite plays 2.1); the sizes hold; the PR carries the QA checklist; #58 (turning `expansion` on with the
 placeholder looks) and #24 (the November Grand Prix PR, whose work is on `main`) are closed.
 
+**As built (branch `v2/r21-release`, 2026-12-13):**
+- **The balance pass changed nothing.** Every sim is green with `expansion` on and the updated libraries (135 files,
+  1,547 tests). M8d had already measured the economy over all eight tracks, and the numbers are the same to the credit:
+
+  | Credits a race (mean of 8 tracks) | Mean | Tempest Spire | Cinder Forge | Abyss Line | Band |
+  |---|---|---|---|---|---|
+  | Pilot, stock | 800 | P3 720 | P4 520 | P2 980 | 650–1,000 |
+  | Ace, stock | 286 | P8 200 | P8 200 | P8 200 | ≤ 450 |
+  | Ace, Mk II kit | 359 | P6 370 | P7 270 | P4 680 | 250–600 |
+  | Ace, Mk III kit | 706 | P5 510 | P4 680 | P2 1,280 | 550–900 |
+  | Ace, Prototype kit | 970 | P5 510 | P3 940 | P2 1,280 | 750–1,150 |
+  | Legend, stock | 271 | P8 260 | P8 260 | P8 260 | ≤ 400 |
+
+  - The Rookie's first race on Neon Bay: P1, 1,000 credits.
+  - The tier matrix's Pilot stand-in (unassisted, stock) finishes P2–P4 on every world, within 1% of the field's median
+    time (Tempest Spire P3, 98.95 s against 99.37 s; Cinder Forge P4, 103.80 against 103.81; Abyss Line P2, 107.17
+    against 107.91); the Rookie-assisted stand-in holds its band on all eight.
+  - **World Tour:** a Rookie clears all eight worlds in eight races (P1 everywhere but Cryo Station and Cinder Forge,
+    P2), each first clear paying 1,000 and opening the next.
+  - **The Storm Cup** and **a Pilot season over both cups** run to the end headless; the medal times hold for the
+    new worlds (dev 93.6 / 98.2 / 101.3 s; stock ×1.044 / ×1.051 / ×1.045).
+- **No other change was needed** for 2.1 to be on: the tour, the cups, the championship and the hangar already read
+  the flag, and a live-site save loads as `release21.test` says.
+
 ## Appendix A — Stats (Balanced/Stock = v1 `CONFIG` values)
 
 | Stat | Light | Balanced | Heavy |
