@@ -15,12 +15,12 @@ interface Rig {
   player: ShipState;
 }
 
-function rig(): Rig {
+function rig(laps?: number): Rig {
   const track = makeCircleTrack();
   const ships: ShipState[] = ([0, 1, 2, 3] as ShipId[]).map((id) => makeShip(id));
   ships.forEach((s, i) => placeShip(s, track, 0.99 - i * 0.002, 0));
   const { bus, events } = makeBus();
-  const race = new RaceManager(track, ships, bus);
+  const race = new RaceManager(track, ships, bus, undefined, undefined, laps);
   return { track, ships, race, events, player: ships[0] };
 }
 
@@ -185,6 +185,22 @@ describe('RaceManager finish, retire and results', () => {
     expect(snap.lap).toBe(CONFIG.TOTAL_LAPS);
     expect(snap.lapTimes).toHaveLength(CONFIG.TOTAL_LAPS);
     expect(snap.bestLap).toBe(Math.min(...snap.lapTimes));
+  });
+
+  it('a cup race (IMPLEMENTATION §CD): five laps when the race is set to five; each lap event carries the length', () => {
+    const r = rig(5);
+    expect(r.race.snapshot().totalLaps).toBe(5);
+    goRacing(r);
+    drive(r, r.player, 0.99, 3 + 0.02);
+    expect(r.player.status).toBe('racing');
+    expect(r.race.snapshot().lap).toBe(4);
+    drive(r, r.player, r.player.trackU, 2 + 0.02);
+    expect(r.player.status).toBe('finished');
+    const laps = r.events.filter((e) => e.type === 'race:lap').map((e) => e.payload as { lap: number; laps: number });
+    expect(laps.map((e) => e.lap)).toEqual([1, 2, 3, 4, 5]);
+    expect(laps.every((e) => e.laps === 5)).toBe(true);
+    expect(r.race.snapshot().lapTimes).toHaveLength(5);
+    expect(r.race.snapshot().lap).toBe(5);
   });
 
   it('retires a ship at zero energy and emits ship:destroyed', () => {

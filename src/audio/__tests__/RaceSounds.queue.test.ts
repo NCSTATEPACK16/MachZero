@@ -64,3 +64,29 @@ describe('decision F: handlers only queue; update drains after physics', () => {
     expect(audio.race.queued).toBe(0);
   });
 });
+
+describe('the final lap follows the race (IMPLEMENTATION §CD)', () => {
+  const lapSounds = (audio: AudioSystem) => audio.debug().played.filter((id: string) => id.startsWith('lap.'));
+
+  it('a 3-lap race: the final-lap sting after lap 2', () => {
+    const { audio, bus, ctx } = setup();
+    for (const lap of [1, 2]) {
+      bus.emit('race:lap', { shipId: 0, lap, laps: 3, lapTime: 30, isBest: false, isRecord: false });
+      audio.update(ctx);
+    }
+    expect(lapSounds(audio)).toEqual(['lap.chime', 'lap.final']);
+  });
+
+  it('a 5-lap cup race: chimes for laps 1 to 3, the final-lap sting after lap 4; the music lifts on the last lap only', () => {
+    const { audio, bus, ctx } = setup();
+    for (const lap of [1, 2, 3]) {
+      bus.emit('race:lap', { shipId: 0, lap, laps: 5, lapTime: 30, isBest: false, isRecord: false });
+      audio.update(ctx);
+    }
+    expect(lapSounds(audio)).toEqual(['lap.chime', 'lap.chime', 'lap.chime']);
+    expect(audio.race.totalLaps).toBe(5);
+    bus.emit('race:lap', { shipId: 0, lap: 4, laps: 5, lapTime: 30, isBest: false, isRecord: false });
+    audio.update(ctx);
+    expect(lapSounds(audio)).toEqual(['lap.chime', 'lap.chime', 'lap.chime', 'lap.final']);
+  });
+});

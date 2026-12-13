@@ -18,7 +18,6 @@
  * | Pause                                    | the song plays on, muffled                                   |
  * Hiding and showing the page is the engine's (it suspends and resumes the context).
  */
-import { CONFIG } from '../core/config';
 import type { RaceState } from '../core/contracts';
 import type { WorldId } from '../content/worlds';
 import type { RouteName } from '../app/routes';
@@ -53,8 +52,9 @@ export interface MusicInput {
   intro: boolean;
   /** Bumped each time the race goes back to the grid (a restart). */
   run: number;
-  /** Laps the player has completed. */
+  /** Laps the player has completed, of the race's `totalLaps` (3, or 5 in a cup: IMPLEMENTATION §CD). */
   playerLap: number;
+  totalLaps: number;
   playerFinished: boolean;
   /** The HUD's results panel (the no-menu flows). */
   resultsOpen: boolean;
@@ -140,7 +140,7 @@ export class MusicDirector {
         const song = i.worldId ? this.ok(i.worldId) : null;
         if (!song) return NONE;
         const racing = i.race === 'racing' || i.race === 'paused';
-        return { song, key: `${song}#${i.run}`, fromIntro: true, lift: racing && i.playerLap >= CONFIG.TOTAL_LAPS - 1, muffle: i.race === 'paused', why: 'none' };
+        return { song, key: `${song}#${i.run}`, fromIntro: true, lift: racing && i.playerLap >= i.totalLaps - 1, muffle: i.race === 'paused', why: 'none' };
       };
       // The grid card comes first: after RACE AGAIN the race is still on its results until GO resets it.
       if (i.intro) return world();

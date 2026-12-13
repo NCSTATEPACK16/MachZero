@@ -56,6 +56,8 @@ export interface RaceSetup {
    * once, when every step is done, on SKIP, or when the race ends.
    */
   tutorial?: { hasItem: boolean; hud: TutorialHud; onDone: () => void };
+  /** Laps in the race (default `CONFIG.TOTAL_LAPS`, 3; a cup race is 5: IMPLEMENTATION §CD). */
+  laps?: number;
 }
 
 /** A shown ghost: its player and the frame the graphics read. */
@@ -121,7 +123,7 @@ export class RaceSession {
     }
     this.playerAssists = new PlayerAssists(track);
     this.setAssists(setup.assists ?? NO_ASSISTS);
-    this.race = new RaceManager(track, this.ships, this.bus, setup.records);
+    this.race = new RaceManager(track, this.ships, this.bus, setup.records, undefined, setup.laps);
     this.items = new ItemSystem({ ships: this.ships, player, race: this.race, bus, physics, track }, track.seed, setup.items);
     if (setup.tutorial) {
       this.tutorial = new Tutorial(track, { hasItem: setup.tutorial.hasItem });
