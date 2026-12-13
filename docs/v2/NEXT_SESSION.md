@@ -1,11 +1,10 @@
 # Next-session brief: MachZero
 
 **Where things stand (2026-12-13):**
-- **Live:** MachZero 2.0 on `main` (every merge deploys the web build); iOS 1.1.0 on TestFlight.
-- **In review:** #66 (the Tempest Spire, Cinder Forge and Abyss Line looks, with #68 and #70 merged into it; the
-  owner approved it on 2026-12-13), and the 2.1 release PR (`v2/r21-release`, into `main`, stacked on #66):
-  `expansion` on by default, iOS 1.2.0, the release text and the QA checklist (`RELEASE_2.1.md`), the docs, the
-  library updates.
+- **Live:** MachZero 2.1 on `main` (#66 and #71 merged; every merge deploys the web build); iOS 1.2.0 is the owner's
+  to archive and upload from Xcode (`IOS_TESTFLIGHT.md`).
+- **In review:** the cup draw (`v2/cup-draw`, into `main`, IMPLEMENTATION §CD): a Grand Prix cup is three races of
+  five laps drawn from its five worlds each time it starts; cup races pay ×5/3; old saves keep their cups.
 - **Every milestone in `IMPLEMENTATION.md` is built and merged.** What is open is the owner's: look, listening and
   device checks, listed in one place (`OWNER_CHECKS.md`) and covered by one pass of the 2.1 QA checklist.
 - **CI:** the e2e suite runs as two parallel shards (#66), with a last job that keeps the "Browser smoke test" name.
@@ -14,6 +13,15 @@
   `expansion` flag with 2.0's branches; whatever the QA pass finds.
 
 The sections below are the history, newest first.
+
+## The cup draw built (2026-12-13, branch `v2/cup-draw`, PR into `main`)
+
+- **Asked:** "for the world cup, it should not be the same locations five times but 3 random locations for 5 laps";
+  the owner chose three races of five laps, drawn from the cup's own five worlds, a new draw each time a cup starts.
+- **What:** `CupState.worlds` holds the draw (no new save version: a cup saved before keeps its fixed order, cut to
+  three races where it can be); `RaceSetup.laps` (5 for a cup race) reaches the RaceManager, the HUD, the final-lap
+  sting and the music lift; a 5-lap race pays ×5/3 on its own tally line, so a cup pays what five 3-lap races did.
+  IMPLEMENTATION §CD has the detail and "As built".
 
 ## 2.1 release built (2026-12-13, branch `v2/r21-release`, PR into `main`, stacked on #66)
 

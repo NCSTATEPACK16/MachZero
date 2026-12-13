@@ -4510,7 +4510,7 @@ placeholder looks) and #24 (the November Grand Prix PR, whose work is on `main`)
 - **No other change was needed** for 2.1 to be on: the tour, the cups, the championship and the hangar already read
   the flag, and a live-site save loads as `release21.test` says.
 
-## CD — The cup draw: three random worlds, five laps each (asked 2026-12-13) — 🟡 BUILT (branch `v2/cup-draw`, PR into `main`; waiting on the owner's review)
+## CD — The cup draw: three random worlds, five laps each (asked 2026-12-13) — 🟡 BUILT (branch `v2/cup-draw`, PR into `main`; waiting on the owner's review and a play on a device)
 
 The owner, after 2.1: "for the world cup, it should not be the same locations five times but 3 random locations for 5
 laps". Asked and answered the same day: **three races of five laps** (World Tour and Time Trial stay at three laps);
@@ -4550,6 +4550,29 @@ each time** a cup starts, saved with the cup so CONTINUE CUP keeps the same thre
 
 **Done when:** a cup is 3 races of 5 laps on a fresh draw each time, CONTINUE CUP keeps it, every sim and e2e is
 green, the economy means are unchanged, and the sizes hold.
+
+**As built (branch `v2/cup-draw`, 2026-12-13):**
+- **The draw** is `drawWorlds` (a partial Fisher–Yates shuffle) in `GrandPrix.ts`; `newCup` and `bookCupRaceOn` take
+  the random source, so the sims draw from a seeded `Rng`. 300 draws per cup in `GrandPrix.test` see every world of
+  the pool first at least once and more than 30 of the 60 possible ordered draws.
+- **Race length:** `RaceManager`'s sixth argument, `RaceSetup.laps` and `WorldRaceOptions.laps`; the sims' time cap is
+  now 120 s a lap. Five laps on every world, measured headless with the player on autopilot:
+
+  | 5 laps | Neon Bay | Sunset Mesa | Cryo Station | Jade Ruins | Orbital Ring | Tempest Spire | Cinder Forge | Abyss Line |
+  |---|---|---|---|---|---|---|---|---|
+  | Rookie | 171 s | 175 s | 145 s | 196 s | 201 s | 174 s | 182 s | 190 s |
+  | Pilot | 165 s | 170 s | 142 s | 191 s | 195 s | 169 s | 177 s | 185 s |
+
+  A cup is about nine minutes of racing, as five 3-lap races were. The e2e's autopilot budgets (`simulate(400)` and
+  `simulate(600)`) cover the slowest.
+- **Pay:** `racePayout(position, tier, laps)` (× laps ÷ 3, rounded to 10); three 5-lap races pay within 30 credits of
+  five 3-lap races at every place and tier (`economy.test`). The economy sims race 3-lap World Tour races and are
+  unchanged.
+- **The tests that changed with the rule** (the rule changed, not the bar): the cup's "five races in world order"
+  became "three drawn races in the drawn order"; the booking and season tests count `CUP_RACES`; the season-table
+  tie-break tests keep 5-race cups (the arithmetic does not depend on length, and a season saved before the draw
+  holds them); two save tests now expect the legacy rule's `worlds`; the e2e read the draw from the save.
+- **Size:** app JS 467.8 KB gzip (+0.4 KB).
 
 ## Appendix A — Stats (Balanced/Stock = v1 `CONFIG` values)
 
