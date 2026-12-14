@@ -4510,6 +4510,49 @@ placeholder looks) and #24 (the November Grand Prix PR, whose work is on `main`)
 - **No other change was needed** for 2.1 to be on: the tour, the cups, the championship and the hangar already read
   the flag, and a live-site save loads as `release21.test` says.
 
+## HR — Hangar room: a bigger ship on the phone, lines on the parts (asked 2026-12-14) — 🟡 BUILT (branch `v2/hangar-room`, PR into `main`; waiting on the owner's look on the iPhone)
+
+The owner, with an iPhone screenshot of the garage on PAINT (TITAN): "I need more room in the hangar to see the ship
+for the garage. Fix the UI/UX where the ship gets seen more, the lines pointing to different parts track better for
+the ship."
+
+**What was wrong (measured at 852 × 393, the screenshot's iPhone in landscape):**
+- **The lines missed the parts by the chip column's width.** In the compact layout the view sits in the stage's second
+  grid column (95 px in), but the line overlay covers the whole stage and was given the view's coordinates. Every end
+  dot landed 95 px left of its part: in the screenshot the ENGINE and BOOSTER dots float in empty space left of the
+  ship. The wide and narrow layouts put the view at the stage's corner, so they were right; the e2e only checked that
+  the ends fall inside the view.
+- **The ship had little room:** a 537 × 191 view on UPGRADES and **537 × 121 on PAINT** and ITEMS (the panel takes
+  55%), and the camera frames the ship for a tall view: the hull is about a third of the view's height, so ≈ 40 px tall
+  on PAINT.
+
+**Decisions (taken here; the owner can reverse any of them in the PR):**
+1. **The lines are drawn in the overlay's own coordinates:** the view's offset inside the stage is measured with the
+   chips and added to both ends. A line whose chip is hidden is hidden.
+2. **PAINT and ITEMS on the phone (compact) go side by side:** the ship on the left (≈ 55% of the width, the full
+   height under the header), the panel on the right, scrolling. Those tabs use neither the chips nor the bars, so they
+   are hidden there (the bars come back on UPGRADES). The paint preview is what most needs a big ship.
+3. **A short view frames the ship closer:** under 330 px high, the camera dollies in by up to ×1.5
+   (`frameZoom(h) = min(0.4, 0.7 · ln(330 / h))` on the log zoom), so on the phone's UPGRADES the ship is about half
+   again as big. Tall views (the iPad, the desktop) are unchanged. The poses and the player's pinch add to it as before.
+4. **FULL VIEW:** a 44-pt button in the stage's top-right corner hides the bottom panel and the bars so the ship gets
+   the whole screen under the header, chips and lines included; the button (now "back"), Ⓑ or Escape brings the panel
+   back. It is there in the wide and compact layouts (the narrow layout scrolls). The Ⓑ chain becomes dialog → preview
+   → full view → menu.
+
+**Build steps (tests first, one commit each, the full gate before the push):**
+1. This section.
+2. The lines (e2e red first at 956 × 440 and 852 × 393: each visible line's end is its anchor on the page, within 1.5
+   px; the line starts on its chip's edge).
+3. `frameZoom` (`previewMotion.test`), and the camera uses it.
+4. The layouts: PAINT and ITEMS side by side on compact; FULL VIEW. e2e: on PAINT the view is at least 60% of the
+   window's height and the panel sits to its right; FULL VIEW makes the view at least 75% high, hides the panel, and
+   Escape brings it back; 44-pt targets and no sideways scroll hold on every tab and in full view.
+5. Screenshots before and after for the PR; docs.
+
+**Done when:** the dots sit on the parts in every layout, the phone's PAINT view is several times taller, FULL VIEW
+works by touch, pad and keyboard, and every gate is green.
+
 ## Appendix A — Stats (Balanced/Stock = v1 `CONFIG` values)
 
 | Stat | Light | Balanced | Heavy |
