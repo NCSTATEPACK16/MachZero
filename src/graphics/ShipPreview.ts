@@ -25,7 +25,7 @@ import { assembleShip, type AssembledShip } from './ShipAssembly';
 import { HangarStage } from './HangarStage';
 import { accentLevel } from './shipAccents';
 import { ShipModel } from './ShipModel';
-import { FIT_OUT, FIT_UP, POSES, fitAnim, glide, nearerSide, projectToRect, runUp, type FitFrame, type RunUp, type View } from './previewMotion';
+import { FIT_OUT, FIT_UP, POSES, fitAnim, frameZoom, glide, nearerSide, projectToRect, runUp, type FitFrame, type RunUp, type View } from './previewMotion';
 
 const BACKGROUND = 0x0b1024;
 const SPIN = 0.55; // rad/s
@@ -228,9 +228,12 @@ export class ShipPreview {
     return this.fitT >= 0 ? this.fitFrame.offset : 0;
   }
 
-  /** The camera's zoom this frame: the view's, plus the fit push. */
+  /** The short-view framing of the last frame (IMPLEMENTATION §HR). */
+  private frame = 0;
+
+  /** The camera's zoom this frame: the view's, the short-view framing and the fit push. */
   get cameraZoom(): number {
-    return this.v.zoom + (this.fitT >= 0 ? this.fitFrame.push : 0);
+    return this.v.zoom + this.frame + (this.fitT >= 0 ? this.fitFrame.push : 0);
   }
 
   /** Record the fitting slot's parts' seats and their way out: away from the centre line along x, else along z; and up. */
@@ -414,6 +417,7 @@ export class ShipPreview {
       v.zoom *= k;
     }
     this.turntable.rotation.y = v.yaw;
+    this.frame = frameZoom(h);
     // Tilt around the target, then move along the view line for zoom.
     const offset = this.tmpOffset.copy(this.baseCam).sub(this.target);
     offset.applyAxisAngle(X_AXIS, -v.pitch);
