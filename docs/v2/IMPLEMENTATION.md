@@ -4553,6 +4553,32 @@ the ship."
 **Done when:** the dots sit on the parts in every layout, the phone's PAINT view is several times taller, FULL VIEW
 works by touch, pad and keyboard, and every gate is green.
 
+**As built (2026-12-14):**
+- **The lines** (`hangar/Callouts.tsx`): the view's offset inside the stage is measured with the chips and added to
+  both ends of every line. The chips are measured again when the Hangar's entrance animation ends (`animationend` /
+  `transitionend` on `[data-hangar]`): measured mid-animation, the wide layout's lines started 2.7 px off their chips.
+  A chip with no size (hidden) gets no line.
+- **The views at 852 × 393:**
+
+  | Tab | Before | After |
+  |---|---|---|
+  | PAINT and ITEMS | 537 × 121 | 447 × 337, beside the panel |
+  | UPGRADES | 537 × 191 | 537 × 191, framed closer |
+  | FULL VIEW | — | 745 × 337 |
+
+  `frameZoom(191)` ≈ 0.38, so UPGRADES shows the ship about 1.47× as big. At 1280 × 800 and on the iPad, nothing moves
+  except the FULL VIEW button.
+- **FULL VIEW** (`Hangar.tsx`, `hangar.css` "room for the ship"): `data-full` on the section; a 44-pt
+  `[data-full-toggle]` button, `aria-pressed`, labelled "Full view of the ship" / "Show the panel". It is not in the
+  narrow layout. Ⓑ and Escape leave full view before they leave the garage.
+- **Tests:**
+  - e2e `hangar.spec.ts`: lines end on their parts within 1.5 px and start on their chips at 956 × 440, 852 × 393 and
+    1280 × 800 (red first: 95 px and 2.7 px); "room for the ship on the phone" at 852 × 393 and 956 × 440, by touch.
+    All 25 Hangar tests pass.
+  - Unit: `previewMotion.test` covers `frameZoom`.
+- **Screenshots** (`shots/hr/`, 852 × 393, before on the left): `paint-before-after.jpg`, `lines-before-after.jpg`
+  (BOOSTER posed), `upgrades-before-after.jpg`, `full-view.jpg` (COMET and TITAN).
+
 ## Appendix A — Stats (Balanced/Stock = v1 `CONFIG` values)
 
 | Stat | Light | Balanced | Heavy |

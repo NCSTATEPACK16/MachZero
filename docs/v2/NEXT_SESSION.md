@@ -15,6 +15,19 @@
 
 The sections below are the history, newest first.
 
+## Hangar room built, PvP explored (2026-12-14, branch `v2/hangar-room`, PR into `main`)
+
+- **What:**
+  - The garage's lines now end on their parts. In the compact layout they had missed by the chip column's width.
+  - On the phone, PAINT and ITEMS put a ship ≈ 3× taller beside the panel.
+  - A short view frames the ship closer.
+  - A FULL VIEW button hides the panel.
+  - IMPLEMENTATION §HR has the decisions and "As built".
+- **PvP:** `PVP.md` is a study, not a plan. It recommends ghost duels and pass-and-play for the beta, leaderboards with
+  downloadable ghosts for 2.1, and live room-code races after launch, after a two-phone spike.
+  **The owner picks a phase** before any of it moves into IMPLEMENTATION.
+- **Waiting on the owner:** a look on the iPhone (PAINT, FULL VIEW, the lines on each part), then the merge.
+
 ## 2.1 release built (2026-12-13, branch `v2/r21-release`, PR into `main`, stacked on #66)
 
 - **What:** `expansion` on by default (the flag kept as the switch back, `?features=none`); iOS 1.2.0; the balance pass
