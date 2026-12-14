@@ -73,6 +73,8 @@ export function Hangar({ app }: { app: App }) {
   const [focus, setFocus] = useState<PartSlot | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [buying, setBuying] = useState(false);
+  /** FULL VIEW (IMPLEMENTATION §HR): the panel and the bars hidden, the ship on the whole screen under the header. */
+  const [full, setFull] = useState(false);
   /** After a pick or a fit, focus moves here once the screen has rendered it. */
   const pendingFocus = useRef<'action' | 'fitted' | null>(null);
   const r = app.route.value;
@@ -122,7 +124,7 @@ export function Hangar({ app }: { app: App }) {
     return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
   };
   const onPointerDown = (e: PointerEvent) => {
-    if ((e.target as Element | null)?.closest('[data-chip]')) return;
+    if ((e.target as Element | null)?.closest('[data-chip], [data-full-toggle]')) return;
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     if (pointers.current.size === 2) pinch.current = spread();
@@ -211,8 +213,10 @@ export function Hangar({ app }: { app: App }) {
     setBuying(false);
     pendingFocus.current = 'action';
   };
-  /** Ⓑ / Escape: the dialog's NOT NOW, else CANCEL while previewing, else ‹ MENU (the `buying` pattern). */
-  const backAt: 'dialog' | 'preview' | 'menu' = buying ? 'dialog' : preview ? 'preview' : 'menu';
+  /** FULL VIEW is offered where the panel shares the screen with the ship (not the narrow layout, which scrolls). */
+  const fullOn = full && layout !== 'narrow';
+  /** Ⓑ / Escape: the dialog's NOT NOW, else CANCEL while previewing, else FULL VIEW's way back, else ‹ MENU. */
+  const backAt: 'dialog' | 'preview' | 'full' | 'menu' = buying ? 'dialog' : preview ? 'preview' : fullOn ? 'full' : 'menu';
 
   return (
     <section
@@ -222,6 +226,7 @@ export function Hangar({ app }: { app: App }) {
       data-hangar
       data-layout={layout}
       data-tab={tab}
+      data-full={fullOn ? '' : undefined}
       aria-label="Garage"
       onKeyDown={(e) => ref.current && onUiKeyDown(ref.current, e)}
     >
@@ -239,6 +244,22 @@ export function Hangar({ app }: { app: App }) {
       <div class="mzh-main" inert={buying}>
         <div class="mzh-stage" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onWheel={onWheel}>
           <div ref={view} class="mzh-view" data-preview />
+          {layout !== 'narrow' ? (
+            <button
+              type="button"
+              class="mzh-full"
+              data-full-toggle
+              data-back={backAt === 'full' ? '' : undefined}
+              aria-pressed={fullOn}
+              aria-label={fullOn ? 'Show the panel' : 'Full view of the ship'}
+              title={fullOn ? 'Show the panel' : 'Full view'}
+              onClick={() => setFull(!fullOn)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                {fullOn ? <path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6" /> : <path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6" />}
+              </svg>
+            </button>
+          ) : null}
           <Callouts app={app} wide={layout === 'wide'} chips={chips} focus={shownFocus} selected={slot} viewRef={view} onPick={pickChip} />
         </div>
         <Performance stats={stats} label={previewName ? `Preview: ${previewName}` : 'As fitted'} />
