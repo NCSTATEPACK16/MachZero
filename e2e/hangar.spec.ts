@@ -3,6 +3,7 @@ import { POSES, wrapAngle } from '../src/graphics/previewMotion';
 import { PAD, installPad, padPress } from './helpers/pad';
 import { accentLevel } from '../src/graphics/shipAccents';
 import type { Loadout } from '../src/core/contracts';
+import { PART_SLOTS } from '../src/content/parts';
 
 /**
  * The Hangar Bay garage (SPEC §13, IMPLEMENTATION §G), the only garage since G3 step 5. The first test ports every check of
@@ -14,7 +15,7 @@ interface Debug {
   app: {
     route: { value: { name: string } };
     activeProfile: { value: { credits: number; owned: Record<string, string[]>; loadout: { chassisId: string; parts: Record<string, number>; livery: { primary: number; decal: number } } } | null };
-    graphics: { preview: { model: unknown; view: { yaw: number; pitch: number; zoom: number }; focus: string | null } | null; previewEl: unknown };
+    graphics: { preview: { model: unknown; view: { yaw: number; pitch: number; zoom: number }; focus: string | null; anchors: Float32Array; cameraZoom: number } | null; previewEl: unknown };
     createProfile(name: string, badge: number, preset: 'rookie' | 'classic'): void;
     selectChassis(id: string): void;
     orbitShipPreview(yaw: number, pitch: number, zoom: number): void;
@@ -222,6 +223,57 @@ test.describe('wide (1280 × 800)', () => {
     expect(errors, errors.join('\n')).toEqual([]);
   });
 });
+
+/**
+ * Where each shown line meets the page (IMPLEMENTATION §HR): its end against its part's anchor (the turntable's own
+ * projection, on the view), and its start against its chip's nearer edge, in page pixels. Read in one go, so the
+ * lines and the anchors are the same frame's.
+ */
+const onParts = (page: Page) =>
+  page.evaluate((slots) => {
+    const a = (window as unknown as { __machzero: Debug }).__machzero.app.graphics.preview!.anchors;
+    const v = document.querySelector('[data-hangar] [data-preview]')!.getBoundingClientRect();
+    const svg = document.querySelector('[data-hangar] .mzh-lines')!.getBoundingClientRect();
+    return [...document.querySelectorAll<SVGGElement>('[data-line]')]
+      .filter((g) => g.getAttribute('visibility') === 'visible')
+      .map((g) => {
+        const slot = g.getAttribute('data-line')!;
+        const l = g.querySelector('line')!;
+        const k = slots.indexOf(slot) * 3;
+        const chip = document.querySelector(`[data-chip="${slot}"]`)!.getBoundingClientRect();
+        const x1 = svg.left + l.x1.baseVal.value;
+        const y1 = svg.top + l.y1.baseVal.value;
+        return {
+          slot,
+          end: Math.hypot(svg.left + l.x2.baseVal.value - (v.left + a[k]), svg.top + l.y2.baseVal.value - (v.top + a[k + 1])),
+          start: Math.min(Math.abs(x1 - chip.right), Math.abs(x1 - chip.left), Math.abs(y1 - chip.top)),
+        };
+      });
+  }, [...PART_SLOTS] as string[]);
+
+for (const size of [
+  { width: 956, height: 440 },
+  { width: 852, height: 393 },
+  { width: 1280, height: 800 },
+] as const) {
+  test(`the lines end on their parts and start on their chips at ${size.width} × ${size.height} (IMPLEMENTATION §HR)`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const errors = collectErrors(page);
+    await toHangar(page, 'expansion');
+    for (const slot of ['booster', 'hull', 'engine'] as const) {
+      await page.locator(`[data-chip="${slot}"]`).click();
+      await expect.poll(async () => Math.abs(wrapAngle((await dbg(page, (d) => d.app.graphics.preview!.view.yaw)) - POSES[slot].yaw)), { timeout: 20_000 }).toBeLessThan(0.05);
+      await frames(page);
+      const at = await onParts(page);
+      expect(at.length, `${slot}: lines shown`).toBeGreaterThanOrEqual(3);
+      for (const l of at) {
+        expect(l.end, `${slot} pose: the ${l.slot} line ends on its part`).toBeLessThan(1.5);
+        expect(l.start, `${slot} pose: the ${l.slot} line starts on its chip`).toBeLessThan(1.5);
+      }
+    }
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+}
 
 /** Every button, tab, radio and input that is smaller than 44 × 44 points (touch.spec's check). */
 const tooSmall = async (page: Page) => {
