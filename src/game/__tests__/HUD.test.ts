@@ -179,21 +179,43 @@ describe('HUD (fake DOM smoke test)', () => {
     expect(split.hidden).toBe(true);
     race.start();
     bus.emit('race:state', { state: 'racing', prev: 'countdown' });
-    bus.emit('race:lap', { shipId: 3, lap: 1, lapTime: 30, isBest: true, isRecord: false });
+    bus.emit('race:lap', { shipId: 3, lap: 1, laps: 3, lapTime: 30, isBest: true, isRecord: false });
     expect(split.hidden).toBe(true); // not the player
-    bus.emit('race:lap', { shipId: 0, lap: 1, lapTime: 32.58, isBest: true, isRecord: false });
+    bus.emit('race:lap', { shipId: 0, lap: 1, laps: 3, lapTime: 32.58, isBest: true, isRecord: false });
     expect(split.hidden).toBe(false);
     expect(split.textContent).toBe('▲ −0.42');
     expect(split.dataset.s).toBe('ahead');
     for (let t = 0; t < SPLIT_SECONDS + 0.1; t += 0.1) hud.update(race.snapshot(), 0.1, 0, [], { x: 0.5, y: 0.25, visible: true });
     expect(split.hidden).toBe(true);
-    bus.emit('race:lap', { shipId: 0, lap: 2, lapTime: 31.6, isBest: false, isRecord: false });
+    bus.emit('race:lap', { shipId: 0, lap: 2, laps: 3, lapTime: 31.6, isBest: false, isRecord: false });
     expect(split.textContent).toBe('▼ +0.18');
     expect(split.dataset.s).toBe('behind');
     // The DEV tag follows the projected dev ghost while racing.
     const tag = c.find('mz-ghost-tag')! as unknown as FakeEl & { hidden: boolean };
     hud.update(race.snapshot(), 1 / 60, 0, [], { x: 0.5, y: 0.25, visible: true });
     expect(tag.hidden).toBe(race.state !== 'racing' && race.state !== 'countdown');
+    hud.dispose();
+  });
+
+  it('a 5-lap cup race (IMPLEMENTATION §CD): the lap box reads /5; FINAL LAP comes after lap 4, not lap 2', () => {
+    const track = makeCircleTrack(500);
+    const bus = new EventBus<GameEvents>();
+    const ship = makeShip(0, true, 'steady');
+    placeShip(ship, track, 0.99, 0);
+    const race = new RaceManager(track, [ship], bus, undefined, undefined, 5);
+    const actions: HudActions = { onStart: () => undefined, onRestart: () => undefined, onResume: () => undefined, onToggleMute: () => undefined };
+    const root = new FakeEl('div');
+    const hud = new HUD(root as unknown as HTMLElement, bus, track, actions, { showTitle: false });
+    const c = root.children[0];
+    race.start();
+    hud.update(race.snapshot(), 1 / 60);
+    expect(race.state).toBe('countdown');
+    expect(c.find('mz-lap-of')!.textContent).toBe('/5');
+    const toasts = () => c.find('mz-toasts')!.children.map((t) => t.textContent);
+    for (const lap of [1, 2, 3]) bus.emit('race:lap', { shipId: 0, lap, laps: 5, lapTime: 30, isBest: false, isRecord: false });
+    expect(toasts()).not.toContain('FINAL LAP');
+    bus.emit('race:lap', { shipId: 0, lap: 4, laps: 5, lapTime: 30, isBest: false, isRecord: false });
+    expect(toasts()).toContain('FINAL LAP');
     hud.dispose();
   });
 
@@ -318,7 +340,7 @@ describe('HUD (fake DOM smoke test)', () => {
     expect(container.dataset.state).toBe('racing');
     expect(container.find('mz-speed-num')!.textContent).toBe(String(Math.round(100 * 7.9)));
     expect(container.find('mz-boost')!.dataset.s).toBe('locked');
-    bus.emit('race:lap', { shipId: 0, lap: 1, lapTime: 80, isBest: true, isRecord: true });
+    bus.emit('race:lap', { shipId: 0, lap: 1, laps: 3, lapTime: 80, isBest: true, isRecord: true });
     bus.emit('ship:lowEnergy', { shipId: 0 });
     expect(container.find('mz-toasts')!.children.length).toBeGreaterThan(0);
 

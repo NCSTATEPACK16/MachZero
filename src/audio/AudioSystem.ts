@@ -58,7 +58,7 @@ export interface AudioDebug {
 }
 
 /** What the App tells the music each frame; the race's own part (the player's laps) comes from RaceSounds. */
-export type MusicScene = Omit<MusicInput, 'playerLap' | 'playerFinished' | 'jukebox' | 'stinger'>;
+export type MusicScene = Omit<MusicInput, 'playerLap' | 'totalLaps' | 'playerFinished' | 'jukebox' | 'stinger'>;
 
 export interface AudioSystemOptions {
   render?: RenderClientOptions;
@@ -183,7 +183,7 @@ export class AudioSystem implements IAudioSystem {
     if (this.inResults && !inResults) this.menu.closeResults();
     this.inResults = inResults;
     this.menu.tick();
-    const cue = director.update({ ...scene, playerLap: this.race.playerLap, playerFinished: finished, stinger: this.menu.holdingTheme, jukebox: scene.route === 'soundtest' ? this.jukeboxPick : null });
+    const cue = director.update({ ...scene, playerLap: this.race.playerLap, totalLaps: this.race.totalLaps, playerFinished: finished, stinger: this.menu.holdingTheme, jukebox: scene.route === 'soundtest' ? this.jukeboxPick : null });
     const prepare = cue.prepare.join();
     if (cue.changed || prepare !== this.lastPrepare) {
       this.lastPrepare = prepare;

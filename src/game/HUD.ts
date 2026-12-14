@@ -575,7 +575,7 @@ export class HUD implements IHUD {
         if (this.trial) this.showSplit(e.lap, e.lapTime);
         if (e.isRecord) this.toast('NEW RECORD', 'record');
         if (e.lap === 1) this.toast('BOOST UNLOCKED', 'good');
-        if (e.lap === CONFIG.TOTAL_LAPS - 1) this.toast('FINAL LAP', 'warn');
+        if (e.lap === e.laps - 1) this.toast('FINAL LAP', 'warn');
       }),
       bus.on('race:finish', (e) => {
         if (e.shipId === PLAYER_ID) this.toast(this.trial ? `FINISH  ${formatTime(e.totalTime)}` : `FINISH  ${ordinal(e.position)}`, e.position === 1 ? 'good' : 'info');

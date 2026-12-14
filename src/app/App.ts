@@ -10,7 +10,7 @@ import type { AITier, Assists, HudActions, Loadout, MenuAction, PartSlot, PartTi
 import { FEATURES, type FeatureSet } from '../core/features';
 import { FrameStats, MISSED_FRAME_MS } from '../core/FrameStats';
 import { GameLoop } from '../core/loop';
-import { DEFAULT_CUP_ID, availableCups, cupAvailable, cupById, cupUnlocked, type CupDef } from '../content/cups';
+import { CUP_LAPS, DEFAULT_CUP_ID, availableCups, cupAvailable, cupById, cupUnlocked, type CupDef } from '../content/cups';
 import { newSeason, seasonCup, seasonUnlocked } from '../game/modes/Championship';
 import { bookCupRaceOn, type CupBooking, type SeasonEnd } from '../game/modes/cupBooking';
 import { EventBus, type MenuEvents } from '../core/events';
@@ -1174,7 +1174,8 @@ export class App {
           use: (kind: ItemKind) => this.updateProfile((q) => (q.items[kind] = Math.max(0, q.items[kind] - 1))),
         }
       : undefined;
-    const base = { field, autopilot: this.flags.autopilot, hazards, items, assists: this.playerAssists() };
+    // A cup race is CUP_LAPS long (IMPLEMENTATION §CD); every other race the standard 3.
+    const base = { field, autopilot: this.flags.autopilot, hazards, items, assists: this.playerAssists(), ...(cup ? { laps: CUP_LAPS } : {}) };
     const world = this.currentWorld;
     const def = world ? TRACK_DEFS[world.trackId] : undefined;
     if (world && def) {
@@ -1303,6 +1304,7 @@ export class App {
         return;
       }
       const tier = s.player.def.tier ?? 'rookie';
+      const laps = s.setup.laps ?? CONFIG.TOTAL_LAPS; // a cup race pays for its 5 laps (IMPLEMENTATION §CD)
       // A race on a world counts on the World Tour (a cup race too); the classic and Bonus tracks do not.
       const world = this.flags.seed === null && s.setup.source.kind === 'authored' ? worldById(s.setup.worldId) : undefined;
       let pay = 0;
@@ -1310,7 +1312,7 @@ export class App {
       this.updateSave((d) => {
         const p = d.profiles.find((x) => x.id === profileId);
         if (!p) return;
-        pay = settleRace(p, me, tier);
+        pay = settleRace(p, me, tier, laps);
         if (!world) return;
         tour = bookTourRace(p.tour, world.id, tier, me, tourWorlds(this.features));
         p.tour = tour.tour;
@@ -1334,7 +1336,7 @@ export class App {
         standings: standings.map((x) => ({ ...x })),
         playerId: s.player.def.id,
         roster,
-        tally: raceTally(me, tier, { firstClear, cup: cupBonus, champion: booked.champion }),
+        tally: raceTally(me, tier, { firstClear, cup: cupBonus, champion: booked.champion }, laps),
         credits: total,
         unlocked: t?.unlocked ?? null,
         newTrophies: t?.newTrophies ?? [],

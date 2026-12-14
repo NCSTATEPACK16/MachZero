@@ -159,6 +159,8 @@ export class RaceSounds {
   /** Laps the player has completed, and whether the player has finished (the music director reads them). */
   playerLap = 0;
   playerFinished = false;
+  /** Laps in the race, from its lap events (IMPLEMENTATION §CD: 5 in a cup). */
+  totalLaps: number = CONFIG.TOTAL_LAPS;
 
   constructor(
     private readonly engine: AudioEngine,
@@ -239,6 +241,7 @@ export class RaceSounds {
     this.iceOn = false;
     this.playerLap = 0;
     this.playerFinished = false;
+    this.totalLaps = CONFIG.TOTAL_LAPS;
     const ac = this.engine.ac;
     if (!ac) return;
     const t = ac.currentTime;
@@ -412,7 +415,8 @@ export class RaceSounds {
       case 'race:lap':
         if (!this.isPlayer(item.e.shipId)) break;
         this.playerLap = item.e.lap;
-        if (item.e.lap === CONFIG.TOTAL_LAPS - 1) this.play('lap.final', { priority: 1 });
+        this.totalLaps = item.e.laps;
+        if (item.e.lap === item.e.laps - 1) this.play('lap.final', { priority: 1 });
         else this.play('lap.chime', { priority: 1, x: item.e.isRecord ? 1 : 0 });
         break;
       case 'race:finish':

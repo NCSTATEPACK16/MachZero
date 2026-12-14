@@ -1,7 +1,8 @@
 /**
- * Grand Prix cups (SPEC §10.4, IMPLEMENTATION §X1). A cup is a named, ordered list of worlds: adding a world
- * to `WORLDS` never changes a cup. A cup can be played once every one of its worlds is built, so a cup that
- * names a world still to come stays hidden until that world ships.
+ * Grand Prix cups (SPEC §10.4, IMPLEMENTATION §X1, §CD). A cup is a named pool of worlds: adding a world to `WORLDS`
+ * never changes a cup. Each time a cup starts it draws `CUP_RACES` of its worlds in a random order and races each for
+ * `CUP_LAPS` laps. A cup can be played once every one of its worlds is built, so a cup that names a world still to
+ * come stays hidden until that world ships.
  */
 import { WORLDS, type WorldId } from './worlds';
 
@@ -16,20 +17,23 @@ export interface CupDef {
   name: string;
   /** One line for the cup card. */
   tagline: string;
-  /** World ids, in race order. */
+  /** The pool the cup's races are drawn from (IMPLEMENTATION §CD). A cup saved before the draw raced it in this order. */
   worlds: readonly string[];
   /** The cup opens once this World Tour world is cleared (IMPLEMENTATION §M8a). */
   requires: WorldId;
 }
 
-/** Races in every cup today (a cup's own length is `cup.worlds.length`). */
-export const CUP_RACES = 5;
+/** Races in a cup, drawn from its pool when it starts (IMPLEMENTATION §CD). */
+export const CUP_RACES = 3;
+
+/** Laps in a cup race (World Tour and Time Trial races are `CONFIG.TOTAL_LAPS`, 3). */
+export const CUP_LAPS = 5;
 
 export const CUPS: readonly CupDef[] = [
   {
     id: 'neon',
     name: 'NEON CUP',
-    tagline: 'The five original worlds, in order',
+    tagline: 'Three of the five original worlds',
     worlds: ['neon-bay', 'sunset-mesa', 'cryo-station', 'jade-ruins', 'orbital-ring'],
     requires: 'orbital-ring',
   },

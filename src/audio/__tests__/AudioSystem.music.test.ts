@@ -63,7 +63,7 @@ describe('AudioSystem and the music (§M6b step 7)', () => {
     placeShip(player, track, 0.1);
     const ctx: FrameContext = { dt: 1 / 60, alpha: 1, time: 0, hazardTime: 0, telegraphScale: 1, ships: [player], player, track, race: { state: 'countdown', player, ships: [player] } as unknown as RaceSnapshot };
     bus.emit('race:countdown', { value: 3 });
-    bus.emit('race:lap', { shipId: 0, lap: 2, lapTime: 30, isBest: false, isRecord: false });
+    bus.emit('race:lap', { shipId: 0, lap: 2, laps: 3, lapTime: 30, isBest: false, isRecord: false });
     audio.update(ctx);
     expect(audio.race.playerLap).toBe(2);
     expect(audio.debug().duckDb).toBe(-8);

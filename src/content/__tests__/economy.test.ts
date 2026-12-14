@@ -38,6 +38,18 @@ describe('settling a race on a profile', () => {
     expect(p).toMatchObject({ credits: 1520, stats: { races: 2, wins: 1 } });
   });
 
+  it('a 5-lap cup race pays for its distance, ×5/3 rounded to 10 (IMPLEMENTATION §CD): three of them pay what five 3-lap races did', () => {
+    expect(racePayout(1, 'rookie', 5)).toBe(1670);
+    expect(racePayout(1, 'pilot', 5)).toBe(2170); // 1000 × 1.3 × 5/3 = 2166.7
+    expect(racePayout(8, 'legend', 5)).toBe(440); // 120 × 2.2 × 5/3 = 440
+    expect(racePayout(4, 'ace', 3)).toBe(racePayout(4, 'ace'));
+    for (const tier of ['rookie', 'pilot', 'ace', 'legend'] as const)
+      for (let pos = 1; pos <= 8; pos++) expect(Math.abs(3 * racePayout(pos, tier, 5) - 5 * racePayout(pos, tier))).toBeLessThanOrEqual(30);
+    const p = createProfile('T', 0, 'rookie');
+    expect(settleRace(p, standing(1), 'pilot', 5)).toBe(2170);
+    expect(p.credits).toBe(2170);
+  });
+
   it('a retired player still earns their final place, but not a win', () => {
     const p = createProfile('T', 0, 'rookie');
     expect(settleRace(p, standing(8, 'retired'), 'rookie')).toBe(120);

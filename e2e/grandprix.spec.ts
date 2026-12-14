@@ -1,20 +1,21 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * Grand Prix by pad only (IMPLEMENTATION §GP): a profile with the Neon Cup open (Orbital Ring cleared on the World
- * Tour), menu → GRAND PRIX → START CUP, race 1 driven to the finish by the player's AI (debug `simulate`, the same
- * autopilot path headless), Ⓐ on the results screen → cup standings; reload
- * (the app closed between races) → CONTINUE CUP → the same standings, then race 2 on the next world with the
- * reverse grid. No restarts in a cup: R does nothing and the pause panel has no RESTART.
+ * Grand Prix by pad only (IMPLEMENTATION §GP, §CD): a profile with the Neon Cup open (Orbital Ring cleared on the World
+ * Tour), menu → GRAND PRIX (the cup's five-world pool) → START CUP: three of the five drawn, race 1 on the first, five
+ * laps, driven to the finish by the player's AI (debug `simulate`, the same autopilot path headless), Ⓐ on the results
+ * screen → cup standings; reload (the app closed between races) → CONTINUE CUP → the same standings and the same
+ * draw, then race 2 on the draw's second world with the reverse grid. No restarts in a cup: R does nothing and the
+ * pause panel has no RESTART.
  */
 
 interface Debug {
   app: {
-    cup: { cupId: string; tier: string; results: number[][] } | null;
+    cup: { cupId: string; tier: string; worlds: string[]; results: number[][] } | null;
     createProfile(name: string, badge: number, preset: 'rookie' | 'classic'): void;
     currentWorld: { id: string } | null;
   };
-  race?: { state: string };
+  race?: { state: string; snapshot(): { totalLaps: number } };
   ships?: { def: { id: number; gridIndex: number } }[];
   simulate(seconds: number): Promise<void>;
 }
@@ -110,10 +111,18 @@ test('a Grand Prix cup by pad: race 1, standings, reload, CONTINUE CUP, race 2 o
   await expect(screen).toHaveAttribute('data-screen', 'gp');
   await expect(page.locator('[data-gp-start]')).toBeFocused();
   await expect(page.locator('[data-gp-start]')).toHaveText('START NEON CUP · PILOT');
+  // Before the start the screen shows the cup's pool of five; three are drawn when it starts.
+  const NEON = ['neon-bay', 'sunset-mesa', 'cryo-station', 'jade-ruins', 'orbital-ring'];
+  await expect(page.locator('[data-gp-worlds="pool"] [data-world]')).toHaveCount(5);
+  await expect(screen).toContainText('3 RACES · 5 LAPS');
   await padPress(page, PAD.A);
   await expect.poll(() => dbg(page, (d) => d.race?.state), { timeout: 90_000 }).toMatch(/countdown|racing/);
-  expect(await dbg(page, (d) => d.app.currentWorld?.id)).toBe('neon-bay');
-  expect(await dbg(page, (d) => d.app.cup)).toEqual({ cupId: 'neon', tier: 'pilot', results: [] });
+  const drawn = await dbg(page, (d) => d.app.cup);
+  expect(drawn).toMatchObject({ cupId: 'neon', tier: 'pilot', results: [] });
+  expect(new Set(drawn!.worlds).size).toBe(3);
+  for (const w of drawn!.worlds) expect(NEON).toContain(w);
+  expect(await dbg(page, (d) => d.app.currentWorld?.id)).toBe(drawn!.worlds[0]);
+  expect(await dbg(page, (d) => d.race?.snapshot().totalLaps)).toBe(5);
 
   // No restarts: the pause panel has RETIRE and no RESTART.
   await padPress(page, PAD.START);
@@ -144,14 +153,15 @@ test('a Grand Prix cup by pad: race 1, standings, reload, CONTINUE CUP, race 2 o
   await expect(screen).toHaveAttribute('data-screen', 'menu', { timeout: 60_000 });
   const cont = page.getByRole('button', { name: /^CONTINUE CUP/ });
   await expect(cont).toBeFocused();
-  await expect(cont).toContainText('RACE 2 OF 5');
+  await expect(cont).toContainText('RACE 2 OF 3');
   await padPress(page, PAD.A);
   await expect(screen).toHaveAttribute('data-screen', 'cup');
   expect(await dbg(page, (d) => d.app.cup)).toEqual(cup1);
   await expect(page.locator('[data-cup-next]')).toBeFocused();
   await padPress(page, PAD.A);
   await expect.poll(() => dbg(page, (d) => d.race?.state), { timeout: 90_000 }).toMatch(/countdown|racing/);
-  expect(await dbg(page, (d) => d.app.currentWorld?.id)).toBe('sunset-mesa');
+  expect(await dbg(page, (d) => d.app.currentWorld?.id)).toBe(drawn!.worlds[1]);
+  expect(await dbg(page, (d) => d.race?.snapshot().totalLaps)).toBe(5);
   // Reverse grid: the cup leader starts last.
   const grid = await dbg(page, (d) => d.ships!.map((s) => [s.def.id, s.def.gridIndex]));
   const leaderId = cup1!.results[0].indexOf(1); // the race-1 winner leads the cup
@@ -160,12 +170,12 @@ test('a Grand Prix cup by pad: race 1, standings, reload, CONTINUE CUP, race 2 o
 });
 
 /**
- * The Storm Cup by pad only, start to finish (IMPLEMENTATION §X6): with the `expansion` flag on and Abyss Line built,
- * the Grand Prix screen offers it beside the Neon Cup (both opened by a World Tour fixture). Pick its tab, start it,
- * and run all five races (each to the finish on autopilot, Ⓐ on the results screen, Ⓐ on NEXT RACE) in its world order, ending on Abyss Line, to the final
- * standings. No console error on the way.
+ * The Storm Cup by pad only, start to finish (IMPLEMENTATION §X6, §CD): with the `expansion` flag on and Abyss Line
+ * built, the Grand Prix screen offers it beside the Neon Cup (both opened by a World Tour fixture). Pick its tab, start
+ * it, and run its three drawn races (each five laps to the finish on autopilot, Ⓐ on the results screen, Ⓐ on NEXT
+ * RACE) in the drawn order to the final standings. No console error on the way.
  */
-test('the Storm Cup by pad: pick it, five races in order, final standings', async ({ page }) => {
+test('the Storm Cup by pad: pick it, three drawn races in order, final standings', async ({ page }) => {
   test.setTimeout(600_000);
   const errors: string[] = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -198,11 +208,13 @@ test('the Storm Cup by pad: pick it, five races in order, final standings', asyn
   await expect(page.locator('[data-gp-start]')).toHaveText('START STORM CUP · PILOT');
   await padPress(page, PAD.A);
 
-  const order = ['sunset-mesa', 'tempest-spire', 'jade-ruins', 'cinder-forge', 'abyss-line'];
+  await expect.poll(() => dbg(page, (d) => d.app.cup?.worlds.length ?? 0), { timeout: 90_000 }).toBe(3);
+  const order = (await dbg(page, (d) => d.app.cup))!.worlds;
+  for (const w of order) expect(['sunset-mesa', 'tempest-spire', 'jade-ruins', 'cinder-forge', 'abyss-line']).toContain(w);
   for (let race = 0; race < order.length; race++) {
     await expect.poll(() => dbg(page, (d) => d.race?.state), { timeout: 90_000 }).toMatch(/countdown|racing/);
     expect(await dbg(page, (d) => d.app.currentWorld?.id)).toBe(order[race]);
-    expect((await dbg(page, (d) => d.app.cup))?.cupId).toBe('storm');
+    expect(await dbg(page, (d) => d.app.cup)).toMatchObject({ cupId: 'storm', worlds: order });
     await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.simulate(600));
     await resultsToStandings(page);
     await expect(screen).toHaveAttribute('data-screen', 'cup');
@@ -249,7 +261,7 @@ test('the championship (IMPLEMENTATION §M8c): no card with one cup; locked for 
   await expect(page.locator('[data-season-start]')).toHaveCount(0);
 
   // Both cups won: START. Then a fixture one race from the end of the season: the Neon Cup done, the Storm Cup at
-  // race 5. Finish it: the cup's final standings, then the season table and its end.
+  // race 3 of its draw. Finish it: the cup's final standings, then the season table and its end.
   await editSave(`(s) => { s.profiles[0].trophies = { neon: ['rookie'], storm: ['rookie'] }; s.profiles[0].tour = { granted: [], trophies: { 'orbital-ring': ['rookie'], 'abyss-line': ['rookie'] } }; }`);
   await page.getByRole('button', { name: /^GRAND PRIX/ }).click();
   await page.locator('[data-cup="championship"]').click();
@@ -257,8 +269,8 @@ test('the championship (IMPLEMENTATION §M8c): no card with one cup; locked for 
   const row = [1, 2, 3, 4, 5, 6, 7, 8];
   await editSave(`(s) => {
     const p = s.profiles[0];
-    p.season = { tier: 'pilot', done: [{ cupId: 'neon', tier: 'pilot', results: [${JSON.stringify(row)}, ${JSON.stringify(row)}, ${JSON.stringify(row)}, ${JSON.stringify(row)}, ${JSON.stringify(row)}] }] };
-    p.cup = { cupId: 'storm', tier: 'pilot', results: [${JSON.stringify(row)}, ${JSON.stringify(row)}, ${JSON.stringify(row)}, ${JSON.stringify(row)}] };
+    p.season = { tier: 'pilot', done: [{ cupId: 'neon', tier: 'pilot', worlds: ['jade-ruins', 'neon-bay', 'orbital-ring'], results: [${JSON.stringify(row)}, ${JSON.stringify(row)}, ${JSON.stringify(row)}] }] };
+    p.cup = { cupId: 'storm', tier: 'pilot', worlds: ['abyss-line', 'sunset-mesa', 'tempest-spire'], results: [${JSON.stringify(row)}, ${JSON.stringify(row)}] };
   }`);
   // The menu offers CONTINUE SEASON (in place of GRAND PRIX, as for a cup): the standings, with QUIT SEASON.
   await expect(page.getByRole('button', { name: /^CONTINUE SEASON/ })).toContainText('SEASON CUP 2 OF 2');
@@ -270,6 +282,7 @@ test('the championship (IMPLEMENTATION §M8c): no card with one cup; locked for 
   await expect(page.locator('[data-quit-cup]')).toHaveCount(0);
   await page.locator('[data-cup-next]').click();
   await expect.poll(() => dbg(page, (d) => d.race?.state), { timeout: 90_000 }).toMatch(/title|countdown|racing/);
+  expect(await dbg(page, (d) => d.app.currentWorld?.id)).toBe('tempest-spire'); // the draw's third
   await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.simulate(600));
   await expect(screen).toHaveAttribute('data-screen', 'results', { timeout: 30_000 });
   // The results' tally first (an input during it only shows the whole tally), then STANDINGS.
@@ -283,14 +296,15 @@ test('the championship (IMPLEMENTATION §M8c): no card with one cup; locked for 
   const p = await page.evaluate(() => JSON.parse(localStorage.getItem('machzero.save')!).profiles[0]);
   expect(p.season).toBeNull();
   expect(p.cup).toBeNull();
-  // The player won all nine races before this one: they are the champion, paid once.
+  // The player won all five races before this one: they are the champion, paid once.
   expect(p.champion).toEqual(['pilot']);
   await expect(page.locator('[data-champion="pilot"]')).toContainText('PILOT champion');
   await page.locator('[data-season-done]').click();
   await expect(screen).toHaveAttribute('data-screen', 'menu');
 
   // Between cups: a season one race from the end of the Neon Cup. Its final standings, the season table, NEXT CUP:
-  // the Storm Cup's standings before its race 1 (already queued, so a reload here would resume it).
+  // the Storm Cup's standings before its race 1 (already queued with its own draw, so a reload here would resume it).
+  // This Neon Cup was saved before the draw (no worlds): it keeps its fixed order, four races done, the fifth ends it.
   await editSave(`(s) => {
     const p = s.profiles[0];
     p.season = { tier: 'pilot', done: [] };
@@ -305,7 +319,8 @@ test('the championship (IMPLEMENTATION §M8c): no card with one cup; locked for 
   await expect(page.locator('[data-cup-final]')).toBeVisible();
   const mid = await page.evaluate(() => JSON.parse(localStorage.getItem('machzero.save')!).profiles[0]);
   expect(mid.season.done.map((c: { cupId: string }) => c.cupId)).toEqual(['neon']);
-  expect(mid.cup).toEqual({ cupId: 'storm', tier: 'pilot', results: [] });
+  expect(mid.cup).toMatchObject({ cupId: 'storm', tier: 'pilot', results: [] });
+  expect(new Set(mid.cup.worlds).size).toBe(3);
   await page.locator('[data-season-table-open]').click();
   await expect(page.locator('[data-season-view="between"]')).toBeVisible();
   await expect(page.locator('[data-season-table="1"] [data-ship]')).toHaveCount(8);

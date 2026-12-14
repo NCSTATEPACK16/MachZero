@@ -6,6 +6,7 @@
 import type { AITier, Loadout, PartSlot, PartTier, PartVariant, RacerStanding } from '../core/contracts';
 import { PART_PRICES, PART_SLOTS, PART_TIERS, PART_VARIANTS, STOCK_VARIANTS, hasVariants, partKey, variantOf } from './parts';
 import { CHASSIS } from './ships';
+import { CONFIG } from '../core/config';
 
 /** Credits by finishing position (index 0 = 1st), at Rookie. */
 export const RACE_PAYOUTS: readonly number[] = [1000, 750, 550, 400, 300, 220, 160, 120];
@@ -18,22 +19,25 @@ export const GP_CUP_BONUS = 3000;
 /** Time Trial medals, paid once each (M6). */
 export const MEDAL_CREDITS = { bronze: 300, silver: 600, gold: 1000 } as const;
 
-/** Credits for finishing `position` (1-based) against `tier` rivals. Every place pays; rounded to 10. */
-export function racePayout(position: number, tier: AITier): number {
+/**
+ * Credits for finishing `position` (1-based) against `tier` rivals in a race of `laps`. Every place pays; a race
+ * longer than the standard 3 laps pays for its distance (a 5-lap cup race ×5/3, IMPLEMENTATION §CD); rounded to 10.
+ */
+export function racePayout(position: number, tier: AITier, laps: number = CONFIG.TOTAL_LAPS): number {
   if (!Number.isFinite(position) || position < 1) return 0;
   const base = RACE_PAYOUTS[Math.min(RACE_PAYOUTS.length, Math.floor(position)) - 1];
-  return Math.round((base * TIER_MULTIPLIER[tier]) / 10) * 10;
+  return Math.round((base * TIER_MULTIPLIER[tier] * laps) / CONFIG.TOTAL_LAPS / 10) * 10;
 }
 
 /**
  * Book a finished race on a profile: count it, count a win, pay the credits. Returns the credits paid.
  * `me` is the player's final standing (absent if the player wasn't in the field).
  */
-export function settleRace(p: { credits: number; stats: { races: number; wins: number } }, me: RacerStanding | undefined, tier: AITier): number {
+export function settleRace(p: { credits: number; stats: { races: number; wins: number } }, me: RacerStanding | undefined, tier: AITier, laps: number = CONFIG.TOTAL_LAPS): number {
   p.stats.races++;
   if (!me) return 0;
   if (me.position === 1 && me.status === 'finished') p.stats.wins++;
-  const pay = racePayout(me.position, tier);
+  const pay = racePayout(me.position, tier, laps);
   p.credits += pay;
   return pay;
 }

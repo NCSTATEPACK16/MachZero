@@ -348,9 +348,13 @@ Out of scope for 2.1: audio (M6), touch and comfort (M7), World Tour, Time Trial
 
 This replaces "all five tracks back to back" in §4.2. Everything else in §4.2 still holds.
 
-- **A cup is a named, ordered list of 5 worlds.** The cups:
+- **A cup is a named list of 5 worlds.** The cups:
 
-| Cup | Races |
+> **Changed by IMPLEMENTATION §CD (the owner, 2026-12-13):** a cup is now three races of five laps, drawn at random
+> from its five worlds each time it starts (the draw is saved, so CONTINUE CUP keeps it). The lists below are the
+> pools; the order is the one cups saved before the change still race in. A cup race pays ×5/3 for its distance.
+
+| Cup | Worlds (the pool) |
 |---|---|
 | **Neon Cup** | Neon Bay → Sunset Mesa → Cryo Station → Jade Ruins → Orbital Ring (the 2.0 cup, unchanged) |
 | **Storm Cup** | Sunset Mesa → Tempest Spire → Jade Ruins → Cinder Forge → Abyss Line |

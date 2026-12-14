@@ -1,6 +1,6 @@
 /**
- * App level, headless: a whole Grand Prix cup (IMPLEMENTATION §GP, §X1). Five real autopilot races in the cup's world
- * order, each grid built from the cup (race 1 the tier's normal grid, then the reverse of the standings), each result
+ * App level, headless: a whole Grand Prix cup (IMPLEMENTATION §GP, §X1, §CD). Three worlds drawn from the cup's pool
+ * (a seeded draw), three real five-lap autopilot races in the drawn order, each grid built from the cup (race 1 the tier's normal grid, then the reverse of the standings), each result
  * booked with `recordRace` and saved through the SaveStore. Halfway, the save is reloaded from storage by a new store
  * (the app closed and reopened) and the cup carries on from it. At the end: points add up, the award and the trophy
  * follow the final table. Shared by the per-cup sim files so each cup runs in its own worker.
@@ -8,7 +8,8 @@
 import { describe, expect, it } from "vitest";
 import type { AITier } from "../core/contracts";
 import { RACE_SIZE } from "../content/pilots";
-import { cupById } from "../content/cups";
+import { CUP_LAPS, CUP_RACES, cupById } from "../content/cups";
+import { Rng } from "../core/rng";
 import {
   addTrophy,
   cupAward,
@@ -41,33 +42,37 @@ class MemStorage implements StorageLike {
 
 export function describeWholeCup(cupId: string, tier: AITier = "pilot"): void {
   describe(`Grand Prix: the ${cupId} cup, headless`, () => {
-    it("runs five races with reverse grids, survives a reload mid-cup, and settles the award", async () => {
+    it("runs three drawn five-lap races with reverse grids, survives a reload mid-cup, and settles the award", async () => {
       const storage = new MemStorage();
       let store = new SaveStore(storage);
       const save = emptySave();
       const profile = createProfile("CUP", 0, "classic");
-      profile.cup = newCup(cupId, tier);
+      const rng = new Rng(cupId.length * 7 + 1);
+      profile.cup = newCup(cupId, tier, () => rng.next());
+      const draw = [...profile.cup.worlds];
       const races = cupRaces(profile.cup);
-      expect(races).toBe(5);
+      expect(races).toBe(CUP_RACES);
       save.profiles.push(profile);
       save.activeProfileId = profile.id;
       store.save(save);
 
       const worlds: string[] = [];
       for (let race = 0; race < races; race++) {
-        if (race === 3) store = new SaveStore(storage); // closed and reopened between races 3 and 4
+        if (race === 2) store = new SaveStore(storage); // closed and reopened between races 2 and 3
         const data = store.load();
         const p = data.profiles[0];
         const cup = p.cup as CupState;
         expect(cup.results).toHaveLength(race);
+        expect(cup.worlds).toEqual(draw); // the draw survives the save and the reload
         const world = cupWorld(cup)!;
         worlds.push(world);
         const grid = cupGridOrder(cup);
         const r = await runWorldRace(
           worldById(world)!.trackId,
           cup.tier,
-          grid ? { gridOrder: grid } : {},
+          { laps: CUP_LAPS, ...(grid ? { gridOrder: grid } : {}) },
         );
+        expect(Math.max(...r.results.map((x) => x.lap))).toBe(CUP_LAPS); // the winner ran five laps
         // Every racer ends the race finished, still running (time estimated) or retired (destroyed).
         expect(r.results.map((x) => x.position).sort((a, b) => a - b)).toEqual([
           1, 2, 3, 4, 5, 6, 7, 8,
@@ -103,7 +108,9 @@ export function describeWholeCup(cupId: string, tier: AITier = "pilot"): void {
         }
         store.save(data);
       }
-      expect(worlds).toEqual(cupById(cupId)!.worlds);
+      expect(worlds).toEqual(draw);
+      expect(new Set(draw).size).toBe(CUP_RACES);
+      for (const w of draw) expect(cupById(cupId)!.worlds).toContain(w);
       const end = new SaveStore(storage).load().profiles[0];
       expect(end.cup).toBeNull();
     });
