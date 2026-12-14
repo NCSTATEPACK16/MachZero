@@ -330,7 +330,7 @@ Ships and chassis, parts and their effects (`ShipStatsResolver` turns a loadout 
 ### 8.4 Modes (`src/game/modes`)
 Each mode is pure rules plus a little App wiring:
 - **`WorldTour.ts`:** the chain of visible worlds, unlocks (top 3 on the world before), trophies per tier, the first-clear bonus.
-- **`GrandPrix.ts`:** cups of five races, points, the reverse grid, the retire rule, trophies and the cup bonus. A cup opens when its `requires` world is cleared.
+- **`GrandPrix.ts`:** cups of three races drawn from the cup's five worlds (five laps each, IMPLEMENTATION §CD), points, the reverse grid, the retire rule, trophies and the cup bonus. A cup opens when its `requires` world is cleared.
 - **`Championship.ts`:** a season of every visible cup at one tier, the season table, the Champion crown and bonus once per tier.
 - **`TimeTrial.ts`:** a solo race with no items, medal times from each track's dev time (`content/devTimes.ts`), medals paid once.
 - **`game/Tutorial.ts`:** a state machine of five prompts over a real race, fed each fixed step with the player's state and raw input.

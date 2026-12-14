@@ -26,6 +26,22 @@ describe('results tally (IMPLEMENTATION §M8a)', () => {
     expect(sum(t)).toBe(racePayout(3, 'legend') + 1000 + 6600);
   });
 
+  it('a 5-lap cup race (IMPLEMENTATION §CD): the distance is its own line after the tier, and the lines add up', () => {
+    const t = raceTally(me(2), 'pilot', { cup: 3900 }, 5);
+    expect(t).toEqual([
+      { label: '2ND PLACE', amount: 750 },
+      { label: 'PILOT ×1.3', amount: racePayout(2, 'pilot') - 750 },
+      { label: '5 LAPS ×5/3', amount: racePayout(2, 'pilot', 5) - racePayout(2, 'pilot') },
+      { label: 'CUP BONUS', amount: 3900 },
+    ]);
+    expect(sum(t)).toBe(racePayout(2, 'pilot', 5) + 3900);
+    expect(raceTally(me(1), 'rookie', {}, 5)).toEqual([
+      { label: '1ST PLACE', amount: 1000 },
+      { label: '5 LAPS ×5/3', amount: 670 },
+    ]);
+    expect(raceTally(me(1), 'rookie', {}, 3)).toEqual([{ label: '1ST PLACE', amount: 1000 }]);
+  });
+
   it('a retired ship still shows what its position paid; no standing gives no lines', () => {
     expect(raceTally(me(8, 'retired'), 'rookie')).toEqual([{ label: 'RETIRED', amount: racePayout(8, 'rookie') }]);
     expect(raceTally(undefined, 'ace')).toEqual([]);

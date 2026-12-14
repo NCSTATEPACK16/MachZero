@@ -3,11 +3,15 @@ import type { CupDef } from '../../../content/cups';
 import { seasonChampion, seasonCups, seasonFinished, seasonStandings } from '../Championship';
 import type { CupState } from '../GrandPrix';
 
-/** A finished 5-race Neon-length cup in which the ships finish every race in `order` (ids, winner first). */
+/**
+ * A finished 5-race cup in which the ships finish every race in `order` (ids, winner first). The table's arithmetic
+ * does not depend on a cup's length; a 5-race cup is what a season saved before the draw holds (IMPLEMENTATION §CD).
+ */
+const FIVE = ['a', 'b', 'c', 'd', 'e'];
 function cup(cupId: string, order: number[], tier: CupState['tier'] = 'ace', races = 5): CupState {
   const row = new Array<number>(8).fill(0);
   order.forEach((id, i) => (row[id] = i + 1));
-  return { cupId, tier, results: Array.from({ length: races }, () => [...row]) };
+  return { cupId, tier, worlds: FIVE, results: Array.from({ length: races }, () => [...row]) };
 }
 
 // Two cups of the same length as the real ones. 'neon' is real; the second reuses it under another id is not
@@ -35,9 +39,9 @@ describe('Championship: a season across cups (pure, not shown yet)', () => {
 
   it('breaks a points tie on cups won, then on the best cup rank', () => {
     // Ship 0: wins Neon (50) and is 4th in Storm (25) = 75. Ship 1: 2nd (40) + 3rd... build explicit rows.
-    const neon: CupState = { cupId: 'neon', tier: 'ace', results: [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]] };
+    const neon: CupState = { cupId: 'neon', tier: 'ace', worlds: FIVE, results: [[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]] };
     // Storm: ship 1 scores 45, ship 0 scores 35 → both 85 over the season; each won one cup? Ship 2 wins Storm.
-    const storm: CupState = { cupId: 'storm', tier: 'ace', results: [[3, 1, 2, 4, 5, 6, 7, 8], [2, 3, 1, 4, 5, 6, 7, 8], [2, 3, 1, 4, 5, 6, 7, 8], [3, 2, 1, 4, 5, 6, 7, 8], [4, 2, 1, 5, 3, 6, 7, 8]] };
+    const storm: CupState = { cupId: 'storm', tier: 'ace', worlds: FIVE, results: [[3, 1, 2, 4, 5, 6, 7, 8], [2, 3, 1, 4, 5, 6, 7, 8], [2, 3, 1, 4, 5, 6, 7, 8], [3, 2, 1, 4, 5, 6, 7, 8], [4, 2, 1, 5, 3, 6, 7, 8]] };
     const t = seasonStandings([neon, storm]);
     const a = t.find((r) => r.id === 0)!;
     const b = t.find((r) => r.id === 1)!;
@@ -50,7 +54,7 @@ describe('Championship: a season across cups (pure, not shown yet)', () => {
     expect(c.rank).toBeLessThan(b.rank);
     // Level on points and cups won: the better best-cup rank wins.
     const x = seasonStandings([
-      { cupId: 'neon', tier: 'ace', results: [[3, 1, 2, 4, 5, 6, 7, 8]] } as CupState,
+      { cupId: 'neon', tier: 'ace', worlds: FIVE, results: [[3, 1, 2, 4, 5, 6, 7, 8]] },
     ]);
     expect(x).toEqual([]); // an unfinished cup counts for nothing
   });

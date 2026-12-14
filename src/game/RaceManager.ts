@@ -105,6 +105,8 @@ export class RaceManager implements IRaceManager {
     private readonly records: RecordStore = localRecordStore,
     /** Seconds after the player finishes before the results (headless sims: until every ship is home). */
     private readonly resultsDelay: number = CONFIG.RESULTS_DELAY,
+    /** Laps in this race: 3, or 5 in a cup (IMPLEMENTATION §CD). */
+    private readonly laps: number = CONFIG.TOTAL_LAPS,
   ) {
     this.racers = ships.map((ship) => ({
       ship,
@@ -150,7 +152,7 @@ export class RaceManager implements IRaceManager {
       countdown: -1,
       raceTime: 0,
       lap: 1,
-      totalLaps: CONFIG.TOTAL_LAPS,
+      totalLaps: this.laps,
       lapTimes: player.lapTimes,
       currentLapTime: 0,
       bestLap: null,
@@ -244,8 +246,8 @@ export class RaceManager implements IRaceManager {
     s.state = this._state;
     s.countdown = this.countdownDisplay();
     s.raceTime = p.totalTime !== null && p.ship.status === 'finished' ? p.totalTime : this.raceTime;
-    s.lap = Math.min(p.lapsDone + 1, CONFIG.TOTAL_LAPS);
-    s.totalLaps = CONFIG.TOTAL_LAPS;
+    s.lap = Math.min(p.lapsDone + 1, this.laps);
+    s.totalLaps = this.laps;
     s.lapTimes = p.lapTimes;
     if (p.ship.status === 'racing') s.currentLapTime = Math.max(0, this.raceTime - p.lapStart);
     else if (p.ship.status === 'finished') s.currentLapTime = p.lapTimes.length > 0 ? p.lapTimes[p.lapTimes.length - 1] : 0;
@@ -374,13 +376,13 @@ export class RaceManager implements IRaceManager {
     const before = r.progress;
     r.progress += d;
 
-    while (r.lapsDone < CONFIG.TOTAL_LAPS && Math.floor(r.progress) > r.lapsDone) {
+    while (r.lapsDone < this.laps && Math.floor(r.progress) > r.lapsDone) {
       r.lapsDone += 1;
       const span = r.progress - before;
       const frac = span > 1e-12 ? clamp((r.lapsDone - before) / span, 0, 1) : 1;
       const crossTime = this.raceTime - dt * (1 - frac);
       this.completeLap(r, crossTime);
-      if (r.lapsDone >= CONFIG.TOTAL_LAPS) {
+      if (r.lapsDone >= this.laps) {
         this.finishRacer(r, crossTime);
         break;
       }
@@ -400,7 +402,7 @@ export class RaceManager implements IRaceManager {
       this.records.save(lapTime);
     }
     r.ship.boostUnlocked = true;
-    this.bus.emit('race:lap', { shipId: r.ship.def.id, lap: r.lapsDone, lapTime, isBest, isRecord });
+    this.bus.emit('race:lap', { shipId: r.ship.def.id, lap: r.lapsDone, laps: this.laps, lapTime, isBest, isRecord });
   }
 
   private finishRacer(r: Racer, crossTime: number): void {
@@ -461,7 +463,7 @@ export class RaceManager implements IRaceManager {
   }
 
   private enterResults(): void {
-    const total = CONFIG.TOTAL_LAPS;
+    const total = this.laps;
     for (const r of this.racers) {
       r.ship.thrustScale = 1;
       if (r.ship.status !== 'racing') continue;

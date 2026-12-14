@@ -4510,6 +4510,70 @@ placeholder looks) and #24 (the November Grand Prix PR, whose work is on `main`)
 - **No other change was needed** for 2.1 to be on: the tour, the cups, the championship and the hangar already read
   the flag, and a live-site save loads as `release21.test` says.
 
+## CD — The cup draw: three random worlds, five laps each (asked 2026-12-13) — 🟡 BUILT (branch `v2/cup-draw`, PR into `main`; waiting on the owner's review and a play on a device)
+
+The owner, after 2.1: "for the world cup, it should not be the same locations five times but 3 random locations for 5
+laps". Asked and answered the same day: **three races of five laps** (World Tour and Time Trial stay at three laps);
+the worlds come from **the cup's own list** (the Neon Cup from its five, the Storm Cup from its five); **a new draw
+each time** a cup starts, saved with the cup so CONTINUE CUP keeps the same three.
+
+**Decisions (taken here; the owner can reverse any of them in the PR):**
+- **The draw.** Starting a cup (from the Grand Prix screen, or a season queuing its next cup) draws 3 different worlds
+  from the cup's list in a random order, and that order is the cup's race order. `CupState.worlds` holds it.
+  `content/cups.ts`: `CUP_RACES = 3`, `CUP_LAPS = 5`; a cup's `worlds` is now its pool, not its order.
+- **Race length belongs to the race.** `RaceSetup.laps` (default `CONFIG.TOTAL_LAPS`, 3) goes to the RaceManager; the
+  snapshot's `totalLaps` already carried it to the HUD's lap counter. The `race:lap` event now carries `laps`, so the
+  FINAL LAP toast, its chime and the music's final-lap lift follow the race and not the constant. A lap record is per
+  lap, so a 5-lap race can set one; Time Trial's 3-lap totals and medals are untouched.
+- **Pay follows the distance.** A cup used to be 5 races of 3 laps; it is now 3 races of 5, the same 15 laps. A cup
+  race pays its position's payout × laps ÷ 3 (rounded to 10), shown on the results as its own tally line
+  ("5 LAPS ×5/3"), so a cup pays what it paid before and the economy bands do not move. The cup bonus and the
+  champion bonus are unchanged.
+- **Saves: no new version.** `worlds` is read when it is there; a cup saved by 2.1 or older has none and keeps its
+  fixed order, cut to the three-race length where it can be: a cup in progress with *n* races done keeps the first
+  max(3, *n* + 1) worlds of its old order (so no race done is lost and the cup ends as soon as it can); a season's
+  finished cup keeps the worlds it raced. A save written by this build still loads in 2.1 (it ignores `worlds`).
+- **What the screens say.** The Grand Prix card: "3 RACES · 5 LAPS · drawn from these 5", with the pool shown; the
+  menu's CONTINUE CUP and the cup standings already read `cupRaces` (now 3) and the next world from the draw.
+
+**Build steps (tests first, one commit each, the full gate before each push):**
+1. This section.
+2. Race length per race (`RaceManager.test`, `HUD.test`, the audio tests): a 5-lap race finishes after 5 laps, the
+   HUD shows /5, the final-lap toast, chime and music lift come on lap 5. `RaceSetup.laps`.
+3. Pay by distance (`economy.test`, `raceResult.test`): a 5-lap race pays ×5/3 and the tally adds up.
+4. The draw (`GrandPrix.test`, `cupBooking.test`, `Championship.test`, the save tests): `newCup` draws 3 distinct
+   worlds of the cup's pool with an injected random source, races them in that order and is done after 3; a saved cup
+   keeps its draw; a legacy cup loads by the rule above. The App passes `CUP_LAPS` to a cup race's setup.
+5. The screens and the headless sims (`cupSim`, `season.sim`), then the e2e: the cup specs read the draw from the save
+   instead of a fixed order ("RACE 2 OF 3", the Storm Cup's three races); the championship fixtures carry draws.
+6. Docs, `npm run codebase`.
+
+**Done when:** a cup is 3 races of 5 laps on a fresh draw each time, CONTINUE CUP keeps it, every sim and e2e is
+green, the economy means are unchanged, and the sizes hold.
+
+**As built (branch `v2/cup-draw`, 2026-12-13):**
+- **The draw** is `drawWorlds` (a partial Fisher–Yates shuffle) in `GrandPrix.ts`; `newCup` and `bookCupRaceOn` take
+  the random source, so the sims draw from a seeded `Rng`. 300 draws per cup in `GrandPrix.test` see every world of
+  the pool first at least once and more than 30 of the 60 possible ordered draws.
+- **Race length:** `RaceManager`'s sixth argument, `RaceSetup.laps` and `WorldRaceOptions.laps`; the sims' time cap is
+  now 120 s a lap. Five laps on every world, measured headless with the player on autopilot:
+
+  | 5 laps | Neon Bay | Sunset Mesa | Cryo Station | Jade Ruins | Orbital Ring | Tempest Spire | Cinder Forge | Abyss Line |
+  |---|---|---|---|---|---|---|---|---|
+  | Rookie | 171 s | 175 s | 145 s | 196 s | 201 s | 174 s | 182 s | 190 s |
+  | Pilot | 165 s | 170 s | 142 s | 191 s | 195 s | 169 s | 177 s | 185 s |
+
+  A cup is about nine minutes of racing, as five 3-lap races were. The e2e's autopilot budgets (`simulate(400)` and
+  `simulate(600)`) cover the slowest.
+- **Pay:** `racePayout(position, tier, laps)` (× laps ÷ 3, rounded to 10); three 5-lap races pay within 30 credits of
+  five 3-lap races at every place and tier (`economy.test`). The economy sims race 3-lap World Tour races and are
+  unchanged.
+- **The tests that changed with the rule** (the rule changed, not the bar): the cup's "five races in world order"
+  became "three drawn races in the drawn order"; the booking and season tests count `CUP_RACES`; the season-table
+  tie-break tests keep 5-race cups (the arithmetic does not depend on length, and a season saved before the draw
+  holds them); two save tests now expect the legacy rule's `worlds`; the e2e read the draw from the save.
+- **Size:** app JS 467.8 KB gzip (+0.4 KB).
+
 ## Appendix A — Stats (Balanced/Stock = v1 `CONFIG` values)
 
 | Stat | Light | Balanced | Heavy |

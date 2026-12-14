@@ -11,6 +11,7 @@ const base = (over: Partial<MusicInput> = {}): MusicInput => ({
   intro: false,
   run: 0,
   playerLap: 0,
+  totalLaps: 3,
   playerFinished: false,
   resultsOpen: false,
   stinger: false,
@@ -73,6 +74,12 @@ describe('MusicDirector: the scene changes of §E', () => {
     expect(c.restart).toBe(false);
     expect(c.prepare).toContain('results');
     expect(d.update(base({ route: 'race', race: 'racing', playerLap: 1 })).lift).toBe(false);
+  });
+
+  it('a 5-lap cup race (IMPLEMENTATION §CD): no lift on lap 3, the lift on lap 5', () => {
+    toRace();
+    expect(d.update(base({ route: 'race', race: 'racing', playerLap: 2, totalLaps: 5 })).lift).toBe(false);
+    expect(d.update(base({ route: 'race', race: 'racing', playerLap: 4, totalLaps: 5 })).lift).toBe(true);
   });
 
   it('the final lap prepares the ten stingers first, then the results theme (M6c)', () => {

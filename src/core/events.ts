@@ -11,7 +11,7 @@ import type { ItemKind } from '../content/items';
 export interface GameEvents {
   'race:state': { state: RaceState; prev: RaceState };
   'race:countdown': { value: 3 | 2 | 1 | 0 };
-  'race:lap': { shipId: ShipId; lap: number; lapTime: number; isBest: boolean; isRecord: boolean };
+  'race:lap': { shipId: ShipId; lap: number; /** Laps in the race (IMPLEMENTATION §CD). */ laps: number; lapTime: number; isBest: boolean; isRecord: boolean };
   'race:finish': { shipId: ShipId; position: number; totalTime: number };
   'race:results': { standings: RacerStanding[] };
   /** intensity 0..1 */

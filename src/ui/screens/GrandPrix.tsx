@@ -6,7 +6,7 @@
 import { useState } from 'preact/hooks';
 import type { App } from '../../app/App';
 import type { AITier } from '../../core/contracts';
-import { availableCups, cupById, cupUnlocked, type CupDef } from '../../content/cups';
+import { CUP_LAPS, CUP_RACES, availableCups, cupById, cupUnlocked, type CupDef } from '../../content/cups';
 import { GP_POINTS, cupBonus, cupRaces, racesDone, trophiesOf } from '../../game/modes/GrandPrix';
 import { championBonus, seasonCup } from '../../game/modes/Championship';
 import { TierPicker } from './TierPicker';
@@ -99,7 +99,7 @@ function Championship({ app, cups }: { app: App; cups: readonly CupDef[] }) {
             <li key={c.id} class={done ? 'done' : now ? 'next' : ''} data-season-cup={c.id}>
               <span class="mzu-gp-num">{i + 1}</span>
               <span class="mzu-gp-name">{c.name}</span>
-              <span class="mzu-gp-state">{done ? 'DONE' : now && p.cup ? `RACE ${racesDone(p.cup) + 1} OF ${cupRaces(p.cup)}` : `${c.worlds.length} RACES`}</span>
+              <span class="mzu-gp-state">{done ? 'DONE' : now && p.cup ? `RACE ${racesDone(p.cup) + 1} OF ${cupRaces(p.cup)}` : `${CUP_RACES} RACES`}</span>
             </li>
           );
         })}
@@ -188,7 +188,10 @@ export function GrandPrix({ app }: { app: App }) {
       </Screen>
     );
   }
-  const kicker = showSeason ? `${cups.length} CUPS · ${cups.reduce((n, c) => n + c.worlds.length, 0)} RACES · ${TIER_NAMES[season?.tier ?? p?.aiTier ?? 'rookie']} RIVALS` : `${def.worlds.length} RACES · ${TIER_NAMES[tier]} RIVALS · POINTS ${GP_POINTS.join('-')}`;
+  const races = cup && cup.cupId === def.id ? cupRaces(cup) : CUP_RACES;
+  const kicker = showSeason ? `${cups.length} CUPS · ${cups.length * CUP_RACES} RACES · ${TIER_NAMES[season?.tier ?? p?.aiTier ?? 'rookie']} RIVALS` : `${races} RACES · ${CUP_LAPS} LAPS · ${TIER_NAMES[tier]} RIVALS · POINTS ${GP_POINTS.join('-')}`;
+  // Before a cup starts, its pool; once it runs, the worlds it drew, in race order (IMPLEMENTATION §CD).
+  const drawn = cup && cup.cupId === def.id ? cup.worlds : null;
   return (
     <Screen id="gp" title="GRAND PRIX" kicker={kicker} onBack={() => (app.route.value = { name: 'menu' })} backLabel="MENU" wide>
       {cups.length > 1 ? (
@@ -210,13 +213,13 @@ export function GrandPrix({ app }: { app: App }) {
       {showSeason ? <Championship app={app} cups={cups} /> : null}
       {showSeason ? null : (
       <div class={`mzu-gp${locked ? ' locked' : ''}`} data-cup-shown={def.id}>
-        <ol class="mzu-gp-tracks">
-          {def.worlds.map((id, i) => {
+        <ol class={`mzu-gp-tracks${drawn ? '' : ' pool'}`} data-gp-worlds={drawn ? 'drawn' : 'pool'}>
+          {(drawn ?? def.worlds).map((id, i) => {
             const w = worldById(id);
-            const state = i < done ? 'done' : i === done && cup ? 'next' : '';
+            const state = !drawn ? '' : i < done ? 'done' : i === done ? 'next' : '';
             return (
               <li key={id} class={state} data-world={id} style={{ '--w-from': w?.ui.from, '--w-to': w?.ui.to } as Record<string, string>}>
-                <span class="mzu-gp-num">{i + 1}</span>
+                <span class="mzu-gp-num">{drawn ? i + 1 : '?'}</span>
                 <span class="mzu-gp-name">{w?.name ?? id}</span>
                 <span class="mzu-gp-state">{state === 'done' ? 'DONE' : state === 'next' ? 'NEXT' : ''}</span>
               </li>
@@ -225,7 +228,7 @@ export function GrandPrix({ app }: { app: App }) {
         </ol>
         <div class="mzu-gp-side">
           <p class="mzu-lead">
-            {def.name}: {def.tagline.toLowerCase()}. The leader starts each race from the back.
+            {def.name}: {def.tagline.toLowerCase()}. {drawn ? `${CUP_RACES} races of ${CUP_LAPS} laps, drawn when the cup started.` : `Each time the cup starts, ${CUP_RACES} of these ${def.worlds.length} worlds are drawn, ${CUP_LAPS} laps each.`} The leader starts each race from the back.
           </p>
           <p class="mzu-note">
             Every race pays its credits. Win the cup for +{cupBonus(tier).toLocaleString('en-US')} credits and its {TIER_NAMES[tier]} trophy.

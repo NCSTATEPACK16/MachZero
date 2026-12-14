@@ -16,7 +16,8 @@ import { ItemSystem } from '../game/ItemSystem';
 import { PhysicsSystem } from '../physics';
 import { trackFromSource } from '../track';
 
-const MAX_SIM_SECONDS = 360;
+/** The sim's time cap: 120 s a lap (360 for a standard race). */
+const MAX_SIM_SECONDS_PER_LAP = 120;
 
 export interface WorldRaceResult {
   track: TrackData;
@@ -69,6 +70,8 @@ export interface WorldRaceOptions {
   player?: { tier?: AITier; pace?: number; assisted?: boolean; loadout?: Loadout };
   /** Keep racing after the player finishes until every ship is home (else the results come RESULTS_DELAY later). */
   untilAllFinish?: boolean;
+  /** Laps (default 3; a cup race is `CUP_LAPS`, IMPLEMENTATION §CD). */
+  laps?: number;
 }
 
 export async function runWorldRace(trackId: string, tier: AITier, opts: WorldRaceOptions = {}): Promise<WorldRaceResult> {
@@ -91,7 +94,7 @@ export async function runWorldRace(trackId: string, tier: AITier, opts: WorldRac
     ships[0].earlyBoost = ROOKIE_ASSISTS.earlyBoost;
   }
   const drivers = ships.map((s) => new AIDriver(s, track, s.def.personality ?? 'steady', track.seed * 31 + s.def.id * 7919, ships, { hazardClock: () => physics.hazardTime, liveMines: () => physics.mines }));
-  const race = new RaceManager(track, ships, bus, undefined, opts.untilAllFinish ? Infinity : undefined);
+  const race = new RaceManager(track, ships, bus, undefined, opts.untilAllFinish ? Infinity : undefined, opts.laps);
   const items = opts.items === false ? null : new ItemSystem({ ships, player: ships[0], race, bus, physics, track }, track.seed);
   const itemUses = { emp: 0, shield: 0, mine: 0, blocked: 0, empHits: 0 };
   bus.on('item:warn', () => itemUses.emp++);
@@ -139,7 +142,8 @@ export async function runWorldRace(trackId: string, tier: AITier, opts: WorldRac
   let stepMs = 0;
   let steps = 0;
   race.start();
-  while (t < MAX_SIM_SECONDS && race.state !== 'results') {
+  const maxSeconds = MAX_SIM_SECONDS_PER_LAP * (opts.laps ?? CONFIG.TOTAL_LAPS);
+  while (t < maxSeconds && race.state !== 'results') {
     for (const d of drivers) controls.set(d.shipId, d.update(dt));
     if (assists) controls.set(0, assists.apply(ships[0], controls.get(0)!, ROOKIE_ASSISTS));
     ships[0].thrustScale = playerPace;

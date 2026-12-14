@@ -17,7 +17,7 @@ MachZero is a single-player anti-gravity racer in the spirit of F-Zero X/GX, bui
 ## Modes
 
 - **World Tour** is the main path. Each world opens when you finish in the top 3 on the one before it, and a first clear pays a bonus. The world map shows your trophies per difficulty. A new player's first race runs a short tutorial over the real race (steer, boost, air-brake, pit, item), with SKIP and Settings → Race → REPLAY TUTORIAL.
-- **Grand Prix:** five-race cups (the Neon Cup, and the Storm Cup across old and new worlds) with points, a reverse grid after race 1, no restarts, a trophy per difficulty and a cup bonus. A cup opens when its last world is cleared on the World Tour. With two cups visible, the **Championship** runs every cup in a season, with a season table between cups and a Champion crown per difficulty.
+- **Grand Prix:** cups of three five-lap races, drawn at random from the cup's five worlds each time it starts (the Neon Cup, and the Storm Cup across old and new worlds), with points, a reverse grid after race 1, no restarts, a trophy per difficulty and a cup bonus. A cup opens when its last world is cleared on the World Tour. With two cups visible, the **Championship** runs every cup in a season, with a season table between cups and a Champion crown per difficulty.
 - **Time Trial:** solo against the clock, your best ghost and the developers' ghost, for bronze, silver and gold medals.
 
 Saves stay on the device (several pilot profiles, export and import in Settings → Saves). There is no account, no online play and no real money.

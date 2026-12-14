@@ -98,7 +98,8 @@ describe('SaveStore', () => {
     expect(out.profiles[0]).toMatchObject({ cup: null, trophies: {} });
     const cup = { cupId: 'neon', tier: 'ace', results: [[2, 1, 3, 4, 5, 6, 7, 8]] };
     const back = sanitizeSave({ version: SAVE_VERSION, profiles: [{ id: 'a', name: 'A', cup, trophies: { neon: ['legend', 'rookie', 'boss', 'rookie'] } }] });
-    expect(back.profiles[0].cup).toEqual(cup);
+    // A cup saved before the draw keeps its fixed order, cut to three races (IMPLEMENTATION §CD).
+    expect(back.profiles[0].cup).toEqual({ ...cup, worlds: ['neon-bay', 'sunset-mesa', 'cryo-station'] });
     expect(back.profiles[0].trophies).toEqual({ neon: ['rookie', 'legend'] });
     expect(sanitizeSave({ version: SAVE_VERSION, profiles: [{ id: 'a', name: 'A', cup: { cupId: 'neon', tier: 'ace', results: 'x' } }] }).profiles[0].cup).toBeNull();
   });
@@ -110,7 +111,7 @@ describe('SaveStore', () => {
     const storage = new MemStorage();
     storage.setItem(SAVE_KEY, JSON.stringify({ version: 5, profiles: [v5], activeProfileId: base.id, settings: defaultSettings() }));
     const p = new SaveStore(storage).load().profiles[0];
-    expect(p.cup).toEqual({ cupId: 'neon', tier: 'pilot', results });
+    expect(p.cup).toEqual({ cupId: 'neon', tier: 'pilot', worlds: ['neon-bay', 'sunset-mesa', 'cryo-station'], results });
     expect(p.trophies).toEqual({ neon: ['rookie', 'ace'] });
     expect(p.credits).toBe(4321);
     // No cup and no trophies: stays empty.
