@@ -4643,6 +4643,83 @@ works by touch, pad and keyboard, and every gate is green.
 - **Screenshots** (`shots/hr/`, 852 × 393, before on the left): `paint-before-after.jpg`, `lines-before-after.jpg`
   (BOOSTER posed), `upgrades-before-after.jpg`, `full-view.jpg` (COMET and TITAN).
 
+## GD — Ghost duels: race a friend's ghost (asked 2026-12-18) — 🟡 BUILDING (branch `v2/ghost-duels`, PR into `main`)
+
+The owner picked phase 1 of `PVP.md`: "Build ghost duels". You finish a Time Trial, tap **CHALLENGE**, and send your
+best ghost on that track to a friend. They open it in MachZero, race it, and can send theirs back. No server, no
+accounts: the ghost (§M8b) is already a pose recording that plays back the same on every device.
+
+**Decisions (taken here; the owner can reverse any of them in the PR):**
+1. **The duel file** (`.mzduel`, `game/ghost/duel.ts`): the bytes `MZDUEL`, a version byte (1), a uint32 card length,
+   the card as JSON, then the ghost exactly as `encodeGhost` writes it. The card: `pilot` (the profile's name),
+   `badge`, `chassisId`, `livery` (primary, secondary, glow), `trackId`, `totalTime`, `lapTimes`, `app` (the app
+   version that wrote it). 21–31 KB. No compression (`CompressionStream` needs iOS 16.4; the app runs on 15).
+2. **It is checked like any outside input.** A file is refused, with a reason the player sees, when:
+   - it is not a duel, or is truncated;
+   - its version is newer;
+   - it is over 400 KB;
+   - its track or chassis is unknown;
+   - the card and the ghost disagree (track, chassis, time, laps);
+   - its laps are not 3, or do not add up to the total within 0.05 s;
+   - the total is outside 20 s–20 min;
+   - the samples do not cover the total within 1 s;
+   - the box is over 5 km.
+
+   The pilot's name goes through `cleanName`, and the colours are clamped to 24 bits. There is **no speed check**: a
+   respawn after a fall is a legal jump in the poses. Between friends a hand-edited file is not worth more.
+3. **One rival per track, per phone** (`GhostStore` database version 2, new object store `rival`, key `trackId`, the
+   duel file as the value). A new import for the track replaces the old one. Rivals are not per profile, so a family
+   sharing a phone shares its rivals. They are not in the save file and are never exported.
+4. **Racing the rival:**
+   - The rival is a third Time Trial ghost (`kind: 'rival'`): magenta (`0xff4fd8`), white in colour-blind mode, with a
+     name tag over it like the DEV tag. Its ring on the minimap uses the same colours.
+   - While a rival is in the race, the HUD's target and splits are measured against the rival, not your best. The
+     target row reads `vs NAME` and the rival's time.
+   - The rival toggle (`settings.ghosts.rival`, default on) sits next to the two ghost toggles.
+   - The world must be unlocked, as for any Time Trial. A rival on a locked world is kept, and its row says what
+     opens it. Medals and credits work as in any trial: the rival changes nothing about pay.
+5. **The result:** under the gap to your best, a duel line: `▲ YOU BEAT NAME BY 1.23 S`, `▼ NAME WINS BY 0.42 S`, or
+   (a DNF) `NAME WINS`.
+6. **Sending** (`platform/duelShare.ts`):
+   - **CHALLENGE** on a Time Trial's results sends your best ghost on that track (this run, if it was the best).
+   - On iOS it opens the share sheet (AirDrop, Messages, Mail, Files) through `@capacitor/share`, with the file written
+     to the cache by `@capacitor/filesystem`.
+   - On the web it uses the Web Share API with the file where the browser can share files, otherwise it downloads the
+     file.
+   - The message: "Beat my 1:23.45 on Neon Bay in MachZero".
+   - The native plugins are loaded only on iOS, so the web bundle doesn't grow.
+7. **Receiving:**
+   - **IMPORT DUEL** on the Time Trial screen opens a file picker (on iOS: Files, where AirDrop and saved attachments
+     land).
+   - On iOS a `.mzduel` also opens MachZero straight from AirDrop, Messages, Mail or Files. Info.plist declares the type
+     (`com.ncstatepack16.machzero.duel`, exported, conforming to `public.data`), and `@capacitor/app`'s `appUrlOpen`
+     (and `getLaunchUrl` on a cold start) hands the file to the same import.
+   - After an import a dialog says whose ghost it is, the track and the time, with **RACE NOW** (the world unlocked) or
+     the lock line, and **LATER**. A refused file says why.
+   - Each Time Trial row shows its rival (`vs NAME · 1:23.45`).
+8. **Not in this milestone:** pass-and-play ("hand over" the phone with each run as the next target, PVP.md D). It
+   needs a driver name per run, which a single profile does not have. It is the natural next step.
+
+**Build steps (tests first, one commit each, the full gate before the push):**
+1. This section.
+2. `duel.ts`: `encodeDuel` / `decodeDuel` and every refusal above (unit, red first).
+3. The rival store: `GhostStore` version 2 with `rival`; an upgrade from version 1 keeps the best ghosts (unit, with
+   fake-indexeddb).
+4. Racing the rival: `'rival'` through `GhostFrame`, `RaceSession`, `GhostShips` (colour, tag), `Minimap`, the HUD
+   (target, splits, tag), `settings.ghosts.rival` (schema sanitised, default on), the result's duel line. Unit tests:
+   splits against the rival, the duel line, the setting. e2e: a duel imported through the debug hook races as three
+   ghosts and the result names the rival.
+5. Sending and receiving: CHALLENGE, IMPORT DUEL, the import dialog, the rival on each row, `duelShare.ts`, the iOS
+   plugins, Info.plist, `appUrlOpen`. e2e: run a trial, CHALLENGE downloads a `.mzduel` (the web fallback); on a fresh
+   profile IMPORT DUEL takes that file, RACE NOW races it, and the result names its pilot. A refused file shows its
+   reason. 44-pt targets by touch.
+6. Docs (this section's "As built", `PVP.md`, `IOS_TESTFLIGHT.md`: run `ios:sync` for the new plugins), screenshots,
+   CODEBASE, the PR.
+
+**Done when:** a duel file goes from one profile's CHALLENGE to another's IMPORT DUEL and races, by touch and pad; a bad
+file is refused with its reason; and every gate is green. **On the owner's iPhone** (the device check in the PR):
+AirDrop a duel to a second device, open it in MachZero, race it, and send one back.
+
 ## Appendix A — Stats (Balanced/Stock = v1 `CONFIG` values)
 
 | Stat | Light | Balanced | Heavy |
