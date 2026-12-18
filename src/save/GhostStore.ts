@@ -1,15 +1,21 @@
 /**
- * Best ghosts (IMPLEMENTATION §M8b): one per track per profile, in IndexedDB (database `machzero-ghosts`, version
- * 1, object store `best`, key `<profileId>:<trackId>`, value the encoded ArrayBuffer). Plain IndexedDB, no library.
+ * Best ghosts (IMPLEMENTATION §M8b): one per track per profile, in IndexedDB (database `machzero-ghosts`, object
+ * store `best`, key `<profileId>:<trackId>`, value the encoded ArrayBuffer). Plain IndexedDB, no library.
  * Ghosts are not part of the save file and so are never exported.
+ *
+ * Rivals (IMPLEMENTATION §GD.3, database version 2): one imported duel per track for the whole phone, not per
+ * profile (object store `rival`, key `<trackId>`, value the duel file). Version 1 databases keep their ghosts.
  *
  * When IndexedDB is missing or fails (a private window, a blocked origin), an in-memory map takes over for the
  * rest of the session and nothing throws.
  */
+import { decodeDuel, encodeDuel, type Duel, type DuelCard } from '../game/ghost/duel';
 import { decodeGhost, encodeGhost, type GhostData } from '../game/ghost/ghostCodec';
 
 export const GHOST_DB = 'machzero-ghosts';
+export const GHOST_DB_VERSION = 2;
 const STORE = 'best';
+const RIVALS = 'rival';
 
 const key = (profileId: string, trackId: string) => `${profileId}:${trackId}`;
 
@@ -32,6 +38,7 @@ export class GhostStore {
   private db: Promise<IDBDatabase | null> | null = null;
   /** The fallback (and only store once IndexedDB has failed). */
   private readonly memory = new Map<string, ArrayBuffer>();
+  private readonly memoryRivals = new Map<string, ArrayBuffer>();
   private failed = false;
 
   /** `null`: no IndexedDB (memory only). */
@@ -48,9 +55,9 @@ export class GhostStore {
     this.db = new Promise<IDBDatabase | null>((resolve) => {
       if (!idb) return resolve(null);
       try {
-        const r = idb.open(GHOST_DB, 1);
+        const r = idb.open(GHOST_DB, GHOST_DB_VERSION);
         r.onupgradeneeded = () => {
-          if (!r.result.objectStoreNames.contains(STORE)) r.result.createObjectStore(STORE);
+          for (const name of [STORE, RIVALS]) if (!r.result.objectStoreNames.contains(name)) r.result.createObjectStore(name);
         };
         r.onsuccess = () => resolve(r.result);
         r.onerror = () => resolve(null);
@@ -120,5 +127,65 @@ export class GhostStore {
     } catch (e) {
       this.fail(e);
     }
+  }
+
+  // ---------------------------------------------------------------- rivals (IMPLEMENTATION §GD.3)
+
+  /** The rival duel on `trackId`, or null (none, or one that no longer decodes). */
+  async getRival(trackId: string): Promise<Duel | null> {
+    const db = this.failed ? null : await this.open();
+    let buf: ArrayBuffer | undefined = this.memoryRivals.get(trackId);
+    if (db && !this.failed) {
+      try {
+        buf = (await req(db.transaction(RIVALS, 'readonly').objectStore(RIVALS).get(trackId))) as ArrayBuffer | undefined;
+      } catch (e) {
+        this.fail(e);
+        buf = this.memoryRivals.get(trackId);
+      }
+    }
+    if (!(buf instanceof ArrayBuffer)) return null;
+    const r = decodeDuel(buf);
+    return r.ok ? r.duel : null;
+  }
+
+  /** Make `duel` its track's rival (replacing the one held). */
+  async putRival(duel: Duel): Promise<void> {
+    const buf = encodeDuel(duel.card, duel.ghost);
+    const k = duel.card.trackId;
+    const db = this.failed ? null : await this.open();
+    if (db && !this.failed) {
+      try {
+        const tx = db.transaction(RIVALS, 'readwrite');
+        tx.objectStore(RIVALS).put(buf, k);
+        await done(tx);
+        return;
+      } catch (e) {
+        this.fail(e);
+      }
+    }
+    this.memoryRivals.set(k, buf);
+  }
+
+  /** Every track's rival card (for the Time Trial rows). */
+  async rivals(): Promise<Record<string, DuelCard>> {
+    const out: Record<string, DuelCard> = {};
+    let entries: [string, ArrayBuffer][] = [...this.memoryRivals];
+    const db = this.failed ? null : await this.open();
+    if (db && !this.failed) {
+      try {
+        const store = db.transaction(RIVALS, 'readonly').objectStore(RIVALS);
+        const [keys, values] = await Promise.all([req(store.getAllKeys()), req(store.getAll())]);
+        entries = keys.map((k, i) => [String(k), values[i] as ArrayBuffer]);
+      } catch (e) {
+        this.fail(e);
+        entries = [...this.memoryRivals];
+      }
+    }
+    for (const [k, buf] of entries) {
+      if (!(buf instanceof ArrayBuffer)) continue;
+      const r = decodeDuel(buf);
+      if (r.ok && r.duel.card.trackId === k) out[k] = r.duel.card;
+    }
+    return out;
   }
 }

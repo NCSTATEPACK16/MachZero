@@ -2,7 +2,9 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 import type { GhostData } from '../../game/ghost/ghostCodec';
-import { GhostStore } from '../GhostStore';
+import { duelCard, type Duel } from '../../game/ghost/duel';
+import { encodeGhost } from '../../game/ghost/ghostCodec';
+import { GHOST_DB, GhostStore } from '../GhostStore';
 
 function ghost(totalTime: number, trackId = 'neon-bay'): GhostData {
   const n = 5;
@@ -88,3 +90,81 @@ describe('GhostStore (IMPLEMENTATION §M8b step 2)', () => {
     }
   });
 });
+
+/** A rival duel on `trackId`: `total` seconds at 20 Hz. */
+function duel(total: number, trackId = 'neon-bay', pilot = 'VEGA'): Duel {
+  const n = Math.floor(total * 20) + 1;
+  const g: GhostData = { ...ghost(total, trackId), count: n, pos: new Int16Array(3 * n), quat: new Int16Array(3 * n), largest: new Uint8Array(n).fill(3) };
+  return { card: duelCard({ name: pilot, badge: 2 }, { primary: 1, secondary: 2, glow: 3 }, g), ghost: g };
+}
+
+describe('GhostStore rivals (IMPLEMENTATION §GD.3)', () => {
+  it('one rival per track: put → get, a new one replaces it, the list has every track\'s card', async () => {
+    const s = new GhostStore(new IDBFactory());
+    expect(await s.getRival('neon-bay')).toBeNull();
+    expect(await s.rivals()).toEqual({});
+    await s.putRival(duel(95));
+    await s.putRival(duel(80, 'cryo-station', 'ORION'));
+    expect((await s.getRival('neon-bay'))?.card.pilot).toBe('VEGA');
+    await s.putRival(duel(99, 'neon-bay', 'NOVA'));
+    const r = await s.getRival('neon-bay');
+    expect(r?.card.pilot).toBe('NOVA');
+    expect(r?.ghost.totalTime).toBe(99);
+    const all = await s.rivals();
+    expect(Object.keys(all).sort()).toEqual(['cryo-station', 'neon-bay']);
+    expect(all['cryo-station'].pilot).toBe('ORION');
+    expect(all['neon-bay'].totalTime).toBe(99);
+  });
+
+  it('rivals belong to the phone, not a profile: deleting a profile keeps them; a reload keeps them', async () => {
+    const idb = new IDBFactory();
+    const s = new GhostStore(idb);
+    await s.putRival(duel(95));
+    await s.deleteProfile('p1');
+    expect((await new GhostStore(idb).getRival('neon-bay'))?.card.pilot).toBe('VEGA');
+  });
+
+  it('a database from before (version 1, best ghosts only) opens with its ghosts and takes rivals', async () => {
+    const idb = new IDBFactory();
+    await new Promise<void>((resolve, reject) => {
+      const r = idb.open(GHOST_DB, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('best');
+      r.onsuccess = () => {
+        const tx = r.result.transaction('best', 'readwrite');
+        tx.objectStore('best').put(encodeGhost(ghost(91)), 'p1:neon-bay');
+        tx.oncomplete = () => (r.result.close(), resolve());
+        tx.onerror = () => reject(tx.error);
+      };
+      r.onerror = () => reject(r.error);
+    });
+    const s = new GhostStore(idb);
+    expect((await s.get('p1', 'neon-bay'))?.totalTime).toBe(91);
+    await s.putRival(duel(95));
+    expect((await s.getRival('neon-bay'))?.card.totalTime).toBe(95);
+    expect(s.inMemory).toBe(false);
+  });
+
+  it('a stored rival that no longer decodes is no rival', async () => {
+    const idb = new IDBFactory();
+    const s = new GhostStore(idb);
+    await s.putRival(duel(95));
+    await new Promise<void>((resolve) => {
+      const r = idb.open(GHOST_DB);
+      r.onsuccess = () => {
+        const tx = r.result.transaction('rival', 'readwrite');
+        tx.objectStore('rival').put(new ArrayBuffer(8), 'neon-bay');
+        tx.oncomplete = () => (r.result.close(), resolve());
+      };
+    });
+    expect(await new GhostStore(idb).getRival('neon-bay')).toBeNull();
+    expect(await new GhostStore(idb).rivals()).toEqual({});
+  });
+
+  it('without IndexedDB rivals live in memory', async () => {
+    const s = new GhostStore(null);
+    await s.putRival(duel(95));
+    expect((await s.getRival('neon-bay'))?.card.pilot).toBe('VEGA');
+    expect(Object.keys(await s.rivals())).toEqual(['neon-bay']);
+  });
+});
+
