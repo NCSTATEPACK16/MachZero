@@ -57,3 +57,14 @@ export function medalTally(previous: Medal | null, reached: Medal | null): Tally
   for (let i = rank(previous) + 1; i <= rank(reached); i++) lines.push({ label: `${MEDAL_NAMES[MEDALS[i]]} MEDAL`, amount: MEDAL_CREDITS[MEDALS[i]] });
   return lines;
 }
+
+/**
+ * The duel line under a Time Trial's result (IMPLEMENTATION §GD.5): your total against the rival's. `gap` is yours
+ * minus theirs (negative: you won), null on a DNF; `won` is null on a dead heat (to the thousandth).
+ */
+export function duelLine(total: number | null, rival: { pilot: string; total: number }): { text: string; won: boolean | null; gap: number | null } {
+  if (total === null) return { text: `${rival.pilot} WINS`, won: false, gap: null };
+  const gap = Math.round((total - rival.total) * 1000) / 1000;
+  if (gap === 0) return { text: `DEAD HEAT WITH ${rival.pilot}`, won: null, gap: 0 };
+  return gap < 0 ? { text: `▲ YOU BEAT ${rival.pilot} BY ${(-gap).toFixed(2)} S`, won: true, gap } : { text: `▼ ${rival.pilot} WINS BY ${gap.toFixed(2)} S`, won: false, gap };
+}

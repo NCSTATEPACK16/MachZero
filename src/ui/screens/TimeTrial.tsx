@@ -105,6 +105,7 @@ export function TimeTrial({ app }: { app: App }) {
         <div class="mzu-trial-toggles">
           <Toggle label="MY BEST GHOST" hint="Your fastest run on the track" value={ghosts.best} onChange={(v) => (app.settings.ghosts.value = { ...ghosts, best: v })} />
           <Toggle label="DEV GHOST" hint="The gold-medal pace setter" value={ghosts.dev} onChange={(v) => (app.settings.ghosts.value = { ...ghosts, dev: v })} />
+          <Toggle label="RIVAL GHOST" hint="A friend's ghost you imported" value={ghosts.rival} onChange={(v) => (app.settings.ghosts.value = { ...ghosts, rival: v })} />
         </div>
       </div>
     </Screen>

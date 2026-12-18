@@ -34,6 +34,9 @@ import { bookTourRace, tourWorlds, worldUnlocked, type TourResult } from '../gam
 import { raceTally, resultsOpenOf, winnerQuote, type RaceResult } from '../game/modes/raceResult';
 import { bookTrial, medalTally, medalTimes } from '../game/modes/TimeTrial';
 import type { GhostData } from '../game/ghost/ghostCodec';
+import { decodeDuel, duelCard, duelFileName, encodeDuel, type DuelCard, type DuelResult } from '../game/ghost/duel';
+import type { GhostKind } from '../core/contracts';
+import { chassisById } from '../content/ships';
 import { loadDevGhost } from '../game/ghost/devGhosts';
 import type { TrialHud, TutorialHud } from '../game/HUD';
 import type { TutorialStep } from '../game/Tutorial';
@@ -140,7 +143,9 @@ export class App {
   /** The last best-ghost write; the next trial waits for it, so RACE AGAIN races the ghost just set. */
   private ghostSaving: Promise<unknown> = Promise.resolve();
   /** The Time Trial being raced, or null (set by `startTrial`, cleared when it is left for a menu). */
-  private trial: { worldId: WorldId; trackId: string; ghosts: { kind: 'best' | 'dev'; data: GhostData }[]; hud: TrialHud } | null = null;
+  private trial: { worldId: WorldId; trackId: string; ghosts: { kind: GhostKind; data: GhostData }[]; hud: TrialHud; rival: DuelCard | null } | null = null;
+  /** Every track's rival duel on this phone (IMPLEMENTATION §GD.3): the Time Trial rows show them. */
+  readonly rivals = signal<Readonly<Record<string, DuelCard>>>({});
   /** REPLAY TUTORIAL was pressed (Settings → Race): the next World Tour race runs it whatever the profile's preset. */
   private tutorialReplay = false;
 
@@ -191,6 +196,7 @@ export class App {
     }
     this.settings = new Settings(this.save.value.settings);
     if (pendingFallback) this.toast(FALLBACK_TEXT[pendingFallback], 'warn', 9);
+    void this.refreshRivals();
 
     this.graphics = new GraphicsSystem(els.app);
     // Audio (IMPLEMENTATION §M6a): the menu bus's sounds, and a hidden page pauses a running race.
@@ -323,6 +329,16 @@ export class App {
         },
         /** The ghosts the current Time Trial shows (e2e). */
         ghosts: () => app.session?.shownGhosts.map((g) => ({ ...g })) ?? [],
+        /** The active profile's duel file for a track, as bytes (e2e, §GD). */
+        duelFile: async (trackId: string) => {
+          const f = await app.duelFile(trackId);
+          return f ? { name: f.name, bytes: Array.from(new Uint8Array(f.bytes)) } : null;
+        },
+        /** Import duel bytes (e2e, §GD): the refusal reason, or the card. */
+        importDuel: async (bytes: number[]) => {
+          const r = await app.importDuel(new Uint8Array(bytes).buffer);
+          return r.ok ? { ok: true, card: r.duel.card } : { ok: false, reason: r.reason };
+        },
         /** The tutorial prompt showing now, and whether the race runs the tutorial (e2e). */
         tutorial: Object.assign(() => ({ prompt: app.session?.tutorialPrompt ?? null, active: app.session?.tutorialActive ?? false }), {
           /** Force a prompt on screen (BF.1's geometry test); null hands it back to the tutorial. */
@@ -429,6 +445,38 @@ export class App {
     this.route.value = { name: 'trial' };
   }
 
+  // ------------------------------------------------------------ Ghost duels (IMPLEMENTATION §GD)
+
+  /** Read the rivals held on this phone into `rivals`. */
+  async refreshRivals(): Promise<void> {
+    try {
+      this.rivals.value = await this.ghostStore.rivals();
+    } catch {
+      /* the store never throws; a failure leaves the list as it was */
+    }
+  }
+
+  /** Check a duel file and, when it is good, make it its track's rival. */
+  async importDuel(buf: ArrayBuffer): Promise<DuelResult> {
+    const r = decodeDuel(buf);
+    if (!r.ok) return r;
+    await this.ghostStore.putRival(r.duel);
+    await this.refreshRivals();
+    return r;
+  }
+
+  /** The active profile's duel file for `trackId` (its best ghost there), or null when it has none. */
+  async duelFile(trackId: string): Promise<{ name: string; bytes: ArrayBuffer; card: DuelCard } | null> {
+    const p = this.activeProfile.value;
+    if (!p) return null;
+    await this.ghostSaving;
+    const ghost = await this.ghostStore.get(p.id, trackId);
+    if (!ghost) return null;
+    const livery = p.loadout.chassisId === ghost.chassisId ? p.loadout.livery : chassisById(ghost.chassisId).livery;
+    const card = duelCard(p, livery, ghost);
+    return { name: duelFileName(card), bytes: encodeDuel(card, ghost), card };
+  }
+
   /** Solo against the clock and the ghosts on `worldId`'s track (an unlocked world). */
   async startTrial(worldId: string): Promise<void> {
     const w = worldById(worldId);
@@ -444,12 +492,18 @@ export class App {
     const want = this.settings.ghosts.value;
     await this.ghostSaving;
     // The best ghost is read even when it is hidden: the splits are measured against it.
-    const [best, dev] = await Promise.all([this.ghostStore.get(p.id, w.trackId), want.dev ? loadDevGhost(w.trackId) : Promise.resolve(null)]);
-    const ghosts: { kind: 'best' | 'dev'; data: GhostData }[] = [];
+    const [best, dev, rival] = await Promise.all([
+      this.ghostStore.get(p.id, w.trackId),
+      want.dev ? loadDevGhost(w.trackId) : Promise.resolve(null),
+      want.rival ? this.ghostStore.getRival(w.trackId) : Promise.resolve(null),
+    ]);
+    const ghosts: { kind: GhostKind; data: GhostData }[] = [];
     if (best && want.best) ghosts.push({ kind: 'best', data: best });
     if (dev) ghosts.push({ kind: 'dev', data: dev });
+    if (rival) ghosts.push({ kind: 'rival', data: rival.ghost });
     const held = p.records[w.trackId]?.medal ?? null;
-    this.trial = { worldId: w.id, trackId: w.trackId, ghosts, hud: { medalTimes: medalTimes(devTime), held, bestLaps: best?.lapTimes ?? null } };
+    const hud: TrialHud = { medalTimes: medalTimes(devTime), held, bestLaps: best?.lapTimes ?? null, rival: rival ? { pilot: rival.card.pilot, laps: rival.card.lapTimes } : null };
+    this.trial = { worldId: w.id, trackId: w.trackId, ghosts, hud, rival: rival?.card ?? null };
     await this.startRace();
   }
 
@@ -1384,7 +1438,17 @@ export class App {
       unlocked: null,
       newTrophies: [],
       quote: null,
-      trial: { total, lapTimes: [...s.race.snapshot().lapTimes], devTime, medalTimes: medalTimes(devTime), previousBest: o.previousBest, best: o.best, reached: o.reached, previous: o.previous },
+      trial: {
+        total,
+        lapTimes: [...s.race.snapshot().lapTimes],
+        devTime,
+        medalTimes: medalTimes(devTime),
+        previousBest: o.previousBest,
+        best: o.best,
+        reached: o.reached,
+        previous: o.previous,
+        rival: this.trial?.trackId === trackId && this.trial.rival ? { pilot: this.trial.rival.pilot, total: this.trial.rival.totalTime } : null,
+      },
     };
     this.route.value = { name: 'results' };
   }

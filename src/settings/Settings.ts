@@ -43,7 +43,7 @@ export class Settings {
   readonly touch = signal<TouchSettings>(defaultTouch());
   readonly padBindings = signal<PadBindings>(clonePadBindings(DEFAULT_PAD_BINDINGS));
   /** Time Trial ghosts (IMPLEMENTATION §M8b). */
-  readonly ghosts = signal<GhostSettings>({ best: true, dev: true });
+  readonly ghosts = signal<GhostSettings>({ best: true, dev: true, rival: true });
 
   constructor(initial: SettingsData) {
     this.replace(initial);

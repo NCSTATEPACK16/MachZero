@@ -15,7 +15,7 @@ import { resultsOpenOf, type RaceResult } from '../../game/modes/raceResult';
 import { Screen } from '../components';
 import { TierPips } from './WorldMap';
 import { MedalBadge } from './TimeTrial';
-import { MEDAL_NAMES } from '../../game/modes/TimeTrial';
+import { MEDAL_NAMES, duelLine } from '../../game/modes/TimeTrial';
 import { MEDALS } from '../../save/schema';
 
 /** Seconds between tally lines. */
@@ -51,6 +51,17 @@ function Standings({ r }: { r: RaceResult }) {
   );
 }
 
+/** A duel's outcome under the run (IMPLEMENTATION §GD.5): ▲ / ▼ carry it; the colour only adds to it. */
+function DuelLine({ total, rival }: { total: number | null; rival: { pilot: string; total: number } }) {
+  const d = duelLine(total, rival);
+  return (
+    <p class={`mzu-res-duel ${d.won === true ? 'won' : d.won === false ? 'lost' : 'tie'}`} data-duel={d.won === null ? 'tie' : d.won ? 'won' : 'lost'} data-gap={d.gap?.toFixed(3)}>
+      <span class="mzu-kicker">DUEL · {rival.pilot} {formatTime(rival.total)}</span>
+      {d.text}
+    </p>
+  );
+}
+
 /** A Time Trial's left column: the laps, the total, the three medal times and the gap to the best before. */
 function TrialTable({ r }: { r: RaceResult }) {
   const t = r.trial!;
@@ -78,6 +89,7 @@ function TrialTable({ r }: { r: RaceResult }) {
       ) : t.total !== null ? (
         <p class="mzu-res-gap">FIRST TIME ON THIS TRACK</p>
       ) : null}
+      {t.rival ? <DuelLine total={t.total} rival={t.rival} /> : null}
       <ul class="mzu-res-medals" aria-label="Medal times">
         {(['gold', 'silver', 'bronze'] as const).map((m) => {
           const got = t.reached !== null && MEDALS.indexOf(t.reached) >= MEDALS.indexOf(m);

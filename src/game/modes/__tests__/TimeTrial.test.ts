@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MEDAL_CREDITS } from '../../../content/economy';
-import { MEDAL_FACTORS, bookTrial, medalFor, medalPayout, medalTimes, nextMedal } from '../TimeTrial';
+import { MEDAL_FACTORS, bookTrial, duelLine, medalFor, medalPayout, medalTimes, nextMedal } from '../TimeTrial';
 
 const DEV = 100;
 
@@ -92,5 +92,15 @@ describe('the Time Trial tally', () => {
     for (const [a, b] of [[null, 'silver'], ['bronze', 'gold'], [null, 'bronze']] as const) {
       expect(medalTally(a, b).reduce((s, l) => s + l.amount, 0)).toBe(medalPayout(a, b));
     }
+  });
+});
+
+describe('the duel line (IMPLEMENTATION §GD.5)', () => {
+  it('a win, a loss, a dead heat and a DNF', () => {
+    const rival = { pilot: 'VEGA', total: 93.5 };
+    expect(duelLine(92.27, rival)).toEqual({ text: '▲ YOU BEAT VEGA BY 1.23 S', won: true, gap: expect.closeTo(-1.23, 9) });
+    expect(duelLine(93.92, rival)).toEqual({ text: '▼ VEGA WINS BY 0.42 S', won: false, gap: expect.closeTo(0.42, 9) });
+    expect(duelLine(93.5, rival)).toEqual({ text: 'DEAD HEAT WITH VEGA', won: null, gap: 0 });
+    expect(duelLine(null, rival)).toEqual({ text: 'VEGA WINS', won: false, gap: null });
   });
 });

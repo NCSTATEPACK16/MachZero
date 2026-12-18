@@ -2029,6 +2029,26 @@ html.mz-pad .mzu-trial-row:focus {
 .mzu-res-gap.behind {
   color: var(--mz-bad);
 }
+/* A duel's outcome (IMPLEMENTATION §GD.5): a magenta rule on its left, as the rival ghost. */
+.mzu-res-duel {
+  margin: 0;
+  padding: 0.15em 0 0.15em 0.6em;
+  border-left: 0.25em solid #ff4fd8;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.05em;
+  display: flex;
+  flex-direction: column;
+}
+.mz-cb .mzu-res-duel {
+  border-left-color: #f0f0f0;
+}
+.mzu-res-duel.won {
+  color: var(--mz-good);
+}
+.mzu-res-duel.lost {
+  color: var(--mz-bad);
+}
 .mzu-res-medals {
   list-style: none;
   margin: 0;

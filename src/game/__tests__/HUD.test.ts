@@ -197,6 +197,55 @@ describe('HUD (fake DOM smoke test)', () => {
     hud.dispose();
   });
 
+  it('a duel (IMPLEMENTATION §GD.4): TARGET reads vs the rival, splits are against the rival, the rival tag shows the name', () => {
+    const track = makeCircleTrack(500);
+    const bus = new EventBus<GameEvents>();
+    const ship = makeShip(0, true, 'steady');
+    placeShip(ship, track, 0.99, 0);
+    const race = new RaceManager(track, [ship], bus);
+    const actions: HudActions = { onStart: () => undefined, onRestart: () => undefined, onResume: () => undefined, onToggleMute: () => undefined };
+    const root = new FakeEl('div');
+    const medalTimes = { gold: 93.6, silver: 97.3, bronze: 102.8 };
+    const hud = new HUD(root as unknown as HTMLElement, bus, track, actions, { showTitle: false, trial: { medalTimes, held: 'gold', bestLaps: [33, 31, 31], rival: { pilot: 'VEGA', laps: [30, 31, 32] } } });
+    const c = root.children[0];
+    const target = c.find('mz-target')!;
+    expect(target.find('mz-medal')!.textContent).toBe('VS VEGA');
+    expect(target.find('mz-medal')!.dataset.medal).toBe('rival');
+    expect(target.textContent).toContain('1:33.000');
+    const split = c.find('mz-split')! as unknown as FakeEl & { hidden: boolean };
+    race.start();
+    bus.emit('race:state', { state: 'racing', prev: 'countdown' });
+    bus.emit('race:lap', { shipId: 0, lap: 1, laps: 3, lapTime: 30.5, isBest: true, isRecord: false });
+    expect(split.textContent).toBe('▼ +0.50');
+    expect(split.dataset.s).toBe('behind');
+    expect(split.attrs['aria-label']).toBe('0.50 seconds behind VEGA');
+    bus.emit('race:lap', { shipId: 0, lap: 2, laps: 3, lapTime: 29.9, isBest: true, isRecord: false });
+    expect(split.textContent).toBe('▲ −0.60');
+    expect(split.attrs['aria-label']).toBe('0.60 seconds ahead of VEGA');
+    // Two tags: DEV over the dev ghost, the rival's name over the rival.
+    const tags = c.findAll('mz-ghost-tag') as unknown as (FakeEl & { hidden: boolean })[];
+    expect(tags.map((t) => t.textContent)).toEqual(['DEV', 'VEGA']);
+    expect(tags[1].dataset.ghost).toBe('rival');
+    hud.update(race.snapshot(), 1 / 60, 0, [], { x: 0.5, y: 0.25, visible: false }, { x: 0.3, y: 0.4, visible: true });
+    expect(tags[0].hidden).toBe(true);
+    expect(tags[1].hidden).toBe(false);
+    expect(tags[1].style.transform).toContain('30.0vw');
+    hud.update(race.snapshot(), 1 / 60, 0, [], { x: 0.5, y: 0.25, visible: true }, { x: 0.3, y: 0.4, visible: false });
+    expect(tags[0].hidden).toBe(false);
+    expect(tags[1].hidden).toBe(true);
+    hud.dispose();
+  });
+
+  it('a trial with no rival has one tag, DEV', () => {
+    const track = makeCircleTrack(500);
+    const bus = new EventBus<GameEvents>();
+    const actions: HudActions = { onStart: () => undefined, onRestart: () => undefined, onResume: () => undefined, onToggleMute: () => undefined };
+    const root = new FakeEl('div');
+    const hud = new HUD(root as unknown as HTMLElement, bus, track, actions, { showTitle: false, trial: { medalTimes: { gold: 93.6, silver: 97.3, bronze: 102.8 }, held: null, bestLaps: null } });
+    expect((root.children[0].findAll('mz-ghost-tag') as unknown as FakeEl[]).map((t) => t.textContent)).toEqual(['DEV']);
+    hud.dispose();
+  });
+
   it('a 5-lap cup race (IMPLEMENTATION §CD): the lap box reads /5; FINAL LAP comes after lap 4, not lap 2', () => {
     const track = makeCircleTrack(500);
     const bus = new EventBus<GameEvents>();

@@ -3,8 +3,9 @@
  * geometry (the path rivals take on Low), with one translucent, unlit `MeshBasicMaterial`: one draw call per
  * ghost, none when it is off, past its end or right at the camera. No parts, trail, shadow or bloom of its own.
  *
- * Colours: the best ghost cyan, the dev ghost gold; in colour-blind mode blue and orange. The dev ghost's "DEV"
- * tag is drawn by the HUD (DOM) at `devTag`. Opacity fades from full at 12 m to 0 at 4 m from the camera.
+ * Colours: the best ghost cyan, the dev ghost gold, a rival (§GD.4) magenta; in colour-blind mode blue, orange and
+ * white. The dev ghost's "DEV" tag and the rival's name are drawn by the HUD (DOM) at `devTag` and `rivalTag`.
+ * Opacity fades from full at 12 m to 0 at 4 m from the camera.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -15,8 +16,8 @@ import { CLASS_SCALE, chassisById } from '../content/ships';
 import { assembleShip } from './ShipAssembly';
 
 export const GHOST_OPACITY = 0.35;
-export const GHOST_COLORS = { best: 0x19f0ff, dev: 0xffc23a } as const;
-export const GHOST_COLORS_CB = { best: 0x3d7bff, dev: 0xff8a1f } as const;
+export const GHOST_COLORS = { best: 0x19f0ff, dev: 0xffc23a, rival: 0xff4fd8 } as const;
+export const GHOST_COLORS_CB = { best: 0x3d7bff, dev: 0xff8a1f, rival: 0xf0f0f0 } as const;
 /** Opacity is full beyond FADE_FAR metres from the camera and 0 inside FADE_NEAR. */
 export const FADE_FAR = 12;
 export const FADE_NEAR = 4;
@@ -78,6 +79,8 @@ export class GhostShips {
   private readonly tmp = new THREE.Vector3();
   /** Where the dev ghost's tag goes, as fractions of the canvas (x right, y down); null when it is hidden. */
   readonly devTag = { x: 0, y: 0, visible: false };
+  /** The same for the rival's name tag (IMPLEMENTATION §GD.4). */
+  readonly rivalTag = { x: 0, y: 0, visible: false };
 
   constructor(private readonly scene: THREE.Scene) {}
 
@@ -110,6 +113,7 @@ export class GhostShips {
 
   update(camera: THREE.Camera): void {
     this.devTag.visible = false;
+    this.rivalTag.visible = false;
     for (const g of this.list) {
       const f = g.frame;
       const fade = f.visible ? ghostFade(camera.position.distanceTo(f.position)) : 0;
@@ -118,13 +122,14 @@ export class GhostShips {
       g.material.opacity = GHOST_OPACITY * fade;
       g.mesh.position.copy(f.position);
       g.mesh.quaternion.copy(f.quaternion);
-      if (f.kind === 'dev') {
+      const tag = f.kind === 'dev' ? this.devTag : f.kind === 'rival' ? this.rivalTag : null;
+      if (tag) {
         // The tag floats 2 m above the ghost.
         this.tmp.copy(f.position).addScaledVector(camera.up, 2).project(camera);
         if (this.tmp.z < 1 && Math.abs(this.tmp.x) < 1.1 && Math.abs(this.tmp.y) < 1.1) {
-          this.devTag.x = this.tmp.x * 0.5 + 0.5;
-          this.devTag.y = 0.5 - this.tmp.y * 0.5;
-          this.devTag.visible = true;
+          tag.x = this.tmp.x * 0.5 + 0.5;
+          tag.y = 0.5 - this.tmp.y * 0.5;
+          tag.visible = true;
         }
       }
     }
@@ -143,5 +148,6 @@ export class GhostShips {
     }
     this.list = [];
     this.devTag.visible = false;
+    this.rivalTag.visible = false;
   }
 }
