@@ -4643,7 +4643,7 @@ works by touch, pad and keyboard, and every gate is green.
 - **Screenshots** (`shots/hr/`, 852 × 393, before on the left): `paint-before-after.jpg`, `lines-before-after.jpg`
   (BOOSTER posed), `upgrades-before-after.jpg`, `full-view.jpg` (COMET and TITAN).
 
-## GD — Ghost duels: race a friend's ghost (asked 2026-12-18) — 🟡 BUILDING (branch `v2/ghost-duels`, PR into `main`)
+## GD — Ghost duels: race a friend's ghost (asked 2026-12-18) — 🟡 BUILT (branch `v2/ghost-duels`, PR into `main`; waiting on the owner's two-device check)
 
 The owner picked phase 1 of `PVP.md`: "Build ghost duels". You finish a Time Trial, tap **CHALLENGE**, and send your
 best ghost on that track to a friend. They open it in MachZero, race it, and can send theirs back. No server, no
@@ -4719,6 +4719,51 @@ accounts: the ghost (§M8b) is already a pose recording that plays back the same
 **Done when:** a duel file goes from one profile's CHALLENGE to another's IMPORT DUEL and races, by touch and pad; a bad
 file is refused with its reason; and every gate is green. **On the owner's iPhone** (the device check in the PR):
 AirDrop a duel to a second device, open it in MachZero, race it, and send one back.
+
+**As built (2026-12-18):**
+- **Files:**
+  - `game/ghost/duel.ts`: the format, `duelCard`, `decodeDuel` with its eight refusals and `REFUSAL_TEXT`, and
+    `duelFileName` (`neon-bay-VEGA-1m23s45.mzduel`).
+  - `save/GhostStore.ts`: version 2, `getRival`, `putRival` and `rivals`.
+  - `native/duelShare.ts`: `shareDuel`, `listenForDuelFiles`, `readPickedFile` and `isDuelUrl`.
+  - `App`: `rivals`, `duelNotice`, `importDuel`, `receiveDuel`, `duelFile` and `challenge`.
+  - `TimeTrial.tsx`: the rows' rival line, IMPORT DUEL and `DuelDialog`.
+  - `Results.tsx`: `ChallengeButton` and `DuelLine`.
+  - The rival kind through `GhostKind`, `GhostShips` (`rivalTag`), `Minimap`, `GraphicsSystem.rivalTag` and the HUD
+    (`TrialHud.rival`, `placeTag`).
+- **Sizes:**
+  - A Neon Bay duel is 25.8 KB.
+  - App JS grows 1.1 KB gzip (469.3 → 470.4 KB of 600); the three plugins load only in the iOS app.
+- **iOS:**
+  - `@capacitor/share` 8.0.3, `@capacitor/filesystem` 8.1.6 and `@capacitor/app` 8.1.2, pinned like haptics.
+  - `npx cap sync ios` rewrote `CapApp-SPM/Package.swift` (committed) and nothing in the Xcode project.
+  - Info.plist declares `com.ncstatepack16.machzero.duel` (exported, `public.data`, `.mzduel`), a Viewer document
+    type for it (`LSHandlerRank` Owner), and `LSSupportsOpeningDocumentsInPlace` false, so iOS copies an opened file
+    into the app's Inbox before `appUrlOpen` hands over its URL.
+  - In the app, IMPORT DUEL's picker has no type filter: some iOS pickers grey out files they can't match to a
+    declared type.
+- **Two findings while testing:**
+  - The first input on a results screen only finishes the tally, so the e2e waits for `[data-results-done]` before
+    pressing a button, as the other trial tests do.
+  - Playwright's `setInputFiles` silently drops a file whose path has non-ASCII characters (§ in the test's output
+    folder), so the e2e reads the downloaded file back as bytes.
+- **Tests:**
+  - Unit: `duel.test` (12), `GhostStore.test` rivals (5), `duelShare.test` (3), `HUD.test` (the duel's TARGET,
+    splits and tags), `GhostShips.test` (colours, the rival tag), `TimeTrial.test` (`duelLine`), `SaveStore.test`
+    (the toggle).
+  - e2e `duel.spec.ts`:
+    - A rival races as the third ghost.
+    - CHALLENGE → download → a second profile's IMPORT DUEL → RACE NOW → the duel line, and the file sent back
+      carries the new name.
+    - A refused file, and Escape closes its dialog.
+    - A duel on a locked world is kept.
+  - `touch.spec.ts`: IMPORT DUEL, both dialogs and CHALLENGE are 44-point targets.
+- **Screenshots** (`shots/gd/`, 852 × 393): `import-dialog.jpg`, `trial-rows.jpg`, `race-rival.jpg` (VS VEGA on
+  TARGET, the rival's tag), `results-duel.jpg` (the duel line and CHALLENGE), `refused.jpg`.
+- **Not done:**
+  - Pass-and-play (decision 8).
+  - On the phone, IMPORT DUEL sits under the eight track rows, so it is a scroll away. "Open in MachZero" is the main
+    path on iOS.
 
 ## Appendix A — Stats (Balanced/Stock = v1 `CONFIG` values)
 

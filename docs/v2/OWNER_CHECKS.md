@@ -23,3 +23,4 @@ an issue or a PR comment; the section says what the levers are.
 | Scenery on the five 2.0 worlds | §S | #64 | Look per world; Jade Ruins and Neon Bay, p95 ≤ 0.5 ms over the build before | 4 |
 | Beta feedback | §BF | #69 | The app-switch matrix; silent mode; walls and the energy warning by ear | 11, 12, 13, 15 |
 | The 2.1 release | §R21 | the release PR | The whole QA checklist, then the merge | 1–16 |
+| Ghost duels | §GD | the GD PR | Two devices: CHALLENGE → AirDrop → open in MachZero → RACE NOW → send one back; Messages and Files too; a non-duel file is refused | — |

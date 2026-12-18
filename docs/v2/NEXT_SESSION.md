@@ -1,18 +1,37 @@
 # Next-session brief: MachZero
 
-**Where things stand (2026-12-13):**
-- **Live:** MachZero 2.1 on `main` (#66 and #71 merged; every merge deploys the web build); iOS 1.2.0 is the owner's
-  to archive and upload from Xcode (`IOS_TESTFLIGHT.md`).
-- **In review:** the cup draw (`v2/cup-draw`, into `main`, IMPLEMENTATION §CD): a Grand Prix cup is three races of
-  five laps drawn from its five worlds each time it starts; cup races pay ×5/3; old saves keep their cups.
-- **Every milestone in `IMPLEMENTATION.md` is built and merged.** What is open is the owner's: look, listening and
-  device checks, listed in one place (`OWNER_CHECKS.md`) and covered by one pass of the 2.1 QA checklist.
+**Where things stand (2026-12-18):**
+- **Live:** MachZero 2.1 on `main`, with the cup draw (#72) and the Hangar room (#73) merged after it (every merge
+  deploys the web build). iOS 1.2.0 is the owner's to archive and upload from Xcode (`IOS_TESTFLIGHT.md`); a build
+  uploaded already needs a new build number (the git commit count, set by `npm run ios:sync`).
+- **In review:** ghost duels (`v2/ghost-duels`, into `main`, IMPLEMENTATION §GD), PvP phase 1 from `PVP.md`.
+  CHALLENGE sends your best Time Trial ghost as a `.mzduel` file; a friend opens it in MachZero and races it as a
+  rival ghost. The iOS build gains three Capacitor plugins: run `npm ci` and `npm run ios:sync` before Xcode.
+- **Open for the owner:** the look, listening and device checks in `OWNER_CHECKS.md`, now including the two-device
+  duel check.
 - **CI:** the e2e suite runs as two parallel shards (#66), with a last job that keeps the "Browser smoke test" name.
-- **Next, after 2.1 ships:** three.js r187 with a look check of every world; Playwright 1.66 with its CI image tag (in a
-  session whose browser matches it); Capacitor 9 and Preact 11 (their own PR and a device pass); removing the
-  `expansion` flag with 2.0's branches; whatever the QA pass finds.
+- **Next:**
+  - Pass-and-play (PVP.md D, §GD decision 8).
+  - three.js r187, with a look check of every world.
+  - Playwright 1.66 with its CI image tag (in a session whose browser matches it).
+  - Capacitor 9 and Preact 11 (their own PR and a device pass).
+  - Removing the `expansion` flag with 2.0's branches.
+  - Closing the old milestone issues #10–#12.
 
 The sections below are the history, newest first.
+
+## Ghost duels built (2026-12-18, branch `v2/ghost-duels`, PR into `main`)
+
+- **Asked:** "Build ghost duels" (PVP.md phase 1, option A).
+- **What:**
+  - **Sending:** a `.mzduel` file is the best ghost with a card (pilot, ship, paint, times), checked like any outside
+    input. CHALLENGE on the trial results sends it through the share sheet on iOS, or downloads it on the web.
+  - **Receiving:** IMPORT DUEL on the Time Trial screen, or "Open in MachZero" on iOS. Each track holds one rival
+    per phone.
+  - **Racing:** the rival is a magenta third ghost with its name tag. TARGET and the splits are measured against the
+    rival, and the results say who won.
+  - IMPLEMENTATION §GD has the decisions and "As built".
+- **Waiting on the owner:** the two-device check (`IOS_TESTFLIGHT.md` → Ghost duels), then the merge.
 
 ## Hangar room built, PvP explored (2026-12-14, branch `v2/hangar-room`, PR into `main`)
 
