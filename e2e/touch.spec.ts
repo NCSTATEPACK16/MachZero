@@ -309,6 +309,19 @@ test('Time Trial by touch (IMPLEMENTATION §M8b): the screen, its toggles and th
   await page.locator('[data-res-trial]').tap();
   await expect(screen(page)).toHaveAttribute('data-screen', 'trial');
   await expect(page.locator('[data-trial-world="neon-bay"] .mzu-trial-best')).not.toContainText('—');
+  // Ghost duels (IMPLEMENTATION §GD): IMPORT DUEL and both dialogs are 44-point targets.
+  await expect(page.locator('[data-import-duel]')).toBeVisible();
+  await page.locator('[data-duel-picker]').setInputFiles({ name: 'junk.mzduel', mimeType: 'application/octet-stream', buffer: Buffer.from('junk') });
+  await expect(page.locator('[data-duel-dialog="refused"]')).toBeVisible();
+  expect(await tooSmall(page), 'duel refused').toEqual([]);
+  await page.locator('[data-duel-dialog] .mzu-chip').tap();
+  await expect(page.locator('[data-duel-dialog]')).toHaveCount(0);
+  const bytes = await page.evaluate(async () => (await (window as unknown as { __machzero: { duelFile(t: string): Promise<{ bytes: number[] } | null> } }).__machzero.duelFile('neon-bay'))!.bytes);
+  await page.locator('[data-duel-picker]').setInputFiles({ name: 'mine.mzduel', mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
+  await expect(page.locator('[data-duel-dialog="imported"]')).toBeVisible();
+  expect(await tooSmall(page), 'duel imported').toEqual([]);
+  await page.locator('[data-duel-race]').tap();
+  await expect.poll(() => raceState(page), { timeout: 90_000 }).toMatch(/countdown|racing/);
   expect(errors, errors.join('\n')).toEqual([]);
 });
 

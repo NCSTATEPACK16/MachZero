@@ -775,6 +775,16 @@ html.mz-pad .mzu-card-del:focus {
 .mzu-chip:hover {
   background: rgba(25, 240, 255, 0.22);
 }
+/* An icon before a chip's label (CHALLENGE, IMPORT DUEL: IMPLEMENTATION §GD). */
+.mzu-chip-icon {
+  width: 1.15em;
+  height: 1.15em;
+  margin-right: 0.4em;
+  vertical-align: -0.2em;
+}
+.mzu-chip[aria-busy='true'] {
+  opacity: 0.6;
+}
 .mzu-chip.danger {
   border-color: var(--red);
   background: rgba(255, 51, 68, 0.18);
@@ -1946,9 +1956,26 @@ html.mz-pad .mzu-trial-row:focus {
   border-left-color: rgba(244, 247, 255, 0.25);
 }
 .mzu-trial-name {
+  display: flex;
+  flex-direction: column;
   font-weight: 900;
   font-style: italic;
   letter-spacing: 0.06em;
+}
+/* A row's rival (IMPLEMENTATION §GD.7): under the world's name, in the rival ghost's colour. */
+.mzu-trial-rival {
+  font-size: 0.68em;
+  font-weight: 800;
+  font-style: normal;
+  letter-spacing: 0.1em;
+  color: #ff4fd8;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mz-cb .mzu-trial-rival {
+  color: #f0f0f0;
 }
 .mzu-trial-map {
   width: 4.5em;
@@ -1990,6 +2017,36 @@ html.mz-pad .mzu-trial-row:focus {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.5em;
+}
+.mzu-trial-import {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  padding: 0 0.4em;
+}
+.mzu-trial-import .mzu-chip {
+  flex: none;
+  min-height: 44px;
+}
+.mzu-trial-import .mzu-note {
+  margin: 0;
+}
+/* The import dialog's line: the world, the ship, the time. */
+.mzu-duel {
+  border-color: #ff4fd8;
+  box-shadow: 0 0 2em rgba(255, 79, 216, 0.3);
+}
+.mzu-duel-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em 1em;
+  margin: 0.4em 0 0.8em;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.mzu-duel-line .mzu-num {
+  color: #ff4fd8;
+  font-variant-numeric: tabular-nums;
 }
 @media (max-width: 860px), (max-height: 500px) {
   .mzu-trial-row {

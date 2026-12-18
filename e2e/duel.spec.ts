@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 /**
@@ -39,6 +40,9 @@ async function finishRace(page: Page): Promise<void> {
   await expect.poll(() => dbg(page, (d) => d.race?.state), { timeout: 90_000 }).toMatch(/countdown|racing/);
   await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.simulate(600));
   await expect(screen(page)).toHaveAttribute('data-screen', 'results', { timeout: 30_000 });
+  await expect(page.locator('[data-results-done]')).toBeVisible({ timeout: 10_000 });
+  // The first input only finishes the tally: wait for it before pressing a button.
+  await expect(page.locator('[data-results-done]')).toBeVisible({ timeout: 10_000 });
 }
 
 async function newProfile(page: Page, name: string): Promise<void> {
@@ -81,6 +85,7 @@ test('a rival races as a third ghost: TARGET reads VS its pilot, and the result 
   await expect(page.locator('.mz-ghost-tag[data-ghost="rival"]')).toHaveText('VEGA');
   await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.simulate(600));
   await expect(screen(page)).toHaveAttribute('data-screen', 'results', { timeout: 30_000 });
+  await expect(page.locator('[data-results-done]')).toBeVisible({ timeout: 10_000 });
   const r = await dbg(page, (d) => d.app.lastResult.value);
   expect(r?.trial?.rival?.pilot).toBe('VEGA');
   expect(r?.trial?.rival?.total).toBeCloseTo(ok.ok ? ok.card.totalTime : 0, 6);
@@ -98,5 +103,106 @@ test('a rival races as a third ghost: TARGET reads VS its pilot, and the result 
   await expect.poll(() => dbg(page, (d) => d.race?.state), { timeout: 90_000 }).toMatch(/countdown|racing/);
   expect(await dbg(page, (d) => d.ghosts().map((g) => g.kind))).toEqual(['best', 'dev']);
   await expect(page.locator('.mz-target .mz-medal')).not.toHaveText('VS VEGA');
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+test('CHALLENGE sends a duel file; another profile imports it with IMPORT DUEL and races it; a bad file is refused (IMPLEMENTATION §GD.6–7)', async ({ page }, info) => {
+  const errors = collectErrors(page);
+  await newProfile(page, 'VEGA');
+  await trialRun(page);
+  await expect(page.locator('[data-results-done]')).toBeVisible({ timeout: 10_000 });
+
+  // CHALLENGE: no Web Share for files in this browser, so the file downloads.
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('[data-res-challenge]').click()]);
+  expect(download.suggestedFilename()).toMatch(/^neon-bay-VEGA-\d+m\d\ds\d\d\.mzduel$/);
+  // Saved and read back as bytes: Playwright's setInputFiles can't take a path with non-ASCII characters (§ in
+  // this test's output folder).
+  const path = info.outputPath(download.suggestedFilename());
+  await download.saveAs(path);
+  const sent = { name: download.suggestedFilename(), mimeType: 'application/octet-stream', buffer: readFileSync(path) };
+  await expect(page.locator('.mzu-toast', { hasText: 'Duel file saved' })).toBeVisible();
+
+  // A second pilot on the same device.
+  await page.locator('[data-res-trial]').click();
+  await page.getByRole('button', { name: 'MENU' }).click();
+  await expect(screen(page)).toHaveAttribute('data-screen', 'menu');
+  await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.app.createProfile('ORION', 5, 'classic'));
+  await expect(screen(page)).toHaveAttribute('data-screen', 'menu');
+  await page.getByRole('button', { name: /^TIME TRIAL/ }).click();
+  await expect(screen(page)).toHaveAttribute('data-screen', 'trial');
+  // VEGA's run on this phone is not a rival until it is imported.
+  await expect(page.locator('.mzu-trial-rival')).toHaveCount(0);
+
+  // A file that isn't a duel: refused with its reason; Escape (Ⓑ) closes the dialog and stays on the screen.
+  await page.locator('[data-duel-picker]').setInputFiles({ name: 'notes.mzduel', mimeType: 'application/octet-stream', buffer: Buffer.from('not a duel at all') });
+  const refused = page.locator('[data-duel-dialog="refused"]');
+  await expect(refused).toBeVisible();
+  await expect(refused).toHaveAttribute('data-reason', 'notDuel');
+  await expect(refused).toContainText("That file isn't a MachZero duel.");
+  await expect(page.locator('[data-trial-world="neon-bay"]')).not.toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(refused).toHaveCount(0);
+  await expect(screen(page)).toHaveAttribute('data-screen', 'trial');
+
+  // The real file: NEW RIVAL VEGA, RACE NOW.
+  await page.locator('[data-duel-picker]').setInputFiles(sent);
+  const dialog = page.locator('[data-duel-dialog="imported"]');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute('data-pilot', 'VEGA');
+  await expect(dialog).toContainText('NEON BAY');
+  await expect(page.locator('[data-duel-race]')).toBeFocused();
+  await expect(page.locator('[data-trial-world="neon-bay"] .mzu-trial-rival')).toContainText('VS VEGA');
+  await page.locator('[data-duel-race]').click();
+  await expect.poll(() => dbg(page, (d) => d.race?.state), { timeout: 90_000 }).toMatch(/countdown|racing/);
+  expect(await dbg(page, (d) => d.ghosts().map((g) => g.kind))).toEqual(['dev', 'rival']);
+  await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.simulate(600));
+  await expect(screen(page)).toHaveAttribute('data-screen', 'results', { timeout: 30_000 });
+  await expect(page.locator('[data-results-done]')).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('[data-duel]')).toContainText('VEGA', { timeout: 10_000 });
+
+  // ORION sends one back: the file carries ORION's name.
+  const [back] = await Promise.all([page.waitForEvent('download'), page.locator('[data-res-challenge]').click()]);
+  expect(back.suggestedFilename()).toMatch(/^neon-bay-ORION-/);
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+test('a duel on a locked world is kept, and its dialog says what opens it (IMPLEMENTATION §GD.4, §GD.7)', async ({ page }) => {
+  const errors = collectErrors(page);
+  await newProfile(page, 'VEGA');
+  // Neon Bay's duel, rewritten to Cryo Station (world 3, locked on a new profile): the ghost and card both say so.
+  await trialRun(page);
+  const file = await dbg(page, (d) => d.duelFile('neon-bay'));
+  const moved = await page.evaluate((bytes) => {
+    const buf = new Uint8Array(bytes);
+    const len = new DataView(buf.buffer).getUint32(7, true);
+    const card = JSON.parse(new TextDecoder().decode(buf.subarray(11, 11 + len)));
+    const ghost = buf.subarray(11 + len);
+    const glen = new DataView(ghost.buffer, ghost.byteOffset).getUint32(0, true);
+    const head = JSON.parse(new TextDecoder().decode(ghost.subarray(4, 4 + glen)));
+    card.trackId = head.trackId = 'cryo-station';
+    let hj = JSON.stringify(head);
+    if (hj.length % 2) hj += ' ';
+    const cj = new TextEncoder().encode(JSON.stringify(card));
+    const hb = new TextEncoder().encode(hj);
+    const rest = ghost.subarray(4 + glen);
+    const out = new Uint8Array(11 + cj.length + 4 + hb.length + rest.length);
+    out.set(buf.subarray(0, 7));
+    new DataView(out.buffer).setUint32(7, cj.length, true);
+    out.set(cj, 11);
+    new DataView(out.buffer).setUint32(11 + cj.length, hb.length, true);
+    out.set(hb, 15 + cj.length);
+    out.set(rest, 15 + cj.length + hb.length);
+    return Array.from(out);
+  }, file!.bytes);
+  await page.locator('[data-res-trial]').click();
+  await page.locator('[data-duel-picker]').setInputFiles({ name: 'cryo.mzduel', mimeType: 'application/octet-stream', buffer: Buffer.from(moved) });
+  const dialog = page.locator('[data-duel-dialog="imported"]');
+  await expect(dialog).toContainText('CRYO STATION');
+  await expect(page.locator('[data-duel-race]')).toHaveCount(0);
+  await expect(dialog.locator('.mzu-note')).toContainText('kept for then');
+  await page.locator('[data-duel-later]').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('[data-trial-world="cryo-station"]')).toHaveAttribute('data-locked', '');
+  await expect(page.locator('[data-trial-world="cryo-station"] .mzu-trial-rival')).toContainText('VS VEGA');
   expect(errors, errors.join('\n')).toEqual([]);
 });

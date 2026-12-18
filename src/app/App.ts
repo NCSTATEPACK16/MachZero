@@ -34,7 +34,8 @@ import { bookTourRace, tourWorlds, worldUnlocked, type TourResult } from '../gam
 import { raceTally, resultsOpenOf, winnerQuote, type RaceResult } from '../game/modes/raceResult';
 import { bookTrial, medalTally, medalTimes } from '../game/modes/TimeTrial';
 import type { GhostData } from '../game/ghost/ghostCodec';
-import { decodeDuel, duelCard, duelFileName, encodeDuel, type DuelCard, type DuelResult } from '../game/ghost/duel';
+import { decodeDuel, duelCard, duelFileName, encodeDuel, type DuelCard, type DuelRefusal, type DuelResult } from '../game/ghost/duel';
+import { listenForDuelFiles, shareDuel, type ShareOutcome } from '../native/duelShare';
 import type { GhostKind } from '../core/contracts';
 import { chassisById } from '../content/ships';
 import { loadDevGhost } from '../game/ghost/devGhosts';
@@ -146,6 +147,8 @@ export class App {
   private trial: { worldId: WorldId; trackId: string; ghosts: { kind: GhostKind; data: GhostData }[]; hud: TrialHud; rival: DuelCard | null } | null = null;
   /** Every track's rival duel on this phone (IMPLEMENTATION §GD.3): the Time Trial rows show them. */
   readonly rivals = signal<Readonly<Record<string, DuelCard>>>({});
+  /** The last duel file received, for the Time Trial screen's dialog (IMPLEMENTATION §GD.7); null once seen. */
+  readonly duelNotice = signal<{ ok: true; card: DuelCard } | { ok: false; reason: DuelRefusal } | null>(null);
   /** REPLAY TUTORIAL was pressed (Settings → Race): the next World Tour race runs it whatever the profile's preset. */
   private tutorialReplay = false;
 
@@ -197,6 +200,7 @@ export class App {
     this.settings = new Settings(this.save.value.settings);
     if (pendingFallback) this.toast(FALLBACK_TEXT[pendingFallback], 'warn', 9);
     void this.refreshRivals();
+    void listenForDuelFiles((bytes) => void this.receiveDuel(bytes));
 
     this.graphics = new GraphicsSystem(els.app);
     // Audio (IMPLEMENTATION §M6a): the menu bus's sounds, and a hidden page pauses a running race.
@@ -463,6 +467,33 @@ export class App {
     await this.ghostStore.putRival(r.duel);
     await this.refreshRivals();
     return r;
+  }
+
+  /**
+   * A duel file arrived (IMPORT DUEL, or opened with the app): import it and say so on the Time Trial screen. From
+   * a menu the screen opens; in a race or on the results the dialog waits for the screen, and a toast says so.
+   */
+  async receiveDuel(bytes: ArrayBuffer | 'tooBig'): Promise<void> {
+    const r: DuelResult = bytes === 'tooBig' ? { ok: false, reason: 'tooBig' } : await this.importDuel(bytes);
+    this.duelNotice.value = r.ok ? { ok: true, card: r.duel.card } : { ok: false, reason: r.reason };
+    const here = this.route.value.name;
+    if (this.activeProfile.value && (here === 'menu' || here === 'tour' || here === 'gp' || here === 'trial')) this.route.value = { name: 'trial' };
+    else if (r.ok) this.toast(`${r.duel.card.pilot}'s duel saved: race it in TIME TRIAL.`, 'info', 5);
+    else this.toast("That duel couldn't be imported: see TIME TRIAL.", 'warn', 5);
+  }
+
+  /** CHALLENGE (IMPLEMENTATION §GD.6): send the active profile's best ghost on `trackId`. */
+  async challenge(trackId: string): Promise<ShareOutcome> {
+    const file = await this.duelFile(trackId);
+    if (!file) {
+      this.toast('Finish a run on this track first.', 'warn');
+      return 'failed';
+    }
+    const world = WORLDS.find((w) => w.trackId === trackId);
+    const out = await shareDuel(file, world?.name ?? trackId);
+    if (out === 'downloaded') this.toast('Duel file saved: send it to a friend.', 'info', 5);
+    else if (out === 'failed') this.toast("Couldn't send the duel.", 'warn');
+    return out;
   }
 
   /** The active profile's duel file for `trackId` (its best ghost there), or null when it has none. */
