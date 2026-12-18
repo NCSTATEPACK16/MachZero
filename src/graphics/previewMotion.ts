@@ -27,6 +27,22 @@ export const POSES: Readonly<Record<PartSlot, Readonly<View>>> = {
   aero: { yaw: 2.55, pitch: 0.25, zoom: 0.15 },
 };
 
+/** Views at least this tall (CSS px) keep the standard framing (IMPLEMENTATION §HR). */
+export const FRAME_REF_H = 330;
+/** How strongly a shorter view dollies in, and the most it does (log zoom: 0.4 ≈ ×1.49). */
+const FRAME_K = 0.7;
+const FRAME_MAX = 0.4;
+
+/**
+ * Extra log zoom for a view `h` CSS px tall: the camera frames the ship for a tall view, so on a short one (the phone in
+ * landscape) the hull is a few dozen pixels high. Under FRAME_REF_H it comes in by 0.7 · ln(330 / h), at most 0.4.
+ */
+export function frameZoom(h: number): number {
+  if (!(h < FRAME_REF_H)) return 0;
+  if (h <= 0) return FRAME_MAX;
+  return Math.min(FRAME_MAX, FRAME_K * Math.log(FRAME_REF_H / h));
+}
+
 /**
  * Glide rate (1/s). The spec's starting figure was 4/s; at 4/s a half-turn takes 1.06 s to come within 0.05 rad, so
  * the rate is 5.5/s, which does it in 0.8 s (the spec's "within 0.05 rad in about 0.8 s").

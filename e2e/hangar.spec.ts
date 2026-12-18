@@ -3,6 +3,7 @@ import { POSES, wrapAngle } from '../src/graphics/previewMotion';
 import { PAD, installPad, padPress } from './helpers/pad';
 import { accentLevel } from '../src/graphics/shipAccents';
 import type { Loadout } from '../src/core/contracts';
+import { PART_SLOTS } from '../src/content/parts';
 
 /**
  * The Hangar Bay garage (SPEC §13, IMPLEMENTATION §G), the only garage since G3 step 5. The first test ports every check of
@@ -14,7 +15,7 @@ interface Debug {
   app: {
     route: { value: { name: string } };
     activeProfile: { value: { credits: number; owned: Record<string, string[]>; loadout: { chassisId: string; parts: Record<string, number>; livery: { primary: number; decal: number } } } | null };
-    graphics: { preview: { model: unknown; view: { yaw: number; pitch: number; zoom: number }; focus: string | null } | null; previewEl: unknown };
+    graphics: { preview: { model: unknown; view: { yaw: number; pitch: number; zoom: number }; focus: string | null; anchors: Float32Array; cameraZoom: number } | null; previewEl: unknown };
     createProfile(name: string, badge: number, preset: 'rookie' | 'classic'): void;
     selectChassis(id: string): void;
     orbitShipPreview(yaw: number, pitch: number, zoom: number): void;
@@ -222,6 +223,143 @@ test.describe('wide (1280 × 800)', () => {
     expect(errors, errors.join('\n')).toEqual([]);
   });
 });
+
+/**
+ * Where each shown line meets the page (IMPLEMENTATION §HR): its end against its part's anchor (the turntable's own
+ * projection, on the view), and its start against its chip's nearer edge, in page pixels. Read in one go, so the
+ * lines and the anchors are the same frame's.
+ */
+const onParts = (page: Page) =>
+  page.evaluate((slots) => {
+    const a = (window as unknown as { __machzero: Debug }).__machzero.app.graphics.preview!.anchors;
+    const v = document.querySelector('[data-hangar] [data-preview]')!.getBoundingClientRect();
+    const svg = document.querySelector('[data-hangar] .mzh-lines')!.getBoundingClientRect();
+    return [...document.querySelectorAll<SVGGElement>('[data-line]')]
+      .filter((g) => g.getAttribute('visibility') === 'visible')
+      .map((g) => {
+        const slot = g.getAttribute('data-line')!;
+        const l = g.querySelector('line')!;
+        const k = slots.indexOf(slot) * 3;
+        const chip = document.querySelector(`[data-chip="${slot}"]`)!.getBoundingClientRect();
+        const x1 = svg.left + l.x1.baseVal.value;
+        const y1 = svg.top + l.y1.baseVal.value;
+        return {
+          slot,
+          end: Math.hypot(svg.left + l.x2.baseVal.value - (v.left + a[k]), svg.top + l.y2.baseVal.value - (v.top + a[k + 1])),
+          start: Math.min(Math.abs(x1 - chip.right), Math.abs(x1 - chip.left), Math.abs(y1 - chip.top)),
+        };
+      });
+  }, [...PART_SLOTS] as string[]);
+
+for (const size of [
+  { width: 956, height: 440 },
+  { width: 852, height: 393 },
+  { width: 1280, height: 800 },
+] as const) {
+  test(`the lines end on their parts and start on their chips at ${size.width} × ${size.height} (IMPLEMENTATION §HR)`, async ({ page }) => {
+    await page.setViewportSize(size);
+    const errors = collectErrors(page);
+    await toHangar(page, 'expansion');
+    for (const slot of ['booster', 'hull', 'engine'] as const) {
+      await page.locator(`[data-chip="${slot}"]`).click();
+      await expect.poll(async () => Math.abs(wrapAngle((await dbg(page, (d) => d.app.graphics.preview!.view.yaw)) - POSES[slot].yaw)), { timeout: 20_000 }).toBeLessThan(0.05);
+      await frames(page);
+      const at = await onParts(page);
+      expect(at.length, `${slot}: lines shown`).toBeGreaterThanOrEqual(3);
+      for (const l of at) {
+        expect(l.end, `${slot} pose: the ${l.slot} line ends on its part`).toBeLessThan(1.5);
+        expect(l.start, `${slot} pose: the ${l.slot} line starts on its chip`).toBeLessThan(1.5);
+      }
+    }
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+}
+
+/** The view's and the panel's boxes, and the window's height. */
+const boxes = (page: Page) =>
+  page.evaluate(() => {
+    const r = (s: string) => {
+      const e = document.querySelector<HTMLElement>(s);
+      if (!e || e.offsetParent === null) return null;
+      const b = e.getBoundingClientRect();
+      return { left: b.left, top: b.top, right: b.right, bottom: b.bottom, width: b.width, height: b.height };
+    };
+    return { innerHeight, view: r('[data-hangar] [data-preview]')!, panel: r('[data-hangar] .mzh-panel'), perf: r('[data-hangar] .mzh-perf'), chips: r('[data-hangar] .mzh-chips') };
+  });
+
+for (const size of [
+  { width: 852, height: 393 },
+  { width: 956, height: 440 },
+] as const) {
+  test.describe(`room for the ship on the phone at ${size.width} × ${size.height} (IMPLEMENTATION §HR)`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true });
+
+    test('UPGRADES frames the ship closer; PAINT and ITEMS put the ship beside the panel; FULL VIEW gives it the screen', async ({ page }) => {
+      const errors = collectErrors(page);
+      await toHangar(page, 'expansion');
+      await expect(page.locator('[data-hangar]')).toHaveAttribute('data-layout', 'compact');
+      await frames(page);
+      // A short view: the camera comes in on top of the player's zoom (×1.3 at least).
+      const extra = await dbg(page, (d) => d.app.graphics.preview!.cameraZoom - d.app.graphics.preview!.view.zoom);
+      expect(extra).toBeGreaterThan(0.26);
+
+      for (const tab of ['PAINT', 'ITEMS']) {
+        await page.getByRole('tab', { name: tab }).tap();
+        await frames(page);
+        const b = await boxes(page);
+        expect(b.view.height, `${tab}: the ship's view height`).toBeGreaterThanOrEqual(0.6 * b.innerHeight);
+        expect(b.panel!.left, `${tab}: the panel sits right of the ship`).toBeGreaterThanOrEqual(b.view.right - 1);
+        expect(b.chips, `${tab}: no chips`).toBeNull();
+        expect(b.perf, `${tab}: no bars`).toBeNull();
+        await expect(page.locator('[data-line][visibility="visible"]')).toHaveCount(0);
+        expect(await tooSmall(page), tab).toEqual([]);
+        expect(await sideways(page), `${tab} sideways`).toBeLessThanOrEqual(0);
+      }
+      // The paint still works beside the ship.
+      await page.getByRole('tab', { name: 'PAINT' }).tap();
+      await page.getByRole('radiogroup', { name: 'BODY colour' }).getByRole('radio', { name: '#ff2bd6' }).tap();
+      expect((await profile(page)).loadout.livery.primary).toBe(0xff2bd6);
+
+      // FULL VIEW on UPGRADES: the panel and the bars go, the ship takes the screen, the lines still meet their parts.
+      await page.getByRole('tab', { name: 'UPGRADES' }).tap();
+      const before = (await boxes(page)).view;
+      const full = page.locator('[data-full-toggle]');
+      await expect(full).toHaveAttribute('aria-pressed', 'false');
+      await full.tap();
+      await expect(full).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('[data-hangar]')).toHaveAttribute('data-full', '');
+      await frames(page);
+      let b = await boxes(page);
+      expect(b.panel).toBeNull();
+      expect(b.perf).toBeNull();
+      expect(b.view.height).toBeGreaterThanOrEqual(0.75 * b.innerHeight);
+      expect(b.view.width).toBeGreaterThan(before.width);
+      await page.locator('[data-chip="hull"]').tap();
+      await expect.poll(async () => Math.abs(wrapAngle((await yaw(page)) - POSES.hull.yaw)), { timeout: 20_000 }).toBeLessThan(0.05);
+      await frames(page);
+      const at = await onParts(page);
+      expect(at.length).toBeGreaterThanOrEqual(3);
+      for (const l of at) expect(l.end, `full view: the ${l.slot} line ends on its part`).toBeLessThan(1.5);
+      expect(await tooSmall(page), 'full view').toEqual([]);
+      expect(await sideways(page), 'full view sideways').toBeLessThanOrEqual(0);
+      // A drag on the big view still turns the ship.
+      const c = { x: b.view.left + b.view.width * 0.6, y: b.view.top + b.view.height * 0.5 };
+      const y0 = await yaw(page);
+      await (await fingers(page)).drag(c, { x: c.x + 120, y: c.y }, 10);
+      expect(Math.abs((await yaw(page)) - y0)).toBeGreaterThan(0.5);
+      // Escape (Ⓑ) leaves FULL VIEW before it leaves the garage; the button does too.
+      await page.keyboard.press('Escape');
+      await expect(page.locator('[data-hangar]')).not.toHaveAttribute('data-full', '');
+      await expect(screen(page)).toHaveAttribute('data-screen', 'garage');
+      b = await boxes(page);
+      expect(b.panel).not.toBeNull();
+      await full.tap();
+      await full.tap();
+      await expect(page.locator('[data-hangar]')).not.toHaveAttribute('data-full', '');
+      expect(errors, errors.join('\n')).toEqual([]);
+    });
+  });
+}
 
 /** Every button, tab, radio and input that is smaller than 44 × 44 points (touch.spec's check). */
 const tooSmall = async (page: Page) => {

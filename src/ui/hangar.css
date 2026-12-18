@@ -752,3 +752,90 @@
 .mzh-narrow .mzh-arrow {
   display: none;
 }
+
+/* ---------- room for the ship (IMPLEMENTATION §HR) ---------- */
+/* FULL VIEW: a corner button on the stage. */
+.mzh-full {
+  position: absolute;
+  top: 0.3em;
+  right: 0.3em;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgba(244, 247, 255, 0.3);
+  border-radius: 0.35em;
+  background: rgba(8, 6, 26, 0.55);
+  color: var(--white);
+}
+.mzh-full:hover,
+.mzh-full[aria-pressed='true'] {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+.mzh-full svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* Compact: the button sits in the view's corner, past the chip column. */
+.mzh-compact .mzh-full {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+/* PAINT and ITEMS on the phone: the ship on the left at full height, the panel on the right; no chips, no bars. */
+.mzh-compact[data-tab='paint'],
+.mzh-compact[data-tab='items'] {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-rows: 44px minmax(0, 1fr);
+}
+.mzh-compact[data-tab='paint'] .mzh-head,
+.mzh-compact[data-tab='items'] .mzh-head {
+  grid-column: 1 / -1;
+}
+.mzh-compact[data-tab='paint'] .mzh-main,
+.mzh-compact[data-tab='items'] .mzh-main {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mzh-compact[data-tab='paint'] .mzh-stage,
+.mzh-compact[data-tab='items'] .mzh-stage {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mzh-compact[data-tab='paint'] .mzh-view,
+.mzh-compact[data-tab='items'] .mzh-view,
+.mzh-compact[data-tab='paint'] .mzh-full,
+.mzh-compact[data-tab='items'] .mzh-full {
+  grid-column: 1;
+}
+.mzh-compact[data-tab='paint'] .mzh-chips,
+.mzh-compact[data-tab='items'] .mzh-chips,
+.mzh-compact[data-tab='paint'] .mzh-perf,
+.mzh-compact[data-tab='items'] .mzh-perf {
+  display: none;
+}
+
+/* FULL VIEW: no panel, no bars; the stage takes every row and column under the header. */
+.mzh-wide.mzh[data-full],
+.mzh-compact.mzh[data-full] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mzh-wide.mzh[data-full] {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.mzh-compact.mzh[data-full] {
+  grid-template-rows: 44px minmax(0, 1fr);
+}
+.mzh[data-full] .mzh-panel,
+.mzh[data-full] .mzh-perf {
+  display: none;
+}
+.mzh[data-full] .mzh-main {
+  grid-template-columns: minmax(0, 1fr);
+}

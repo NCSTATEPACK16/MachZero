@@ -235,3 +235,22 @@ describe('fitAnim', () => {
     expect(out.flash).toBe(1);
   });
 });
+
+import { FRAME_REF_H, frameZoom } from '../previewMotion';
+
+describe('frameZoom (a short view frames the ship closer, IMPLEMENTATION §HR)', () => {
+  it('tall views are unchanged; the phone in landscape comes in; the dolly is capped at ×1.5', () => {
+    expect(FRAME_REF_H).toBe(330);
+    expect(frameZoom(800)).toBe(0);
+    expect(frameZoom(330)).toBe(0);
+    expect(frameZoom(400)).toBe(0);
+    // UPGRADES on a 852 × 393 iPhone: a 191 px view, ≈ ×1.47 closer.
+    expect(frameZoom(191)).toBeCloseTo(0.7 * Math.log(330 / 191), 6);
+    expect(Math.exp(frameZoom(191))).toBeGreaterThan(1.4);
+    // Very short views stop at 0.4 (×1.49), so the ship never crowds the view.
+    expect(frameZoom(100)).toBe(0.4);
+    expect(frameZoom(0)).toBe(0.4);
+    // It never decreases as the view gets shorter.
+    for (let h = 400; h > 50; h -= 10) expect(frameZoom(h - 10)).toBeGreaterThanOrEqual(frameZoom(h));
+  });
+});

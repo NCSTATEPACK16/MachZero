@@ -2,6 +2,10 @@
  * The callouts (IMPLEMENTATION §G decision 10): a chip per slot at a fixed spot in the layout, and a leader line from
  * the chip to its part on the ship. The lines are written imperatively once per rendered turntable frame (the
  * renderer's `onPreviewFrame`): `baseVal` writes on reused elements, nothing through Preact state, nothing allocated.
+ *
+ * Coordinates (IMPLEMENTATION §HR): the anchors come in the view's pixels, the overlay covers the whole stage, and in
+ * the compact layout the view sits beside the chip column, so both ends are drawn at the view's offset in the overlay.
+ * The chips are measured again when an animation or a transition ends (the screen's entrance moves them).
  */
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { App } from '../../../app/App';
@@ -30,6 +34,7 @@ export function Callouts(props: { app: App; wide: boolean; chips: Chip[]; focus:
   const dotEls = useRef<(SVGCircleElement | null)[]>([]);
   const groupEls = useRef<(SVGGElement | null)[]>([]);
   const chipBox = useRef<HTMLDivElement>(null);
+  const svgEl = useRef<SVGSVGElement>(null);
 
   // The chips' slots in PART_SLOTS order, so chip i reads anchor PART_SLOTS.indexOf(slot).
   const key = chips.map((c) => `${c.slot}:${c.part}`).join('|');
@@ -42,18 +47,27 @@ export function Callouts(props: { app: App; wide: boolean; chips: Chip[]; focus:
     const onShow = new Uint8Array(n);
     const shown = new Uint8Array(n).fill(2); // 2 = unknown, so the first frame sets every line
     let measured = false;
+    /** The view's top left in the overlay's pixels. */
+    let offX = 0;
+    let offY = 0;
     const measure = () => {
       const view = viewRef.current;
       if (!view) return;
       const v = view.getBoundingClientRect();
+      const o = svgEl.current?.getBoundingClientRect();
+      offX = o ? v.left - o.left : 0;
+      offY = o ? v.top - o.top : 0;
       const box = chipBox.current?.getBoundingClientRect();
       for (let i = 0; i < n; i++) {
         const el = chipEls.current[i];
         if (!el) continue;
         const r = el.getBoundingClientRect();
         edgePoint(r, v, edges, i);
+        edges[i * 2] += offX;
+        edges[i * 2 + 1] += offY;
         const cy = r.top + r.height / 2;
-        onShow[i] = !box || box.height === 0 || (cy >= box.top && cy <= box.bottom) ? 1 : 0;
+        // A hidden chip (PAINT and ITEMS on the phone) has no box, and no line.
+        onShow[i] = r.width > 0 && r.height > 0 && (!box || box.height === 0 || (cy >= box.top && cy <= box.bottom)) ? 1 : 0;
       }
       measured = true;
     };
@@ -63,6 +77,10 @@ export function Callouts(props: { app: App; wide: boolean; chips: Chip[]; focus:
     for (const el of chipEls.current) if (el) ro?.observe(el);
     window.addEventListener('resize', measure);
     chipBox.current?.addEventListener('scroll', measure, { passive: true });
+    // The screen's entrance (and any layout transition) moves the chips without resizing them.
+    const root = viewRef.current?.closest('[data-hangar]') ?? null;
+    root?.addEventListener('animationend', measure);
+    root?.addEventListener('transitionend', measure);
 
     app.onShipPreviewFrame((a) => {
       for (let i = 0; i < n; i++) {
@@ -79,10 +97,10 @@ export function Callouts(props: { app: App; wide: boolean; chips: Chip[]; focus:
         if (!vis) continue;
         line.x1.baseVal.value = edges[i * 2];
         line.y1.baseVal.value = edges[i * 2 + 1];
-        line.x2.baseVal.value = a[k];
-        line.y2.baseVal.value = a[k + 1];
-        dot.cx.baseVal.value = a[k];
-        dot.cy.baseVal.value = a[k + 1];
+        line.x2.baseVal.value = a[k] + offX;
+        line.y2.baseVal.value = a[k + 1] + offY;
+        dot.cx.baseVal.value = a[k] + offX;
+        dot.cy.baseVal.value = a[k + 1] + offY;
       }
     });
     return () => {
@@ -90,12 +108,14 @@ export function Callouts(props: { app: App; wide: boolean; chips: Chip[]; focus:
       ro?.disconnect();
       window.removeEventListener('resize', measure);
       chipBox.current?.removeEventListener('scroll', measure);
+      root?.removeEventListener('animationend', measure);
+      root?.removeEventListener('transitionend', measure);
     };
   }, [key]);
 
   return (
     <>
-      <svg class="mzh-lines" aria-hidden="true">
+      <svg ref={svgEl} class="mzh-lines" aria-hidden="true">
         {chips.map((c, i) => (
           <g
             key={c.slot}

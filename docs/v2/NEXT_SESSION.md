@@ -14,7 +14,20 @@
 
 The sections below are the history, newest first.
 
-## The cup draw built (2026-12-13, branch `v2/cup-draw`, PR into `main`)
+## Hangar room built, PvP explored (2026-12-14, branch `v2/hangar-room`, PR into `main`)
+
+- **What:**
+  - The garage's lines now end on their parts. In the compact layout they had missed by the chip column's width.
+  - On the phone, PAINT and ITEMS put a ship ≈ 3× taller beside the panel.
+  - A short view frames the ship closer.
+  - A FULL VIEW button hides the panel.
+  - IMPLEMENTATION §HR has the decisions and "As built".
+- **PvP:** `PVP.md` is a study, not a plan. It recommends ghost duels and pass-and-play for the beta, leaderboards with
+  downloadable ghosts for 2.1, and live room-code races after launch, after a two-phone spike.
+  **The owner picks a phase** before any of it moves into IMPLEMENTATION.
+- **Waiting on the owner:** a look on the iPhone (PAINT, FULL VIEW, the lines on each part), then the merge.
+
+## The cup draw built (2026-12-13, merged as #72 on 2026-12-14)
 
 - **Asked:** "for the world cup, it should not be the same locations five times but 3 random locations for 5 laps";
   the owner chose three races of five laps, drawn from the cup's own five worlds, a new draw each time a cup starts.
