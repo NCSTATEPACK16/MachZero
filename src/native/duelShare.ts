@@ -98,21 +98,36 @@ export function isDuelUrl(url: string): boolean {
 /**
  * In the iOS app: call `onFile` with the bytes of every duel file MachZero is opened with, including the one that
  * started it. Does nothing in a browser.
+ *
+ * Each file is handed on once (GD_REVIEW F2). The plugin keeps `appUrlOpen` until a listener takes it, so a file that
+ * started the app arrives there and from `getLaunchUrl` both. And `getLaunchUrl` is the last URL opened, which after
+ * a web view reload is a file imported long ago. So a URL is handled once per page, and the file (iOS's copy in the
+ * app's `Documents/Inbox`) is deleted once read: a stale URL then finds nothing.
  */
 export async function listenForDuelFiles(onFile: (bytes: ArrayBuffer | 'tooBig') => void): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   try {
     const [{ App }, { Filesystem }] = await Promise.all([import('@capacitor/app'), import('@capacitor/filesystem')]);
+    const handled = new Set<string>();
     const read = async (url: string) => {
-      if (!isDuelUrl(url)) return;
+      if (!isDuelUrl(url) || handled.has(url)) return;
+      handled.add(url);
+      let stat: { size: number };
       try {
-        const stat = await Filesystem.stat({ path: url });
-        if (stat.size > DUEL_MAX_BYTES) return onFile('tooBig');
-        const { data } = await Filesystem.readFile({ path: url });
-        onFile(typeof data === 'string' ? fromBase64(data) : await data.arrayBuffer());
+        stat = await Filesystem.stat({ path: url });
+      } catch {
+        return; // gone: read and deleted before (a stale launch URL after a reload)
+      }
+      try {
+        if (stat.size > DUEL_MAX_BYTES) onFile('tooBig');
+        else {
+          const { data } = await Filesystem.readFile({ path: url });
+          onFile(typeof data === 'string' ? fromBase64(data) : await data.arrayBuffer());
+        }
       } catch (e) {
         console.warn('MachZero: could not read the duel file.', e);
       }
+      await Filesystem.deleteFile({ path: url }).catch(() => undefined);
     };
     await App.addListener('appUrlOpen', (e) => void read(e.url));
     const launch = await App.getLaunchUrl();
