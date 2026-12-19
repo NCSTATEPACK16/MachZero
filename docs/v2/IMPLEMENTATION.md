@@ -4643,7 +4643,7 @@ works by touch, pad and keyboard, and every gate is green.
 - **Screenshots** (`shots/hr/`, 852 × 393, before on the left): `paint-before-after.jpg`, `lines-before-after.jpg`
   (BOOSTER posed), `upgrades-before-after.jpg`, `full-view.jpg` (COMET and TITAN).
 
-## GD — Ghost duels: race a friend's ghost (asked 2026-12-18) — 🟡 BUILT (branch `v2/ghost-duels`, PR into `main`; waiting on the owner's two-device check)
+## GD — Ghost duels: race a friend's ghost (asked 2026-12-18) — 🟡 BUILT, IN REVIEW (branch `v2/ghost-duels`; `GD_REVIEW.md` lists what to fix and check before the PR into `main`)
 
 The owner picked phase 1 of `PVP.md`: "Build ghost duels". You finish a Time Trial, tap **CHALLENGE**, and send your
 best ghost on that track to a friend. They open it in MachZero, race it, and can send theirs back. No server, no
@@ -4733,7 +4733,10 @@ AirDrop a duel to a second device, open it in MachZero, race it, and send one ba
     (`TrialHud.rival`, `placeTag`).
 - **Sizes:**
   - A Neon Bay duel is 25.8 KB.
-  - App JS grows 1.1 KB gzip (469.3 → 470.4 KB of 600); the three plugins load only in the iOS app.
+  - App JS as `check-size` counts it: 469.3 → 477.2 KB gzip of 600 (+7.9 KB). Of that, +3.2 KB is the main bundle
+    (the format, the dialog, the share code). About 4.7 KB is the three plugins' small chunks (`esm-*`, `web-*`). The
+    app loads those only in iOS (a dynamic import behind `isNativePlatform`), and the web build never fetches them,
+    but the script counts them as app JS. Whether to count them as on-demand is the owner's call (`GD_REVIEW.md` F4).
 - **iOS:**
   - `@capacitor/share` 8.0.3, `@capacitor/filesystem` 8.1.6 and `@capacitor/app` 8.1.2, pinned like haptics.
   - `npx cap sync ios` rewrote `CapApp-SPM/Package.swift` (committed) and nothing in the Xcode project.

@@ -4,7 +4,8 @@
 - **Live:** MachZero 2.1 on `main`, with the cup draw (#72) and the Hangar room (#73) merged after it (every merge
   deploys the web build). iOS 1.2.0 is the owner's to archive and upload from Xcode (`IOS_TESTFLIGHT.md`); a build
   uploaded already needs a new build number (the git commit count, set by `npm run ios:sync`).
-- **In review:** ghost duels (`v2/ghost-duels`, into `main`, IMPLEMENTATION §GD), PvP phase 1 from `PVP.md`.
+- **In review:** ghost duels (`v2/ghost-duels`, IMPLEMENTATION §GD), PvP phase 1 from `PVP.md`. **Before the PR into
+  `main`, do `GD_REVIEW.md`**: three bugs to fix (F1–F3), a second-look checklist, and the PR text.
   CHALLENGE sends your best Time Trial ghost as a `.mzduel` file; a friend opens it in MachZero and races it as a
   rival ghost. The iOS build gains three Capacitor plugins: run `npm ci` and `npm run ios:sync` before Xcode.
 - **Open for the owner:** the look, listening and device checks in `OWNER_CHECKS.md`, now including the two-device
@@ -31,6 +32,7 @@ The sections below are the history, newest first.
   - **Racing:** the rival is a magenta third ghost with its name tag. TARGET and the splits are measured against the
     rival, and the results say who won.
   - IMPLEMENTATION §GD has the decisions and "As built".
+- **Next:** `GD_REVIEW.md` (F1–F3, the second look, then the PR).
 - **Waiting on the owner:** the two-device check (`IOS_TESTFLIGHT.md` → Ghost duels), then the merge.
 
 ## Hangar room built, PvP explored (2026-12-14, branch `v2/hangar-room`, PR into `main`)
