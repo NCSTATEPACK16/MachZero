@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { GhostData } from '../../game/ghost/ghostCodec';
 import { duelCard, type Duel } from '../../game/ghost/duel';
 import { encodeGhost } from '../../game/ghost/ghostCodec';
-import { GHOST_DB, GhostStore } from '../GhostStore';
+import { GHOST_DB, GHOST_DB_VERSION, GhostStore } from '../GhostStore';
 
 function ghost(totalTime: number, trackId = 'neon-bay'): GhostData {
   const n = 5;
@@ -168,3 +168,58 @@ describe('GhostStore rivals (IMPLEMENTATION §GD.3)', () => {
   });
 });
 
+
+/** Open the ghost database at `version` directly (another tab, an old or a newer build). */
+function rawOpen(idb: IDBFactory, version: number, onBlocked?: () => void): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const r = idb.open(GHOST_DB, version);
+    r.onupgradeneeded = () => {
+      if (!r.result.objectStoreNames.contains('best')) r.result.createObjectStore('best');
+    };
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+    r.onblocked = () => onBlocked?.();
+  });
+}
+
+const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+
+describe('GhostStore and other tabs (GD_REVIEW F1)', () => {
+  it('an old tab holding version 1 open delays the upgrade; once it closes, the store uses the database', async () => {
+    const idb = new IDBFactory();
+    const old = await rawOpen(idb, 1); // an old build's tab, never closed by its own code
+    const s = new GhostStore(idb, { blockedWaitMs: 10_000 });
+    const put = s.put('p1', 'neon-bay', ghost(95));
+    await tick(20);
+    old.close();
+    expect(await put).toBe(true);
+    expect(s.inMemory).toBe(false);
+    expect((await new GhostStore(idb).get('p1', 'neon-bay'))?.totalTime).toBe(95);
+  });
+
+  it('blocked past the wait: memory for now, then everything kept is written once the old tab closes', async () => {
+    const idb = new IDBFactory();
+    const old = await rawOpen(idb, 1);
+    const s = new GhostStore(idb, { blockedWaitMs: 10 });
+    expect(await s.put('p1', 'neon-bay', ghost(95))).toBe(true);
+    await s.putRival(duel(97));
+    expect(s.inMemory).toBe(true);
+    expect((await s.get('p1', 'neon-bay'))?.totalTime).toBe(95);
+    old.close();
+    await expect.poll(() => s.inMemory).toBe(false);
+    // A reload (a new store on the same database) sees both.
+    const again = new GhostStore(idb);
+    expect((await again.get('p1', 'neon-bay'))?.totalTime).toBe(95);
+    expect((await again.getRival('neon-bay'))?.card.totalTime).toBe(97);
+  });
+
+  it('a newer build asking for a later version is never blocked by this one', async () => {
+    const idb = new IDBFactory();
+    const s = new GhostStore(idb);
+    await s.put('p1', 'neon-bay', ghost(95));
+    let blocked = false;
+    const newer = await rawOpen(idb, GHOST_DB_VERSION + 1, () => (blocked = true));
+    expect(blocked).toBe(false);
+    newer.close();
+  });
+});
