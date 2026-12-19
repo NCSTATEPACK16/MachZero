@@ -59,6 +59,7 @@ import { TiltInput, requestTiltPermission, type TiltPermission } from '../physic
 import { calibratedNeutral } from '../physics/tilt';
 import { navigate } from '../ui/nav';
 import { RaceSession, type RaceSetup } from './RaceSession';
+import { sessionKey } from './sessionKey';
 import { effectiveAssists } from '../physics/Assists';
 import { initialRoute, isMenuRoute, type Route } from './routes';
 
@@ -1317,8 +1318,7 @@ export class App {
   /** The race the menu would start now; reuses the current session when nothing relevant changed. */
   private ensureSession(): Promise<RaceSession> {
     const setup = this.raceSetup();
-    const trial = setup.trial ? [setup.trial.ghosts.map((g) => [g.kind, g.data.totalTime]), setup.trial.hud.held] : null;
-    const key = JSON.stringify([setup.trackKey, this.activeProfile.value?.id ?? null, setup.hazards?.mode, this.cupRace.value, trial, setup.tutorial ? [setup.tutorial.hasItem, setup.tutorial.hud.labels] : null, setup.field.map((d) => [d.name, d.tier, d.loadout, d.gridIndex])]);
+    const key = sessionKey(setup, this.activeProfile.value?.id ?? null, this.cupRace.value);
     if (this.session && this.sessionKey === key) return Promise.resolve(this.session);
     if (this.building && this.buildingKey === key) return this.building;
     this.buildingKey = key;
