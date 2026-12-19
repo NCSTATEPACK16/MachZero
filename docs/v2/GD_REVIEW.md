@@ -1,8 +1,17 @@
 # Ghost duels: review before the PR into `main` (written 2026-12-19)
 
 This is for the session that opens the ghost-duels PR. Ghost duels (IMPLEMENTATION §GD, branch `v2/ghost-duels`)
-are built and tested. A code review of the branch against `main` found three bugs to fix first (F1–F3). The rest of
-this file is a checklist for a thorough second look, the process, and the PR description to finish.
+are built and tested. A code review of the branch against `main` found three bugs (F1–F3).
+
+> **2026-12-19: F1–F3 are fixed** on the branch, each with its test written first (red, then green):
+> - F1 is d993199 (`GhostStore.test` "other tabs", 3 tests);
+> - F2 is dd45bfa (`duelShareNative.test`, 5 tests);
+> - F3 is 6d7867b (`sessionKey.test`, 3 tests; the key is now `app/sessionKey.ts`).
+>
+> Still open for the next session: F4 (the owner's question), the second look below, and the PR.
+
+The rest of this file is the bugs as found, a checklist for a thorough second look, the process, and the PR
+description to finish.
 
 **State when this was written:**
 - `v2/ghost-duels` is 6 GD commits ahead of `main` (6e6c848, #73 merged), plus this file. It is pushed; no PR is open.
@@ -21,7 +30,7 @@ this file is a checklist for a thorough second look, the process, and the PR des
   - No session ids, model names or attribution lines in commits or the PR body.
   - Run `npm run codebase` at the end. Never merge; never push to `main`.
 
-## Fix before the PR (each: a failing test first, then the fix, one commit)
+## Fix before the PR (each: a failing test first, then the fix, one commit). F1–F3 done 2026-12-19
 
 ### F1. A held version-1 connection sends ghost storage to memory for the session (important)
 `save/GhostStore.ts` `open()`: the database moved to version 2. If another tab or window still holds a version-1
@@ -137,7 +146,7 @@ on-demand. That is their call ("never edit a size budget"), so leave the script 
 ## Process
 
 1. Pull `v2/ghost-duels`, then `npm ci`.
-2. F1, F2, F3: one commit each, each with its failing test first.
+2. ~~F1, F2, F3: one commit each, each with its failing test first.~~ Done 2026-12-19.
 3. The fuzz test, plus any small fixes from the second look, each with its test. Put product questions in the PR, not
    in code.
 4. Run the full gate. If a smoke test fails under load, re-run it alone and report both runs; never loosen it.
@@ -149,9 +158,9 @@ on-demand. That is their call ("never edit a size budget"), so leave the script 
 
 **A prompt for that session:**
 
-> Read `docs/v2/GD_REVIEW.md` and do what it says: fix F1–F3 tests-first on `v2/ghost-duels` (one commit each), add
-> the fuzz test, go through the second-look checklist, run the full gate, then open the PR into `main` with the
-> appendix's description, filled in. Ask me the F4 size question and the product questions in your report.
+> Read `docs/v2/GD_REVIEW.md` and do what it says on `v2/ghost-duels` (F1–F3 are already fixed): add the fuzz test,
+> go through the second-look checklist, run the full gate, then open the PR into `main` with the appendix's
+> description, filled in. Ask me the F4 size question and the product questions in your report.
 
 ## Appendix: the PR description (finish the FILL IN lines)
 
@@ -222,7 +231,9 @@ Asked: "Build ghost duels", phase 1 of `docs/v2/PVP.md`. After a Time Trial, tap
   - Playwright drops files whose paths have non-ASCII characters, so the test reads the downloaded file back as bytes.
 
 ### Review fixes (GD_REVIEW.md)
-FILL IN: one line per finding fixed (F1–F3), with its test.
+- **F1:** an older build's tab holding the ghost database open no longer sends ghosts to memory for the whole session. The store waits for the upgrade, keeps ghosts in memory only meanwhile, then writes them. It also closes its own connection when a newer build needs the database. (`GhostStore.test`, "other tabs")
+- **F2:** a duel opened with the iOS app is imported once, and an old one never comes back after a reload: each URL is handled once, and the Inbox copy is deleted after reading. (`duelShareNative.test`)
+- **F3:** a new rival with the same total builds a new race, so its name shows. The session key is now a pure, tested function. (`sessionKey.test`)
 
 ### For the owner: two devices with this build
 - [ ] Finish a Time Trial and tap **CHALLENGE**. The share sheet opens; AirDrop the file to the other device.

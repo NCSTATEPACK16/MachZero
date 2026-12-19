@@ -4763,6 +4763,11 @@ AirDrop a duel to a second device, open it in MachZero, race it, and send one ba
   - `touch.spec.ts`: IMPORT DUEL, both dialogs and CHALLENGE are 44-point targets.
 - **Screenshots** (`shots/gd/`, 852 × 393): `import-dialog.jpg`, `trial-rows.jpg`, `race-rival.jpg` (VS VEGA on
   TARGET, the rival's tag), `results-duel.jpg` (the duel line and CHALLENGE), `refused.jpg`.
+- **Review fixes (2026-12-19, `GD_REVIEW.md`):**
+  - F1: `GhostStore` waits for an upgrade blocked by another tab (`BLOCKED_WAIT_MS`), keeps ghosts in memory only
+    meanwhile, writes them when the upgrade goes through, and closes on `versionchange`.
+  - F2: `listenForDuelFiles` handles each URL once and deletes the Inbox copy after reading it.
+  - F3: the session key is `app/sessionKey.ts` and includes the trial's rival.
 - **Not done:**
   - Pass-and-play (decision 8).
   - On the phone, IMPORT DUEL sits under the eight track rows, so it is a scroll away. "Open in MachZero" is the main
