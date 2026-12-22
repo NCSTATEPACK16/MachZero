@@ -49,11 +49,18 @@ const longestTaskSince = (page: Page, t: number) =>
 async function installPad(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const buttons = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));
-    const w = window as unknown as { __pad: { buttons: typeof buttons; polls: number } };
-    w.__pad = { buttons, polls: 0 };
+    const w = window as unknown as { __pad: { buttons: typeof buttons; polls: number; pulse: number[] } };
+    w.__pad = { buttons, polls: 0, pulse: buttons.map(() => -1) };
     Object.defineProperty(navigator, 'getGamepads', {
       value: () => {
         w.__pad.polls++;
+        // A pressed button reads pressed for at most its remaining polls, then released (pulse -1: not pressed by padPress). See helpers/pad.ts.
+        w.__pad.pulse.forEach((n, i) => {
+          if (n < 0) return;
+          buttons[i].pressed = n > 0;
+          buttons[i].value = n > 0 ? 1 : 0;
+          w.__pad.pulse[i] = n > 0 ? n - 1 : -1;
+        });
         return [{ connected: true, axes: [0, 0, 0, 0], buttons: w.__pad.buttons }];
       },
     });
@@ -61,24 +68,23 @@ async function installPad(page: Page): Promise<void> {
 }
 
 async function padPress(page: Page, index: number): Promise<void> {
-  const polls = () => page.evaluate(() => (window as unknown as { __pad: { polls: number } }).__pad.polls);
-  const set = (down: boolean) =>
-    page.evaluate(
-      ([i, d]) => {
-        const b = (window as unknown as { __pad: { buttons: { pressed: boolean; value: number }[] } }).__pad.buttons[i as number];
-        b.pressed = d as boolean;
-        b.value = d ? 1 : 0;
-      },
-      [index, down],
-    );
-  const wait = async () => {
-    const n = await polls();
-    await page.waitForFunction((n0) => (window as unknown as { __pad: { polls: number } }).__pad.polls >= n0 + 2, n, { timeout: 60_000 });
-  };
-  await set(true);
-  await wait();
-  await set(false);
-  await wait();
+  // Pressed for two of the game's polls, never more than 24 (0.2 s, under the 0.35 s menu repeat), then released for
+  // two. The mock counts the cap: helpers/pad.ts.
+  type Pulse = { __pad: { pulse: number[]; polls: number } };
+  await page.evaluate((i) => ((window as unknown as Pulse).__pad.pulse[i] = 24), index);
+  {
+    const n = await page.evaluate(() => (window as unknown as Pulse).__pad.polls);
+    await page.waitForFunction((n0) => (window as unknown as Pulse).__pad.polls >= n0 + 2, n, { timeout: 60_000 });
+  }
+  await page.evaluate((i) => {
+    const p = (window as unknown as Pulse).__pad.pulse;
+    if (p[i] > 0) p[i] = 0;
+  }, index);
+  await page.waitForFunction((i) => (window as unknown as Pulse).__pad.pulse[i] === -1, index, { timeout: 60_000 });
+  {
+    const n = await page.evaluate(() => (window as unknown as Pulse).__pad.polls);
+    await page.waitForFunction((n0) => (window as unknown as Pulse).__pad.polls >= n0 + 2, n, { timeout: 60_000 });
+  }
 }
 
 test('profiles, menus (keyboard + gamepad), live settings, race, pause → menu, persistence', async ({ page }) => {
