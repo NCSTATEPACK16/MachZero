@@ -40,4 +40,12 @@ describe('the race session key (GD_REVIEW F3)', () => {
     silver.trial!.hud.held = 'silver';
     expect(sessionKey(silver, 'p1', false)).not.toBe(a);
   });
+
+  it('the laps and a party run count (IMPLEMENTATION §DP.5): 1 and 3 laps on a track are different races', () => {
+    const a = sessionKey(trial('VEGA'), 'p1', false);
+    expect(sessionKey({ ...trial('VEGA'), laps: 1 }, 'p1', false)).not.toBe(sessionKey({ ...trial('VEGA'), laps: 3 }, 'p1', false));
+    const party = trial('VEGA');
+    party.trial!.hud.party = true;
+    expect(sessionKey(party, 'p1', false)).not.toBe(a);
+  });
 });

@@ -1713,6 +1713,10 @@ html.mz-touch .mz-hud[data-state='racing'] .mz-touch-layer {
 .mz-cb .mz-medal[data-medal='rival'] {
   background: #f0f0f0;
 }
+/* A party's first run (IMPLEMENTATION §DP.5): no ghost yet, SET THE TIME. */
+.mz-medal[data-medal='party'] {
+  background: #19f0ff;
+}
 /* The split: ▲ / ▼ carry the meaning; green and red (blue and orange in colour-blind mode) only add to it. */
 /* A child of the lap box (so it shares its slant), on its right. */
 .mz-split {

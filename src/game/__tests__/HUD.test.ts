@@ -236,6 +236,55 @@ describe('HUD (fake DOM smoke test)', () => {
     hud.dispose();
   });
 
+  it('a party run (IMPLEMENTATION §DP.5): the first run has no ghost and TARGET reads SET THE TIME; the leader races as the rival', () => {
+    const track = makeCircleTrack(500);
+    const bus = new EventBus<GameEvents>();
+    const ship = makeShip(0, true, 'steady');
+    placeShip(ship, track, 0.99, 0);
+    const actions: HudActions = { onStart: () => undefined, onRestart: () => undefined, onResume: () => undefined, onToggleMute: () => undefined };
+    const medalTimes = { gold: 93.6, silver: 97.3, bronze: 102.8 };
+    const r1 = new FakeEl('div');
+    const first = new HUD(r1 as unknown as HTMLElement, bus, track, actions, { showTitle: false, trial: { medalTimes, held: null, bestLaps: null, rival: null, party: true } });
+    const root1 = r1.children[0];
+    const target = root1.find('mz-target')!;
+    expect(target.find('mz-medal')!.textContent).toBe('SET THE TIME');
+    expect(target.find('mz-medal')!.dataset.medal).toBe('party');
+    expect(target.find('mz-num')!.textContent).toBe('');
+    first.dispose();
+    const r2 = new FakeEl('div');
+    const next = new HUD(r2 as unknown as HTMLElement, bus, track, actions, { showTitle: false, trial: { medalTimes, held: null, bestLaps: null, rival: { pilot: 'ORION', laps: [31.25] }, party: true } });
+    const root2 = r2.children[0];
+    expect(root2.find('mz-target')!.find('mz-medal')!.textContent).toBe('VS ORION');
+    expect(root2.find('mz-target')!.textContent).toContain('0:31.250');
+    next.dispose();
+  });
+
+  it('when the DEV tag and the rival tag would overlap, the rival tag sits above (IMPLEMENTATION §DP.2)', () => {
+    const track = makeCircleTrack(500);
+    const bus = new EventBus<GameEvents>();
+    const ship = makeShip(0, true, 'steady');
+    placeShip(ship, track, 0.99, 0);
+    const race = new RaceManager(track, [ship], bus);
+    const actions: HudActions = { onStart: () => undefined, onRestart: () => undefined, onResume: () => undefined, onToggleMute: () => undefined };
+    const root = new FakeEl('div');
+    const hud = new HUD(root as unknown as HTMLElement, bus, track, actions, { showTitle: false, trial: { medalTimes: { gold: 93.6, silver: 97.3, bronze: 102.8 }, held: null, bestLaps: null, rival: { pilot: 'VEGA', laps: [30, 31, 32] } } });
+    const tags = root.children[0].findAll('mz-ghost-tag') as unknown as (FakeEl & { hidden: boolean; offsetHeight: number })[];
+    // Laid out as on a 1000 × 600 window: DEV 40 px wide, VEGA 90 px, both 18 px tall.
+    tags[0].offsetWidth = 40;
+    tags[1].offsetWidth = 90;
+    tags[0].offsetHeight = 18;
+    tags[1].offsetHeight = 18;
+    race.start();
+    bus.emit('race:state', { state: 'racing', prev: 'countdown' });
+    const vh = (t: FakeEl) => Number(/,\s*([\d.-]+)vh/.exec(t.style.transform as string)![1]);
+    hud.update(race.snapshot(), 1 / 60, 0, [], { x: 0.5, y: 0.4, visible: true }, { x: 0.51, y: 0.41, visible: true });
+    expect(vh(tags[1])).toBeLessThan(vh(tags[0]));
+    // Apart: each where its ghost is.
+    hud.update(race.snapshot(), 1 / 60, 0, [], { x: 0.2, y: 0.4, visible: true }, { x: 0.8, y: 0.41, visible: true });
+    expect(vh(tags[1])).toBeCloseTo(41, 1);
+    hud.dispose();
+  });
+
   it('a trial with no rival has one tag, DEV', () => {
     const track = makeCircleTrack(500);
     const bus = new EventBus<GameEvents>();

@@ -36,6 +36,11 @@ export interface TrialHud {
    * rival, and the rival's name tag follows its ghost.
    */
   rival?: { pilot: string; laps: readonly number[] } | null;
+  /**
+   * A party run (IMPLEMENTATION §DP.5): the rival is the party's leader; with no leader yet (the first run) TARGET
+   * reads SET THE TIME and there are no splits.
+   */
+  party?: boolean;
 }
 
 type Tag = { readonly x: number; readonly y: number; readonly visible: boolean };
@@ -922,6 +927,12 @@ export class HUD implements IHUD {
       this.targetTime.set(formatTime(t.rival.laps.reduce((a, b) => a + b, 0)));
       return;
     }
+    if (t.party) {
+      this.targetMedal.textContent = 'SET THE TIME';
+      this.targetMedal.dataset.medal = 'party';
+      this.targetTime.set('');
+      return;
+    }
     const order: Medal[] = ['bronze', 'silver', 'gold'];
     const next = order[held ? order.indexOf(held) + 1 : 0];
     if (next) {
@@ -959,8 +970,8 @@ export class HUD implements IHUD {
    * guess from the font size.
    */
   private tagSize(): TagSize {
-    const w = window.innerWidth || 1;
-    const h = window.innerHeight || 1;
+    const w = (typeof window !== 'undefined' && window.innerWidth) || 1000;
+    const h = (typeof window !== 'undefined' && window.innerHeight) || 600;
     const c = this.tagSizeCache;
     if (c && c.w === w && c.h === h) return c.size;
     const dev = this.tagEl?.offsetWidth ?? 0;
