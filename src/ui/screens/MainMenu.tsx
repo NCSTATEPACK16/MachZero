@@ -83,7 +83,7 @@ export function MainMenu({ app }: { app: App }) {
           <MenuButton big={!cup} autofocus={!cup} icon={Icon.race} label="RACE" sub={`${app.raceLabel} · 3 LAPS · 7 RIVALS`} onClick={() => void app.startRace()} />
         )}
         {p && !cup ? <MenuButton icon={Icon.cup} label="GRAND PRIX" sub="Five races, every world, one cup" onClick={() => app.openGrandPrix()} /> : null}
-        {tour && !cup ? <MenuButton icon={Icon.trial} label="TIME TRIAL" sub="Solo against your ghost and the dev ghost, for medals" onClick={() => app.openTimeTrial()} /> : null}
+        {tour && !cup ? <MenuButton icon={Icon.trial} label="TIME TRIAL" sub="Ghosts and medals, a friend’s duel, or a party on one phone" onClick={() => app.openTimeTrial()} /> : null}
         {p ? (
           <MenuButton icon={Icon.garage} label="GARAGE" sub={`${chassisById(p.loadout.chassisId).name} · ${p.credits.toLocaleString('en-US')} CREDITS`} onClick={() => app.openGarage()} />
         ) : null}

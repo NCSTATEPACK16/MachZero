@@ -75,6 +75,12 @@ export function TimeTrial({ app }: { app: App }) {
     <Screen id="trial" title="TIME TRIAL" kicker={`SOLO · 3 LAPS · ${medals} OF ${worlds.length * 3} MEDALS`} onBack={dialog ? close : () => (app.route.value = { name: 'menu' })} backLabel={dialog ? 'CLOSE' : 'MENU'} wide>
       <div ref={ref} class="mzu-trial">
         <div class="mzu-trial-bar">
+          <button type="button" class="mzu-chip" data-party aria-label={app.party.value ? 'PARTY ON: back to the board' : 'PARTY: friends take turns on one phone'} onClick={() => app.openParty()}>
+            <svg class="mzu-chip-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.4c2.2.8 3.5 2.9 3.5 5.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            {app.party.value ? 'PARTY · ON' : 'PARTY'}
+          </button>
           <button type="button" class="mzu-chip" data-import-duel onClick={() => picker.current?.click()}>
             <svg class="mzu-chip-icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 15V3M7 10l5 5 5-5M5 14v6h14v-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
@@ -86,7 +92,7 @@ export function TimeTrial({ app }: { app: App }) {
               RIVALS · {rivalCount}
             </button>
           ) : null}
-          <span class="mzu-note dim">{rivalCount ? 'Race a friend’s ghost.' : 'Race a friend’s ghost: they tap CHALLENGE after a run and send you the file.'}</span>
+          <span class="mzu-note dim">{rivalCount ? 'Pass the phone round, or race a friend’s ghost.' : 'Pass the phone round, or race a friend’s ghost: they tap CHALLENGE after a run and send you the file.'}</span>
           {/* No type filter in the app: iOS greys out files it can't match to the declared duel type in some pickers. */}
           <input ref={picker} type="file" accept={isNativeApp() ? undefined : '.mzduel,application/x-machzero-duel'} hidden data-duel-picker onChange={(e) => void pick(e)} />
         </div>
@@ -313,6 +319,12 @@ function RivalsDialog({ app, worlds, tour, onClose }: { app: App; worlds: Return
             );
           })}
         </ul>
+        {/* The backdrop covers the header's CLOSE, so a touch needs its own. */}
+        <div class="mzu-actions">
+          <button type="button" class="mzu-chip" data-rivals-close onClick={onClose}>
+            CLOSE
+          </button>
+        </div>
       </div>
     </div>
   );

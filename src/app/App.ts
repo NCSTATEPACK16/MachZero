@@ -928,7 +928,9 @@ export class App {
   /** The player's assists in force: the profile's, plus touch's auto-accelerate (IMPLEMENTATION §M7a). */
   private playerAssists(): Assists {
     const p = this.menus ? this.activeProfile.value : null;
-    return effectiveAssists(p?.assists ?? NO_ASSISTS, this.inputDevice.value, this.settings.touch.value);
+    const a = effectiveAssists(p?.assists ?? NO_ASSISTS, this.inputDevice.value, this.settings.touch.value);
+    // A 1-lap party run (DP.5) never reaches lap 2, where the boost usually opens: it is open from the start.
+    return this.trial?.party?.laps === 1 ? { ...a, earlyBoost: true } : a;
   }
 
   /** Garage turntable: draw `loadout` into `el`, or stop with null. */

@@ -329,8 +329,41 @@ test('Time Trial by touch (IMPLEMENTATION §M8b): the screen, its toggles and th
   expect(await tooSmall(page), 'rivals, remove?').toEqual([]);
   await page.locator('[data-rival-no]').tap();
   expect(await tooSmall(page), 'rivals').toEqual([]);
+  // The backdrop covers the header: the dialog closes by its own CLOSE.
+  await page.locator('[data-rivals-close]').tap();
+  await expect(page.locator('[data-rivals-dialog]')).toHaveCount(0);
+  await page.locator('[data-rivals]').tap();
   await page.locator('[data-rival-race]').tap();
   await expect.poll(() => raceState(page), { timeout: 90_000 }).toMatch(/countdown|racing/);
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+test('Party by touch (IMPLEMENTATION §DP.5): the setup, the board and a run, all 44-point targets', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/?debug=1&quality=low');
+  await expect(screen(page)).toHaveAttribute('data-screen', 'create', { timeout: 60_000 });
+  await page.locator('input[type=text]').fill('HOST');
+  await page.getByRole('radio', { name: /I'VE RACED BEFORE/ }).tap();
+  await page.getByRole('button', { name: "LET'S RACE" }).tap();
+  await expect(screen(page)).toHaveAttribute('data-screen', 'menu');
+  await page.getByRole('button', { name: /^TIME TRIAL/ }).tap();
+  await page.locator('[data-party]').tap();
+  await expect(screen(page)).toHaveAttribute('data-screen', 'party-setup');
+  await page.locator('[data-add-driver]').tap();
+  await expect(page.locator('[data-driver-name]')).toHaveCount(3);
+  expect(await tooSmall(page), 'party setup').toEqual([]);
+  await page.locator('[data-driver="1"] [data-driver-roll]').tap();
+  await page.getByRole('radio', { name: '3 LAPS' }).tap();
+  await page.getByRole('radio', { name: '1 LAP' }).tap();
+  await page.locator('[data-party-start]').tap();
+  await expect(screen(page)).toHaveAttribute('data-screen', 'party');
+  expect(await tooSmall(page), 'party board').toEqual([]);
+  await page.locator('[data-party-go]').tap();
+  await expect.poll(() => raceState(page), { timeout: 90_000 }).toMatch(/countdown|racing/);
+  await page.evaluate(() => (window as unknown as { __machzero: { simulate(s: number): Promise<void> } }).__machzero.simulate(300));
+  await expect(screen(page)).toHaveAttribute('data-screen', 'party', { timeout: 30_000 });
+  await expect(page.locator('[data-party-line]')).toContainText('HOST');
+  expect(await tooSmall(page), 'party board after a run').toEqual([]);
   expect(errors, errors.join('\n')).toEqual([]);
 });
 

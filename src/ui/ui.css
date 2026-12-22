@@ -2338,3 +2338,158 @@ html.mz-pad .mzu-trial-row:focus {
   min-height: 44px;
   min-width: 44px;
 }
+
+/* Party mode (IMPLEMENTATION §DP.5): the setup and the board. */
+.mzu-party {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9em;
+}
+.mzu-party-drivers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(19em, 1fr));
+  gap: 0.45em 0.8em;
+}
+.mzu-party-drivers li {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+.mzu-party-num {
+  flex: none;
+  width: 1.4em;
+  font-weight: 900;
+  font-style: italic;
+  color: var(--cyan);
+  text-align: right;
+}
+.mzu-party-drivers input[type='text'] {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 1.15em;
+}
+.mzu-party-drivers .mzu-chip {
+  flex: none;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 0.35em;
+}
+.mzu-party-add,
+.mzu-party-worlds .mzu-chip {
+  flex: none;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 0.8em;
+}
+.mzu-party-add {
+  align-self: flex-start;
+}
+.mzu-party-worlds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em;
+}
+.mzu-party-worlds .mzu-chip.on {
+  border-color: var(--w-to, var(--cyan));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--w-from, #19f0ff) 45%, transparent), color-mix(in srgb, var(--w-to, #19f0ff) 45%, transparent));
+}
+.mzu-party .mzu-seg .mzu-seg-opts button {
+  min-height: 44px;
+}
+.mzu-party-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 1.2em;
+  align-items: start;
+}
+.mzu-party-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+}
+.mzu-party-line {
+  margin: 0;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #ff4fd8;
+}
+.mzu-party-round {
+  margin: 0;
+  font-weight: 800;
+  color: var(--amber);
+}
+.mzu-party-up {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15em;
+  margin: 0;
+  padding: 0.6em 0.8em;
+  border: 1px solid rgba(25, 240, 255, 0.45);
+  background: rgba(25, 240, 255, 0.08);
+}
+.mzu-party-up-name {
+  font-size: 2em;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.06em;
+  overflow-wrap: anywhere;
+}
+.mzu-party-side .mzu-actions .mzu-chip {
+  min-height: 44px;
+}
+.mzu-party-standings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25em;
+}
+.mzu-party-standings li {
+  display: grid;
+  grid-template-columns: 1.6em minmax(0, 1fr) auto 5.5em;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.35em 0.6em;
+  background: rgba(255, 255, 255, 0.04);
+  border-left: 3px solid transparent;
+}
+.mzu-party-standings li[data-up] {
+  border-left-color: var(--cyan);
+  background: rgba(25, 240, 255, 0.1);
+}
+.mzu-party-pos {
+  font-weight: 900;
+  font-style: italic;
+  text-align: center;
+}
+.mzu-party-name {
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mzu-party-standings .mzu-num {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+.mzu-party-gap {
+  text-align: right;
+  color: rgba(244, 247, 255, 0.6);
+}
+@media (max-width: 860px), (max-height: 500px) {
+  .mzu-party-board {
+    gap: 0.8em;
+  }
+  .mzu-party-up-name {
+    font-size: 1.5em;
+  }
+  .mzu-party-drivers {
+    grid-template-columns: repeat(auto-fill, minmax(18em, 1fr));
+  }
+}
