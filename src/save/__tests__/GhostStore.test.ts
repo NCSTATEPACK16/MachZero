@@ -160,6 +160,26 @@ describe('GhostStore rivals (IMPLEMENTATION §GD.3)', () => {
     expect(await new GhostStore(idb).rivals()).toEqual({});
   });
 
+  it('deleteRival removes one track\'s rival, for good (a reload does not bring it back); the others stay (IMPLEMENTATION §DP.3)', async () => {
+    const idb = new IDBFactory();
+    const s = new GhostStore(idb);
+    await s.putRival(duel(95));
+    await s.putRival(duel(80, 'cryo-station', 'ORION'));
+    await s.deleteRival('neon-bay');
+    expect(await s.getRival('neon-bay')).toBeNull();
+    expect(Object.keys(await s.rivals())).toEqual(['cryo-station']);
+    expect(await new GhostStore(idb).getRival('neon-bay')).toBeNull();
+    await expect(s.deleteRival('jade-ruins')).resolves.toBeUndefined();
+  });
+
+  it('deleteRival also clears a rival kept in memory (no IndexedDB, or after a failed write)', async () => {
+    const s = new GhostStore(null);
+    await s.putRival(duel(95));
+    await s.deleteRival('neon-bay');
+    expect(await s.getRival('neon-bay')).toBeNull();
+    expect(await s.rivals()).toEqual({});
+  });
+
   it('without IndexedDB rivals live in memory', async () => {
     const s = new GhostStore(null);
     await s.putRival(duel(95));

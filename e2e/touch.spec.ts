@@ -320,7 +320,16 @@ test('Time Trial by touch (IMPLEMENTATION §M8b): the screen, its toggles and th
   await page.locator('[data-duel-picker]').setInputFiles({ name: 'mine.mzduel', mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
   await expect(page.locator('[data-duel-dialog="imported"]')).toBeVisible();
   expect(await tooSmall(page), 'duel imported').toEqual([]);
-  await page.locator('[data-duel-race]').tap();
+  // RIVALS (IMPLEMENTATION §DP.3): its rows, REMOVE's question and RACE are 44-point targets.
+  await page.locator('[data-duel-later]').tap();
+  await page.locator('[data-rivals]').tap();
+  await expect(page.locator('[data-rivals-dialog]')).toBeVisible();
+  await page.locator('[data-rival-remove]').tap();
+  await expect(page.locator('[data-rival-yes]')).toBeVisible();
+  expect(await tooSmall(page), 'rivals, remove?').toEqual([]);
+  await page.locator('[data-rival-no]').tap();
+  expect(await tooSmall(page), 'rivals').toEqual([]);
+  await page.locator('[data-rival-race]').tap();
   await expect.poll(() => raceState(page), { timeout: 90_000 }).toMatch(/countdown|racing/);
   expect(errors, errors.join('\n')).toEqual([]);
 });

@@ -2018,19 +2018,6 @@ html.mz-pad .mzu-trial-row:focus {
   grid-template-columns: 1fr 1fr;
   gap: 0.5em;
 }
-.mzu-trial-import {
-  display: flex;
-  align-items: center;
-  gap: 0.8em;
-  padding: 0 0.4em;
-}
-.mzu-trial-import .mzu-chip {
-  flex: none;
-  min-height: 44px;
-}
-.mzu-trial-import .mzu-note {
-  margin: 0;
-}
 /* The import dialog's line: the world, the ship, the time. */
 .mzu-duel {
   border-color: #ff4fd8;
@@ -2280,4 +2267,74 @@ html.mz-pad .mzu-trial-row:focus {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4em;
+}
+
+/* Duels and Party (IMPLEMENTATION §DP.4): PARTY, IMPORT DUEL and RIVALS above the track list. */
+.mzu-trial-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em 0.8em;
+  padding: 0 0.4em;
+}
+.mzu-trial-bar .mzu-chip {
+  flex: none;
+  min-height: 44px;
+}
+.mzu-trial-bar .mzu-note {
+  margin: 0;
+  flex: 1 1 12em;
+}
+/* RIVALS (§DP.3): one row per rival, RACE and REMOVE. */
+.mzu-rivals {
+  width: min(34em, calc(100% - 2em));
+  max-height: calc(100% - 2em);
+  overflow-y: auto;
+}
+.mzu-rivals-list {
+  list-style: none;
+  margin: 0.4em 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4em;
+}
+.mzu-rivals-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.4em 0.8em;
+  padding: 0.3em 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.mzu-rivals-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.mzu-rivals-pilot {
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+.mzu-rivals-who .dim {
+  font-size: 0.8em;
+}
+.mzu-rivals-list .mzu-num {
+  color: #ff4fd8;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+.mzu-rivals-act,
+.mzu-rivals-ask {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+.mzu-rivals-ask > span {
+  font-weight: 800;
+  font-size: 0.85em;
+}
+.mzu-rivals-list .mzu-chip {
+  min-height: 44px;
+  min-width: 44px;
 }

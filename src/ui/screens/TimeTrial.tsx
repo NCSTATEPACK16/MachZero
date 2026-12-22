@@ -5,8 +5,11 @@
  *
  * Ghost duels (IMPLEMENTATION §GD.7): each row shows its rival; IMPORT DUEL picks a duel file; a dialog says what
  * was imported (RACE NOW / LATER) or why a file was refused.
+ *
+ * Duels and Party (IMPLEMENTATION §DP.3–5): a bar above the list holds PARTY, IMPORT DUEL and RIVALS; RIVALS opens a
+ * dialog to race or remove each rival.
  */
-import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { App } from '../../app/App';
 import { formatTime } from '../../core/math';
 import { DEV_TIMES } from '../../content/devTimes';
@@ -42,19 +45,26 @@ export function TimeTrial({ app }: { app: App }) {
   const ghosts = app.settings.ghosts.value;
   const rivals = app.rivals.value;
   const notice = app.duelNotice.value;
+  const [listing, setListing] = useState(false);
+  const rivalCount = Object.keys(rivals).length;
+  const showRivals = listing && rivalCount > 0 && !notice;
+  const dialog = notice !== null || showRivals;
   useLayoutEffect(() => {
     if (ref.current && !notice) focusFirst(ref.current);
   }, []);
-  // The list and the toggles are inert under the dialog, so the pad and the keys stay in it; the header's back
+  // The bar, the list and the toggles are inert under a dialog, so the pad and the keys stay in it; the header's back
   // button (CLOSE while it is up) and Ⓑ close it.
   useEffect(() => {
-    const parts = ref.current ? [...ref.current.querySelectorAll<HTMLElement>('.mzu-trial-list, .mzu-trial-toggles')] : [];
+    const parts = ref.current ? [...ref.current.querySelectorAll<HTMLElement>('.mzu-trial-bar, .mzu-trial-list, .mzu-trial-toggles')] : [];
     // The attribute, not the property: iOS 15.0–15.3 has no `inert` property (DP.1), and `nav` reads the attribute.
-    for (const el of parts) el.toggleAttribute('inert', notice !== null);
-    if (!notice && ref.current) focusFirst(ref.current);
-  }, [notice]);
+    for (const el of parts) el.toggleAttribute('inert', dialog);
+    if (!dialog && ref.current) focusFirst(ref.current);
+  }, [dialog]);
   const medals = worlds.reduce((n, w) => n + (p?.records[w.trackId]?.medal ? MEDALS.indexOf(p.records[w.trackId].medal!) + 1 : 0), 0);
-  const close = () => (app.duelNotice.value = null);
+  const close = () => {
+    app.duelNotice.value = null;
+    setListing(false);
+  };
   const pick = async (e: Event) => {
     const input = e.currentTarget as HTMLInputElement;
     const f = input.files?.[0];
@@ -62,8 +72,24 @@ export function TimeTrial({ app }: { app: App }) {
     if (f) void app.receiveDuel(await readPickedFile(f));
   };
   return (
-    <Screen id="trial" title="TIME TRIAL" kicker={`SOLO · 3 LAPS · ${medals} OF ${worlds.length * 3} MEDALS`} onBack={notice ? close : () => (app.route.value = { name: 'menu' })} backLabel={notice ? 'CLOSE' : 'MENU'} wide>
+    <Screen id="trial" title="TIME TRIAL" kicker={`SOLO · 3 LAPS · ${medals} OF ${worlds.length * 3} MEDALS`} onBack={dialog ? close : () => (app.route.value = { name: 'menu' })} backLabel={dialog ? 'CLOSE' : 'MENU'} wide>
       <div ref={ref} class="mzu-trial">
+        <div class="mzu-trial-bar">
+          <button type="button" class="mzu-chip" data-import-duel onClick={() => picker.current?.click()}>
+            <svg class="mzu-chip-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 15V3M7 10l5 5 5-5M5 14v6h14v-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            IMPORT DUEL
+          </button>
+          {rivalCount ? (
+            <button type="button" class="mzu-chip" data-rivals onClick={() => setListing(true)}>
+              RIVALS · {rivalCount}
+            </button>
+          ) : null}
+          <span class="mzu-note dim">{rivalCount ? 'Race a friend’s ghost.' : 'Race a friend’s ghost: they tap CHALLENGE after a run and send you the file.'}</span>
+          {/* No type filter in the app: iOS greys out files it can't match to the declared duel type in some pickers. */}
+          <input ref={picker} type="file" accept={isNativeApp() ? undefined : '.mzduel,application/x-machzero-duel'} hidden data-duel-picker onChange={(e) => void pick(e)} />
+        </div>
         <ul class="mzu-trial-list" aria-label="Tracks">
           {worlds.map((w) => {
             const open = worldUnlocked(tour, w.id, worlds);
@@ -139,20 +165,10 @@ export function TimeTrial({ app }: { app: App }) {
           <Toggle label="MY BEST GHOST" hint="Your fastest run on the track" value={ghosts.best} onChange={(v) => (app.settings.ghosts.value = { ...ghosts, best: v })} />
           <Toggle label="DEV GHOST" hint="The gold-medal pace setter" value={ghosts.dev} onChange={(v) => (app.settings.ghosts.value = { ...ghosts, dev: v })} />
           <Toggle label="RIVAL GHOST" hint="A friend's ghost you imported" value={ghosts.rival} onChange={(v) => (app.settings.ghosts.value = { ...ghosts, rival: v })} />
-          <div class="mzu-trial-import">
-            <button type="button" class="mzu-chip" data-import-duel onClick={() => picker.current?.click()}>
-              <svg class="mzu-chip-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 15V3M7 10l5 5 5-5M5 14v6h14v-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-              IMPORT DUEL
-            </button>
-            <span class="mzu-note dim">Race a friend's ghost: they tap CHALLENGE after a run and send you the file.</span>
-            {/* No type filter in the app: iOS greys out files it can't match to the declared duel type in some pickers. */}
-            <input ref={picker} type="file" accept={isNativeApp() ? undefined : '.mzduel,application/x-machzero-duel'} hidden data-duel-picker onChange={(e) => void pick(e)} />
-          </div>
         </div>
       </div>
       {notice ? <DuelDialog app={app} notice={notice} worlds={worlds} tour={tour} onClose={close} /> : null}
+      {showRivals ? <RivalsDialog app={app} worlds={worlds} tour={tour} onClose={close} /> : null}
     </Screen>
   );
 }
@@ -218,6 +234,85 @@ function DuelDialog({ app, notice, worlds, tour, onClose }: { app: App; notice: 
             {open ? 'LATER' : 'OK'}
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** RIVALS (IMPLEMENTATION §DP.3): each rival held on this phone, with RACE and REMOVE (asked once). */
+function RivalsDialog({ app, worlds, tour, onClose }: { app: App; worlds: ReturnType<typeof tourWorlds>; tour: ReturnType<typeof emptyTour>; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [asking, setAsking] = useState<string | null>(null);
+  const rivals = app.rivals.value;
+  // In track order; a rival on a world not in this build is still listed, so it can be removed.
+  const rows = Object.values(rivals).sort((a, b) => (worlds.find((w) => w.trackId === a.trackId)?.order ?? 99) - (worlds.find((w) => w.trackId === b.trackId)?.order ?? 99));
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>(asking ? '[data-rival-no]' : 'button')?.focus();
+  }, [asking, rows.length]);
+  return (
+    <div class="mzu-dialog-wrap">
+      <div ref={ref} class="mzu-dialog mzu-duel mzu-rivals" role="dialog" aria-modal="true" aria-labelledby="mzu-rivals-title" data-rivals-dialog>
+        <div class="mzu-kicker">ON THIS PHONE</div>
+        <h2 id="mzu-rivals-title" class="mzu-dialog-title">
+          RIVALS
+        </h2>
+        <ul class="mzu-rivals-list">
+          {rows.map((c) => {
+            const w = worlds.find((x) => x.trackId === c.trackId);
+            const open = w ? worldUnlocked(tour, w.id, worlds) : false;
+            return (
+              <li key={c.trackId} data-rival-row={c.trackId}>
+                <span class="mzu-rivals-who">
+                  <span class="mzu-rivals-pilot">{c.pilot}</span>
+                  <span class="dim">
+                    {w?.name ?? c.trackId} · {chassisById(c.chassisId).name}
+                  </span>
+                </span>
+                <span class="mzu-num">{formatTime(c.totalTime)}</span>
+                {asking === c.trackId ? (
+                  <span class="mzu-rivals-ask" role="group" aria-label={`Remove ${c.pilot}?`}>
+                    <span>REMOVE {c.pilot}?</span>
+                    <button
+                      type="button"
+                      class="mzu-chip"
+                      data-rival-yes
+                      onClick={() => {
+                        setAsking(null);
+                        void app.removeRival(c.trackId);
+                      }}
+                    >
+                      YES
+                    </button>
+                    <button type="button" class="mzu-chip" data-rival-no onClick={() => setAsking(null)}>
+                      NO
+                    </button>
+                  </span>
+                ) : (
+                  <span class="mzu-rivals-act">
+                    {open && w ? (
+                      <button
+                        type="button"
+                        class="mzu-chip go"
+                        data-rival-race
+                        onClick={() => {
+                          onClose();
+                          void app.startTrial(w.id);
+                        }}
+                      >
+                        RACE
+                      </button>
+                    ) : (
+                      <span class="mzu-note dim">{w ? 'LOCKED' : 'NOT IN THIS GAME'}</span>
+                    )}
+                    <button type="button" class="mzu-chip" data-rival-remove aria-label={`Remove ${c.pilot}'s duel on ${w?.name ?? c.trackId}`} onClick={() => setAsking(c.trackId)}>
+                      REMOVE
+                    </button>
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       </div>
     </div>
   );

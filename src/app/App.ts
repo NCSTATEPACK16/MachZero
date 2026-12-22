@@ -483,6 +483,12 @@ export class App {
     else this.toast("That duel couldn't be imported: see TIME TRIAL.", 'warn', 5);
   }
 
+  /** REMOVE in the RIVALS dialog (IMPLEMENTATION §DP.3): forget `trackId`'s rival on this phone. */
+  async removeRival(trackId: string): Promise<void> {
+    await this.ghostStore.deleteRival(trackId);
+    await this.refreshRivals();
+  }
+
   /** CHALLENGE (IMPLEMENTATION §GD.6): send the active profile's best ghost on `trackId`. */
   async challenge(trackId: string): Promise<ShareOutcome> {
     const file = await this.duelFile(trackId);

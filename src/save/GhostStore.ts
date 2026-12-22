@@ -243,6 +243,20 @@ export class GhostStore {
     this.memoryRivals.set(k, buf);
   }
 
+  /** Remove `trackId`'s rival (REMOVE in the RIVALS dialog, IMPLEMENTATION §DP.3), from the database and memory. */
+  async deleteRival(trackId: string): Promise<void> {
+    this.memoryRivals.delete(trackId);
+    const db = this.failed ? null : await this.open();
+    if (!db || this.failed) return;
+    try {
+      const tx = db.transaction(RIVALS, 'readwrite');
+      tx.objectStore(RIVALS).delete(trackId);
+      await done(tx);
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
   /** Every track's rival card (for the Time Trial rows). */
   async rivals(): Promise<Record<string, DuelCard>> {
     const out: Record<string, DuelCard> = {};

@@ -19,6 +19,7 @@ interface Debug {
   importDuel(bytes: number[]): Promise<{ ok: true; card: Card } | { ok: false; reason: string }>;
   app: {
     createProfile(name: string, badge: number, preset: string): void;
+    quitToMenu(): void;
     lastResult: { value: { mode: string; trial?: { total: number | null; rival: { pilot: string; total: number } | null } } | null };
   };
 }
@@ -228,5 +229,50 @@ test('the duel dialog holds the keys and the pad in a browser without the inert 
   await page.keyboard.press('Escape');
   await expect(refused).toHaveCount(0);
   await expect(page.locator('.mzu-trial-list')).not.toHaveAttribute('inert', /.*/);
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+test('RIVALS lists the rivals on this phone; REMOVE asks once and forgets one; RACE races it (IMPLEMENTATION §DP.3–4)', async ({ page }) => {
+  const errors = collectErrors(page);
+  await newProfile(page, 'VEGA');
+  await trialRun(page);
+  // VEGA's own run, imported back: a rival on this phone.
+  expect(await dbg(page, (d) => d.duelFile('neon-bay').then((f) => d.importDuel(f!.bytes)).then((r) => r.ok))).toBe(true);
+  await page.locator('[data-res-trial]').click();
+  await expect(screen(page)).toHaveAttribute('data-screen', 'trial');
+  // The bar sits above the track list, so IMPORT DUEL is in view without a scroll.
+  const bar = await page.locator('.mzu-trial-bar').boundingBox();
+  const list = await page.locator('.mzu-trial-list').boundingBox();
+  expect(bar!.y).toBeLessThan(list!.y);
+  await expect(page.locator('[data-rivals]')).toHaveText(/RIVALS · 1/);
+  await page.locator('[data-rivals]').click();
+  const dialog = page.locator('[data-rivals-dialog]');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('[data-rival-row="neon-bay"]')).toContainText('VEGA');
+  await expect(page.locator('.mzu-trial-list')).toHaveAttribute('inert', '');
+  // REMOVE asks; NO keeps it.
+  await dialog.locator('[data-rival-remove]').click();
+  await expect(dialog).toContainText('REMOVE VEGA?');
+  await expect(dialog.locator('[data-rival-no]')).toBeFocused();
+  await dialog.locator('[data-rival-no]').click();
+  await expect(dialog.locator('[data-rival-row]')).toHaveCount(1);
+  // RACE starts the duel.
+  await dialog.locator('[data-rival-race]').click();
+  await expect.poll(() => dbg(page, (d) => d.race?.state), { timeout: 90_000 }).toMatch(/countdown|racing/);
+  expect(await dbg(page, (d) => d.ghosts().map((g) => g.kind))).toContain('rival');
+  await page.evaluate(() => (window as unknown as { __machzero: Debug }).__machzero.app.quitToMenu());
+  await expect(screen(page)).toHaveAttribute('data-screen', 'trial');
+  // YES forgets it: the row's rival line, the RIVALS chip and the dialog go; a reload does not bring it back.
+  await page.locator('[data-rivals]').click();
+  await dialog.locator('[data-rival-remove]').click();
+  await dialog.locator('[data-rival-yes]').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('[data-rivals]')).toHaveCount(0);
+  await expect(page.locator('.mzu-trial-rival')).toHaveCount(0);
+  await expect(page.locator('.mzu-trial-list')).not.toHaveAttribute('inert', /.*/);
+  await page.reload();
+  await expect(screen(page)).toHaveAttribute('data-screen', 'menu', { timeout: 60_000 });
+  await page.getByRole('button', { name: /^TIME TRIAL/ }).click();
+  await expect(page.locator('.mzu-trial-rival')).toHaveCount(0);
   expect(errors, errors.join('\n')).toEqual([]);
 });
