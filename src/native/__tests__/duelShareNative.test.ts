@@ -33,10 +33,25 @@ vi.mock('@capacitor/filesystem', () => ({
     deleteFile: vi.fn(async ({ path }: { path: string }) => {
       files.delete(path);
     }),
+    // The Cache folder, as `cache:<path>` keys.
+    writeFile: vi.fn(async ({ path, data, directory, recursive }: { path: string; data: string; directory: string; recursive?: boolean }) => {
+      if (path.includes('/') && !recursive) throw new Error('Parent folder does not exist.');
+      files.set(`${directory}:${path}`, Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
+      return { uri: `file:///cache/${path}` };
+    }),
+    rmdir: vi.fn(async ({ path, directory }: { path: string; directory: string }) => {
+      const pre = `${directory}:${path}/`;
+      const had = [...files.keys()].filter((k) => k.startsWith(pre));
+      if (!had.length) throw new Error('Folder does not exist.');
+      for (const k of had) files.delete(k);
+    }),
   },
+  Directory: { Cache: 'CACHE' },
 }));
+vi.mock('@capacitor/share', () => ({ Share: { share: vi.fn(async () => ({ activityType: 'airdrop' })) } }));
 
-const { listenForDuelFiles } = await import('../duelShare');
+const { listenForDuelFiles, shareDuel } = await import('../duelShare');
+const { Share } = await import('@capacitor/share');
 const { Filesystem } = await import('@capacitor/filesystem');
 
 const INBOX = 'file:///var/mobile/Containers/Data/Application/X/Documents/Inbox/';
@@ -106,5 +121,22 @@ describe('duel files opened with the iOS app (GD_REVIEW F2)', () => {
     await settle();
     expect(got).toEqual([]);
     expect(files.has(url)).toBe(true);
+  });
+});
+
+describe('sending a duel from the iOS app (IMPLEMENTATION §DP.1)', () => {
+  const card = { pilot: 'VEGA', badge: 1, chassisId: 'titan', livery: { primary: 1, secondary: 2, glow: 3 }, trackId: 'neon-bay', totalTime: 83.45, lapTimes: [27, 28, 28.45], app: '1.2.0' };
+
+  it('writes the file under Cache/duels and shares it', async () => {
+    const out = await shareDuel({ name: 'neon-bay-VEGA-1m23s45.mzduel', bytes: new Uint8Array([9, 8]).buffer, card }, 'NEON BAY');
+    expect(out).toBe('shared');
+    expect([...files.keys()]).toEqual(['CACHE:duels/neon-bay-VEGA-1m23s45.mzduel']);
+    expect(Share.share).toHaveBeenCalledWith(expect.objectContaining({ files: ['file:///cache/duels/neon-bay-VEGA-1m23s45.mzduel'] }));
+  });
+
+  it('empties the folder before the next share, so old duel files do not pile up in the cache', async () => {
+    await shareDuel({ name: 'a.mzduel', bytes: new Uint8Array([1]).buffer, card }, 'NEON BAY');
+    await shareDuel({ name: 'b.mzduel', bytes: new Uint8Array([2]).buffer, card }, 'NEON BAY');
+    expect([...files.keys()]).toEqual(['CACHE:duels/b.mzduel']);
   });
 });

@@ -134,7 +134,9 @@ export function decodeDuel(buf: ArrayBuffer): DuelResult {
   if (typeof trackId !== 'string' || typeof chassisId !== 'string' || !num(totalTime) || !Array.isArray(lapTimes) || !lapTimes.every(num)) return no('damaged');
   const ghost = decodeGhost(buf.slice(HEAD + len));
   if (!ghost) return no('damaged');
-  if (!ghost.size.every((s) => s >= 0 && s <= MAX_BOX)) return no('damaged');
+  // The box is at most 5 km a side and sits within 5 km of the origin (the tracks span ±1.7 km): a far `min` would
+  // play back as positions past float32's range (DP.1, found by the fuzz test).
+  if (!ghost.size.every((s, a) => s >= 0 && s <= MAX_BOX && Math.abs(ghost.min[a]) <= MAX_BOX && Math.abs(ghost.min[a] + s) <= MAX_BOX)) return no('damaged');
   if (!Object.prototype.hasOwnProperty.call(TRACK_DEFS, trackId) || !Object.prototype.hasOwnProperty.call(TRACK_DEFS, ghost.trackId)) return no('unknownTrack');
   if (!CHASSIS.some((c) => c.id === chassisId) || !CHASSIS.some((c) => c.id === ghost.chassisId)) return no('unknownChassis');
   const laps = lapTimes as number[];

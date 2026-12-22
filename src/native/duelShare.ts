@@ -13,6 +13,9 @@ import { Capacitor } from '@capacitor/core';
 import { formatTime } from '../core/math';
 import { DUEL_EXT, DUEL_MAX_BYTES, DUEL_MIME, type DuelCard } from '../game/ghost/duel';
 
+/** The Cache sub-folder the share sheet's file is written to. */
+const SHARE_DIR = 'duels';
+
 export type ShareOutcome = 'shared' | 'downloaded' | 'cancelled' | 'failed';
 
 /** "Beat my 1:23.450 on NEON BAY in MachZero". */
@@ -44,7 +47,10 @@ export async function shareDuel(file: { name: string; bytes: ArrayBuffer; card: 
   if (Capacitor.isNativePlatform()) {
     try {
       const [{ Filesystem, Directory }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')]);
-      const { uri } = await Filesystem.writeFile({ path: file.name, data: toBase64(new Uint8Array(file.bytes)), directory: Directory.Cache });
+      // One folder for sent duels, emptied before each share: the last file stays until then, since AirDrop may still
+      // be reading it when the sheet closes (IMPLEMENTATION §DP.1).
+      await Filesystem.rmdir({ path: SHARE_DIR, directory: Directory.Cache, recursive: true }).catch(() => undefined);
+      const { uri } = await Filesystem.writeFile({ path: `${SHARE_DIR}/${file.name}`, data: toBase64(new Uint8Array(file.bytes)), directory: Directory.Cache, recursive: true });
       await Share.share({ title: 'MachZero duel', text, files: [uri], dialogTitle: 'Send your ghost' });
       return 'shared';
     } catch (e) {

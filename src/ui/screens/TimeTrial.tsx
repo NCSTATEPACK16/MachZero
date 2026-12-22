@@ -49,7 +49,8 @@ export function TimeTrial({ app }: { app: App }) {
   // button (CLOSE while it is up) and Ⓑ close it.
   useEffect(() => {
     const parts = ref.current ? [...ref.current.querySelectorAll<HTMLElement>('.mzu-trial-list, .mzu-trial-toggles')] : [];
-    for (const el of parts) el.inert = notice !== null;
+    // The attribute, not the property: iOS 15.0–15.3 has no `inert` property (DP.1), and `nav` reads the attribute.
+    for (const el of parts) el.toggleAttribute('inert', notice !== null);
     if (!notice && ref.current) focusFirst(ref.current);
   }, [notice]);
   const medals = worlds.reduce((n, w) => n + (p?.records[w.trackId]?.medal ? MEDALS.indexOf(p.records[w.trackId].medal!) + 1 : 0), 0);

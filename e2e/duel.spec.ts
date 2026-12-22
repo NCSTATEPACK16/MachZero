@@ -206,3 +206,27 @@ test('a duel on a locked world is kept, and its dialog says what opens it (IMPLE
   await expect(page.locator('[data-trial-world="cryo-station"] .mzu-trial-rival')).toContainText('VS VEGA');
   expect(errors, errors.join('\n')).toEqual([]);
 });
+
+test('the duel dialog holds the keys and the pad in a browser without the inert property, as on iOS 15.0–15.3 (IMPLEMENTATION §DP.1)', async ({ page }) => {
+  const errors = collectErrors(page);
+  // iOS before 15.4 has no `inert` property: setting it only adds a JS field, and nothing is inert.
+  await page.addInitScript(() => {
+    delete (HTMLElement.prototype as { inert?: boolean }).inert;
+  });
+  await newProfile(page, 'VEGA');
+  await page.getByRole('button', { name: /^TIME TRIAL/ }).click();
+  await expect(screen(page)).toHaveAttribute('data-screen', 'trial');
+  await page.locator('[data-duel-picker]').setInputFiles({ name: 'notes.mzduel', mimeType: 'application/octet-stream', buffer: Buffer.from('not a duel at all') });
+  const refused = page.locator('[data-duel-dialog="refused"]');
+  await expect(refused).toBeVisible();
+  await expect(page.locator('.mzu-trial-list')).toHaveAttribute('inert', '');
+  // The keys move only among the dialog and the header's CLOSE.
+  for (const key of ['ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'ArrowDown']) {
+    await page.keyboard.press(key);
+    expect(await page.evaluate(() => !!document.activeElement?.closest('.mzu-trial-list, .mzu-trial-toggles, .mzu-trial-bar'))).toBe(false);
+  }
+  await page.keyboard.press('Escape');
+  await expect(refused).toHaveCount(0);
+  await expect(page.locator('.mzu-trial-list')).not.toHaveAttribute('inert', /.*/);
+  expect(errors, errors.join('\n')).toEqual([]);
+});
