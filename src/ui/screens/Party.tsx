@@ -75,9 +75,13 @@ function PartySetup({ app }: { app: App }) {
                   spellcheck={false}
                   placeholder={`DRIVER ${i + 1}`}
                   value={n}
-                  // Typing replaces the name (a callsign, often): select it all on focus. Not in the iOS app, where
-                  // a focus opens the keyboard: there the player taps the field and edits.
-                  onFocus={(e) => !isNativeApp() && (e.currentTarget as HTMLInputElement).select()}
+                  // Typing replaces the name (a callsign, often): select it all on focus, except in the iOS app,
+                  // where the player taps the field and edits. The on-screen keyboard must not hide the field (M7c).
+                  onFocus={(e) => {
+                    const f = e.currentTarget as HTMLInputElement;
+                    if (!isNativeApp()) f.select();
+                    setTimeout(() => f.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 300);
+                  }}
                   onInput={(e) => set(i, (e.currentTarget as HTMLInputElement).value.toUpperCase())}
                 />
                 <button type="button" class="mzu-chip" aria-label={`Random name for driver ${i + 1}`} data-driver-roll onClick={() => set(i, freshCallsign(names))}>
