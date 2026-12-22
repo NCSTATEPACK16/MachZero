@@ -111,6 +111,15 @@ sync has everything; `VITE_FEATURES=expansion` from older notes still works and 
   3. Also try a duel sent by Messages (tap the attachment), and one saved to Files and picked with **IMPORT DUEL**.
 - If iOS doesn't offer MachZero for a `.mzduel` file, the type declaration in `Info.plist`
   (`com.ncstatepack16.machzero.duel`) is the place to look. IMPORT DUEL still works from Files.
+- **RIVALS** on the Time Trial screen lists the rivals on the phone; REMOVE forgets one.
+
+## Party mode (IMPLEMENTATION §DP)
+
+- One device, no setup: **TIME TRIAL → PARTY**. Name 2–8 drivers (type, or 🎲), pick a track and 1 or 3 laps, then
+  **START PARTY**.
+- Pass the phone: each run races the leader's ghost, and the board between runs shows whose turn it is. Nothing is
+  saved to the profile.
+- Check the name fields with the on-screen keyboard (the field should stay in view), and a party by pad.
 
 ## Checking performance on a device
 

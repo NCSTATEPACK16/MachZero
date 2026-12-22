@@ -8,7 +8,11 @@ are built and tested. A code review of the branch against `main` found three bug
 > - F2 is dd45bfa (`duelShareNative.test`, 5 tests);
 > - F3 is 6d7867b (`sessionKey.test`, 3 tests; the key is now `app/sessionKey.ts`).
 >
-> Still open for the next session: F4 (the owner's question), the second look below, and the PR.
+> **2026-12-22: the second look is done** with "Duels and Party" (IMPLEMENTATION §DP, "As built" lists what was checked
+> and found). The fuzz test found one more bug: a ghost box far from the track. It is fixed (ca4c973).
+> - The second look's product questions became RIVALS (remove a rival) and the bar above the track list.
+> - The PR into `main` carries GD and DP together.
+> - F4 is still the owner's question, in the PR.
 
 The rest of this file is the bugs as found, a checklist for a thorough second look, the process, and the PR
 description to finish.

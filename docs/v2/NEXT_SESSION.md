@@ -1,25 +1,54 @@
 # Next-session brief: MachZero
 
-**Where things stand (2026-12-18):**
+**Where things stand (2026-12-22):**
 - **Live:** MachZero 2.1 on `main`, with the cup draw (#72) and the Hangar room (#73) merged after it (every merge
   deploys the web build). iOS 1.2.0 is the owner's to archive and upload from Xcode (`IOS_TESTFLIGHT.md`); a build
   uploaded already needs a new build number (the git commit count, set by `npm run ios:sync`).
-- **In review:** ghost duels (`v2/ghost-duels`, IMPLEMENTATION §GD), PvP phase 1 from `PVP.md`. **Before the PR into
-  `main`, finish `GD_REVIEW.md`**: F1–F3 are fixed; the second-look checklist and the PR text are left.
-  CHALLENGE sends your best Time Trial ghost as a `.mzduel` file; a friend opens it in MachZero and races it as a
-  rival ghost. The iOS build gains three Capacitor plugins: run `npm ci` and `npm run ios:sync` before Xcode.
-- **Open for the owner:** the look, listening and device checks in `OWNER_CHECKS.md`, now including the two-device
-  duel check.
+- **In review:** PvP phase 1 from `PVP.md`, as one PR from `v2/ghost-duels` into `main`:
+  - **ghost duels** (IMPLEMENTATION §GD): CHALLENGE sends your best Time Trial ghost as a `.mzduel` file; a friend opens
+    it in MachZero and races it as a rival ghost;
+  - **duels and party** (§DP): the `GD_REVIEW.md` review is done; RIVALS removes a rival; IMPORT DUEL moved above the
+    tracks; and **party mode**, where 2–8 friends take turns on one phone, each racing the leader's ghost.
+
+  The iOS build gains three Capacitor plugins: run `npm ci` and `npm run ios:sync` before Xcode.
+- **Open for the owner:**
+  - the look, listening and device checks in `OWNER_CHECKS.md`, now including the two-device duel check and a party
+    on the phone;
+  - three questions in the PR: rivals per phone or per profile; whether `check-size` should count the iOS plugins'
+    chunks as on-demand (F4); and one ship for every party driver, or a pick each.
 - **CI:** the e2e suite runs as two parallel shards (#66), with a last job that keeps the "Browser smoke test" name.
 - **Next:**
-  - Pass-and-play (PVP.md D, §GD decision 8).
   - three.js r187, with a look check of every world.
   - Playwright 1.66 with its CI image tag (in a session whose browser matches it).
   - Capacitor 9 and Preact 11 (their own PR and a device pass).
   - Removing the `expansion` flag with 2.0's branches.
   - Closing the old milestone issues #10–#12.
+  - PvP phase 2 (`PVP.md` B: leaderboards with downloadable ghosts) when the owner picks it.
 
 The sections below are the history, newest first.
+
+## Duels and Party built (2026-12-22, branch `v2/ghost-duels`, one PR into `main` with ghost duels)
+
+- **Asked:** "Duels and Party": finish PvP phase 1 as one release-ready PR, on top of ghost duels.
+- **What:**
+  - **The duel review** (`GD_REVIEW.md`):
+    - a fuzz test of `decodeDuel`, 4000 seeded mutations. It found a ghost box far from the track that played back
+      infinite positions; that is refused now.
+    - `inert` set as an attribute (iOS 15.0–15.3 has no property);
+    - the share file in its own cache folder, emptied before each share;
+    - the rival's name tag moves above DEV when they would overlap;
+    - guard tests for storage.
+  - **RIVALS** lists the rivals on this phone, with RACE and REMOVE (asked once).
+  - IMPORT DUEL, RIVALS and PARTY are in a bar above the track list.
+  - **Party mode:** PARTY on the Time Trial screen.
+    - Set up 2–8 drivers (names, 🎲), a track, and 1 or 3 laps.
+    - Pass the phone: each run races the leader's ghost; the first run reads SET THE TIME.
+    - A board between runs shows the standings and whose turn it is.
+    - Nothing is saved.
+    - A 1-lap run opens the boost from the start.
+  - IMPLEMENTATION §DP has the decisions and "As built".
+- **Waiting on the owner:** the device checks (`OWNER_CHECKS.md`: duels on two devices, a party on one), the three
+  questions in the PR, then the merge.
 
 ## Ghost duels built (2026-12-18, branch `v2/ghost-duels`, PR into `main`)
 
@@ -32,8 +61,7 @@ The sections below are the history, newest first.
   - **Racing:** the rival is a magenta third ghost with its name tag. TARGET and the splits are measured against the
     rival, and the results say who won.
   - IMPLEMENTATION §GD has the decisions and "As built".
-- **Next:** `GD_REVIEW.md`: F1–F3 are fixed (2026-12-19); left are the second look, the fuzz test, the F4 question, then
-  the PR.
+- **Next:** `GD_REVIEW.md` (done 2026-12-22, §DP), then the PR with §DP.
 - **Waiting on the owner:** the two-device check (`IOS_TESTFLIGHT.md` → Ghost duels), then the merge.
 
 ## Hangar room built, PvP explored (2026-12-14, branch `v2/hangar-room`, PR into `main`)

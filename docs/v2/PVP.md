@@ -1,7 +1,10 @@
 # PvP: how MachZero could race people (exploration, 2026-12-14)
 
-> **2026-12-18: phase 1's ghost duels (option A) are built** (IMPLEMENTATION §GD, branch `v2/ghost-duels`).
-> Pass-and-play (option D) is the next step.
+> **Phase 1 is built:** ghost duels (option A, IMPLEMENTATION §GD, 2026-12-18) and pass-and-play (option D, "party
+> mode", §DP, 2026-12-22), on branch `v2/ghost-duels`.
+> - Party mode lets 2–8 drivers take turns on one phone. Each run races the leader's ghost rather than the previous
+>   driver's, and a board between runs shows the standings.
+> - Phase 2 (B, leaderboards) waits for the owner.
 
 Asked: "explore how we would do PvP either in the beta or once it launches". This is a study, not a plan of record. Nothing here is built. SPEC §Non-goals lists online multiplayer, accounts, cloud saves and global leaderboards as 2.0 non-goals and "candidates for 2.1; Supabase is available". Before any of it moves into IMPLEMENTATION, the owner picks a phase below.
 

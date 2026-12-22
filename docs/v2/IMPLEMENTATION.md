@@ -4643,7 +4643,7 @@ works by touch, pad and keyboard, and every gate is green.
 - **Screenshots** (`shots/hr/`, 852 × 393, before on the left): `paint-before-after.jpg`, `lines-before-after.jpg`
   (BOOSTER posed), `upgrades-before-after.jpg`, `full-view.jpg` (COMET and TITAN).
 
-## GD — Ghost duels: race a friend's ghost (asked 2026-12-18) — 🟡 BUILT, IN REVIEW (branch `v2/ghost-duels`; `GD_REVIEW.md` lists what to fix and check before the PR into `main`)
+## GD — Ghost duels: race a friend's ghost (asked 2026-12-18) — 🟡 BUILT, IN REVIEW (branch `v2/ghost-duels`; the review in `GD_REVIEW.md` is done, see §DP; one PR into `main` with §DP)
 
 The owner picked phase 1 of `PVP.md`: "Build ghost duels". You finish a Time Trial, tap **CHALLENGE**, and send your
 best ghost on that track to a friend. They open it in MachZero, race it, and can send theirs back. No server, no
@@ -4768,12 +4768,11 @@ AirDrop a duel to a second device, open it in MachZero, race it, and send one ba
     meanwhile, writes them when the upgrade goes through, and closes on `versionchange`.
   - F2: `listenForDuelFiles` handles each URL once and deletes the Inbox copy after reading it.
   - F3: the session key is `app/sessionKey.ts` and includes the trial's rival.
-- **Not done:**
-  - Pass-and-play (decision 8).
-  - On the phone, IMPORT DUEL sits under the eight track rows, so it is a scroll away. "Open in MachZero" is the main
-    path on iOS.
+- **Not done here, done in §DP:**
+  - Pass-and-play (decision 8) is party mode, §DP.5.
+  - IMPORT DUEL sat under the eight track rows on the phone; it is in a bar above them now (§DP.4).
 
-## DP — Duels and Party: finish PvP phase 1 (asked 2026-12-22) — 🟡 IN PROGRESS (branch `v2/ghost-duels`, one PR into `main` with §GD)
+## DP — Duels and Party: finish PvP phase 1 (asked 2026-12-22) — 🟡 BUILT, IN REVIEW (branch `v2/ghost-duels`, one PR into `main` with §GD)
 
 The owner picked "Duels and Party": finish phase 1 of `PVP.md` as one release-ready PR on top of ghost duels. Four
 parts: the rest of `GD_REVIEW.md`, managing rivals, IMPORT DUEL where people see it, and pass-and-play party mode
@@ -4847,6 +4846,77 @@ parts: the rest of `GD_REVIEW.md`, managing rivals, IMPORT DUEL where people see
 
 **Done when:** two friends can play a party on one phone by touch, pad or keyboard, each racing the leader's ghost,
 with nothing written to the save; a rival can be removed; the duel review items are closed; every gate is green.
+
+**As built (2026-12-22):**
+- **Files:**
+  - `game/modes/Party.ts`: `partyNames`, `newParty`, `bookPartyRun`, `partyStandings`, `partyUp` and `partyLine`
+    (pure; the App keeps the party in the `party` signal and the last setup in `partyDraft`).
+  - `ui/screens/Party.tsx`: the setup (`party-setup`) and the board (`party`).
+  - `App`: `openParty`, `startParty`, `partyRun`, `newPartySetup`, `endParty`, `bookPartyRun` and `removeRival`. A
+    party run is a Time Trial run whose `trial.party` names the driver and the laps. `NO_RECORDS` is the best-lap
+    store, and `quitToMenu` goes back to the board.
+  - `TrialHud.party` (SET THE TIME), `separateTags` in the HUD, and `GhostStore.deleteRival`.
+  - On the Time Trial screen: the bar (`.mzu-trial-bar`) and `RivalsDialog`.
+  - `sessionKey` adds the laps and the party flag.
+- **Found and fixed while building:**
+  - **A duel's ghost could sit anywhere.** The fuzz test found that a ghost header with a huge `min` (1e308) was
+    accepted and played back at infinite positions. `decodeDuel` now refuses a box beyond ±5 km of the origin; the
+    tracks span ±1.7 km.
+  - **RIVALS could trap a touch player.** The dialog's backdrop covers the header's CLOSE, and the dialog had no
+    button of its own. Found in the screenshot run. It has a CLOSE now, and the touch test taps it.
+  - **A 1-lap party could never boost.** The boost opens on lap 2 (§M7a), which a 1-lap run never reaches. A 1-lap
+    party run opens the boost from the start (`playerAssists`); 3 laps keep the usual rule.
+  - On a pad, up from the first track row lands on IMPORT DUEL (the nearest in line), and PARTY is one step left.
+    The pad e2e walks that path.
+  - The second driver, and each one added, starts as a callsign on every device (not only on a pad), so a party can
+    start at once. On the web a name field selects its text on focus, so typing replaces the callsign.
+  - A name field scrolls into view 0.3 s after it gets focus, as the new-pilot form's does (M7c), so the on-screen
+    keyboard doesn't hide it. Like that form's, this is checked on the device (`OWNER_CHECKS.md`), not in e2e.
+- **The review's second look** (`GD_REVIEW.md`; what was checked and what came of it):
+  - `decodeDuel` reads only fields it checks, and cleans `pilot`, `badge`, `livery` and `app`. A `__proto__` key in
+    the card is plain data (a test).
+  - Names reach the DOM only as text. The `innerHTML` in the HUD and results is the pilot portrait, built from the
+    livery and a constant mark, never a name.
+  - `GhostStore`:
+    - a full disk on `putRival` warns once and keeps the rival in memory (a test);
+    - a stored rival under the wrong key is skipped (a test);
+    - deleting a profile leaves rivals alone (the GD test).
+  - `inert` is set as an attribute (the e2e deletes the property, as on iOS 15.0–15.3).
+  - The share file is in `Cache/duels/`, emptied before each share.
+  - The rival tag moves above DEV when they would overlap.
+  - **Left for the device (`OWNER_CHECKS.md`):**
+    - the iPad's share popover;
+    - Safari's web share of an unknown type (the download fallback is tested);
+    - a rival on another chassis next to the player;
+    - frame time with three ghosts on the iPhone;
+    - the warm-open cases (a toast mid-race; the notice waiting while no profile is active).
+- **Sizes:** app JS 477.6 → 481.0 KB gzip of 600 (+3.4 KB: the party screens and rules, RIVALS, the fuzz fix). Since
+  `main`: 469.3 → 481.0 (+11.7, of which about 4.7 KB is the iOS plugins' chunks; `GD_REVIEW.md` F4).
+- **Tests:**
+  - Unit:
+    - `Party.test` (11);
+    - `duelFuzz.test` (4: 4000 seeded mutations, the far box, `__proto__`);
+    - `GhostStore.test` (`deleteRival` ×2, the full disk, the wrong key);
+    - `duelShareNative.test` (the share folder ×2);
+    - `HUD.test` (`separateTags` ×2, the overlap in the HUD, SET THE TIME);
+    - `sessionKey.test` (laps and party).
+  - e2e:
+    - `party.spec.ts`: a two-driver party by mouse (the first run has no ghost; the second races the first's ghost;
+      pause QUIT keeps the driver up; nothing saved; NEW PARTY keeps the names; END PARTY), and a party by pad only;
+    - `duel.spec.ts`: RIVALS (remove asks once; RACE; gone after a reload), and the dialog without the `inert`
+      property;
+    - `touch.spec.ts`: the party setup and board, and RIVALS (with its CLOSE), at 44 points.
+- **Screenshots** (`shots/dp/`, 852 × 393):
+  - `trial-bar.jpg` (PARTY, IMPORT DUEL, RIVALS above the tracks);
+  - `rivals.jpg` and `rivals-remove.jpg`;
+  - `party-setup.jpg`;
+  - `party-first-run.jpg` (SET THE TIME);
+  - `party-race.jpg` (VS VEGA and the leader's ghost with its tag);
+  - `party-board.jpg`.
+- **Questions for the owner (in the PR):**
+  - Rivals per phone or per profile (decision 3).
+  - F4: should `check-size` count the iOS plugins' chunks as on-demand?
+  - A party uses the active profile's ship for everyone. Should each driver pick a ship?
 
 ## Appendix A — Stats (Balanced/Stock = v1 `CONFIG` values)
 
