@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SHIP_ROSTER } from '../../core/config';
 import type { HudActions, ShipState } from '../../core/contracts';
 import { EventBus, type GameEvents } from '../../core/events';
-import { HUD, SPLIT_SECONDS, TUTORIAL_GAP, TUTORIAL_MAX_W, TUTORIAL_MIN_W, TUTORIAL_MIRROR_MAX_W, TUTORIAL_MIRROR_MIN_W, firstClearSlot, formatSplit, trialSplit, tutorialPlacement, tutorialPlacementRight } from '../HUD';
+import { HUD, SPLIT_SECONDS, TUTORIAL_GAP, TUTORIAL_MAX_W, TUTORIAL_MIN_W, TUTORIAL_MIRROR_MAX_W, TUTORIAL_MIRROR_MIN_W, firstClearSlot, formatSplit, separateTags, trialSplit, tutorialPlacement, tutorialPlacementRight } from '../HUD';
 import { RaceManager } from '../RaceManager';
 import { rosterOf } from '../pilotPortrait';
 import { buildRaceField, defaultLoadout } from '../../content/pilots';
@@ -476,5 +476,28 @@ describe('tutorialPlacement (IMPLEMENTATION §BF.1)', () => {
     // Touching edges are clear.
     expect(firstClearSlot([{ left: 24, top: 78, right: 225, bottom: 159 }, right], buttons)).toBe(0);
     expect(firstClearSlot([left, { ...right, left: 40 }], buttons)).toBe(0);
+  });
+});
+
+describe('separateTags (IMPLEMENTATION §DP.2)', () => {
+  const size = { devW: 0.04, rivalW: 0.08, h: 0.04 };
+  const at = (x: number, y: number, visible = true) => ({ x, y, visible });
+
+  it('leaves the rival where it is when the tags are apart, or one is hidden', () => {
+    expect(separateTags(at(0.3, 0.5), at(0.6, 0.5), size)).toEqual(at(0.6, 0.5));
+    expect(separateTags(at(0.5, 0.3), at(0.5, 0.5), size)).toEqual(at(0.5, 0.5));
+    expect(separateTags(at(0.5, 0.5, false), at(0.5, 0.5), size)).toEqual(at(0.5, 0.5));
+    expect(separateTags(null, at(0.5, 0.5), size)).toEqual(at(0.5, 0.5));
+    expect(separateTags(at(0.5, 0.5), null, size)).toBeNull();
+  });
+
+  it('moves an overlapping rival tag up above the DEV tag, clear of it', () => {
+    for (const r of [at(0.5, 0.5), at(0.52, 0.52), at(0.47, 0.48)]) {
+      const out = separateTags(at(0.5, 0.5), r, size)!;
+      expect(out.x).toBe(r.x);
+      expect(out.visible).toBe(true);
+      // Anchored at the bottom: the rival's bottom is above the DEV tag's top.
+      expect(out.y).toBeLessThanOrEqual(0.5 - size.h);
+    }
   });
 });

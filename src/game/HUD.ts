@@ -40,6 +40,24 @@ export interface TrialHud {
 
 type Tag = { readonly x: number; readonly y: number; readonly visible: boolean };
 
+/** The two name tags' sizes as fractions of the canvas: each tag's width, and their height. */
+export interface TagSize {
+  devW: number;
+  rivalW: number;
+  h: number;
+}
+
+/**
+ * The rival's name tag, moved up above the DEV tag when the two would overlap (IMPLEMENTATION §DP.2). Tags are
+ * anchored at their bottom centre, in fractions of the canvas (x right, y down).
+ */
+export function separateTags(dev: Tag | null, rival: Tag | null, size: TagSize): Tag | null {
+  if (!dev?.visible || !rival?.visible) return rival;
+  const apart = Math.abs(dev.x - rival.x) >= (size.devW + size.rivalW) / 2 || Math.abs(dev.y - rival.y) >= size.h;
+  if (apart) return rival;
+  return { x: rival.x, y: Math.min(rival.y, dev.y - size.h * 1.15), visible: true };
+}
+
 /** The split at the end of lap `lap` (1-based): the player's elapsed time minus the best ghost's, or null. */
 export function trialSplit(myLaps: readonly number[], bestLaps: readonly number[] | null, lap: number): number | null {
   if (!bestLaps || lap < 1 || lap > bestLaps.length || lap > myLaps.length) return null;
@@ -283,6 +301,7 @@ export class HUD implements IHUD {
   private readonly showResults: boolean;
   /** Time Trial (M8b): the target row, the split chip and the dev ghost's tag. */
   private readonly trial: TrialHud | null;
+  private tagSizeCache: { w: number; h: number; size: TagSize } | null = null;
   private readonly targetEl: HTMLElement | null = null;
   private readonly targetMedal: HTMLElement | null = null;
   private readonly targetTime: Txt | null = null;
@@ -935,6 +954,23 @@ export class HUD implements IHUD {
     if (this.splitEl) this.splitEl.hidden = true;
   }
 
+  /**
+   * The tags' sizes (DP.2), measured once they have been shown and again when the window changes size. Until then a
+   * guess from the font size.
+   */
+  private tagSize(): TagSize {
+    const w = window.innerWidth || 1;
+    const h = window.innerHeight || 1;
+    const c = this.tagSizeCache;
+    if (c && c.w === w && c.h === h) return c.size;
+    const dev = this.tagEl?.offsetWidth ?? 0;
+    const rival = this.rivalTagEl?.offsetWidth ?? 0;
+    const tall = this.tagEl?.offsetHeight ?? 0;
+    const size = { devW: (dev || 40) / w, rivalW: (rival || 90) / w, h: (tall || 18) / h };
+    if (dev && rival && tall) this.tagSizeCache = { w, h, size };
+    return size;
+  }
+
   private updateTrial(dt: number, state: RaceState, tag: Tag | null, rivalTag: Tag | null): void {
     if (this.splitLeft > 0 && state !== 'paused') {
       this.splitLeft -= dt;
@@ -942,7 +978,11 @@ export class HUD implements IHUD {
     }
     const live = state === 'racing' || state === 'countdown';
     if (this.tagEl) this.shownTag = placeTag(this.tagEl, live ? tag : null, this.shownTag);
-    if (this.rivalTagEl) this.shownRivalTag = placeTag(this.rivalTagEl, live ? rivalTag : null, this.shownRivalTag);
+    if (this.rivalTagEl) {
+      const both = live && this.tagEl && tag?.visible && rivalTag?.visible;
+      const r = both ? separateTags(tag, rivalTag, this.tagSize()) : rivalTag;
+      this.shownRivalTag = placeTag(this.rivalTagEl, live ? r : null, this.shownRivalTag);
+    }
   }
 
   private applyState(snap: RaceSnapshot): void {
