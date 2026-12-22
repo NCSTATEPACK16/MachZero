@@ -506,6 +506,11 @@ export class GraphicsSystem implements IGraphicsSystem {
     return this.ghostShips?.devTag ?? null;
   }
 
+  /** Where the HUD draws the rival's name tag (IMPLEMENTATION §GD.4), or hidden. */
+  get rivalTag(): { readonly x: number; readonly y: number; readonly visible: boolean } | null {
+    return this.ghostShips?.rivalTag ?? null;
+  }
+
   /** Ghost meshes drawn in the last frame (one draw call each). */
   get ghostsDrawn(): number {
     return this.ghostShips?.drawn ?? 0;

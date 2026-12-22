@@ -420,7 +420,7 @@ describe('save v9 (IMPLEMENTATION §M8a)', () => {
     expect(q.season).toBeNull();
     expect(q.champion).toEqual([]);
     expect(q.tutorialDone).toBe(true); // it has raced
-    expect(d.settings.ghosts).toEqual({ best: true, dev: true });
+    expect(d.settings.ghosts).toEqual({ best: true, dev: true, rival: true });
   });
 
   it('a v8 profile with no records loads with nothing granted and the tutorial still to do', () => {
@@ -463,13 +463,21 @@ describe('save v9 (IMPLEMENTATION §M8a)', () => {
     expect(r.records['neon-bay']).toEqual({ bestLap: 30 });
     expect(r.records['sunset-mesa']).toEqual({ trialTime: 95.5, medal: 'gold' });
     expect(r.records['cryo-station']).toEqual({});
-    expect(q.settings.ghosts).toEqual({ best: true, dev: false });
+    expect(q.settings.ghosts).toEqual({ best: true, dev: false, rival: true });
     // Junk instead of objects.
     const j = sanitizeSave({ version: SAVE_VERSION, profiles: [{ ...createProfile('j', 0, 'classic'), tour: 'x', season: [], champion: {} }], settings: { ghosts: 7 } });
     expect(j.profiles[0].tour).toEqual({ granted: [], trophies: {} });
     expect(j.profiles[0].season).toBeNull();
     expect(j.profiles[0].champion).toEqual([]);
-    expect(j.settings.ghosts).toEqual({ best: true, dev: true });
+    expect(j.settings.ghosts).toEqual({ best: true, dev: true, rival: true });
+  });
+
+  it('the rival ghost toggle (IMPLEMENTATION §GD.4): on by default, kept when set, on again when junk', () => {
+    expect(defaultSettings().ghosts.rival).toBe(true);
+    const off = sanitizeSave({ version: SAVE_VERSION, profiles: [], settings: { ...defaultSettings(), ghosts: { best: true, dev: true, rival: false } } });
+    expect(off.settings.ghosts.rival).toBe(false);
+    const junk = sanitizeSave({ version: SAVE_VERSION, profiles: [], settings: { ...defaultSettings(), ghosts: { best: false, dev: true, rival: 'off' } } });
+    expect(junk.settings.ghosts).toEqual({ best: false, dev: true, rival: true });
   });
 
   it('a season keeps its finished cups; a season with an unfinished or broken cup is dropped', () => {
@@ -502,7 +510,7 @@ describe('save v9 (IMPLEMENTATION §M8a)', () => {
     p.tutorialDone = true;
     d.profiles.push(p);
     d.activeProfileId = p.id;
-    d.settings = { ...defaultSettings(), ghosts: { best: false, dev: true } };
+    d.settings = { ...defaultSettings(), ghosts: { best: false, dev: true, rival: false } };
     expect(store.importJson(store.exportJson(d))).toEqual(d);
   });
 });
@@ -520,7 +528,7 @@ describe('Time Trial in the save (IMPLEMENTATION §M8b)', () => {
     const back = new SaveStore(new MemStorage()).importJson(json);
     expect(back.profiles[0].records['neon-bay']).toEqual({ bestLap: 30.2, trialTime: 93.25, medal: 'gold' });
     expect(back.profiles[0].records['cryo-station']).toEqual({ trialTime: 84.5, medal: 'bronze' });
-    expect(back.settings.ghosts).toEqual({ best: true, dev: true });
+    expect(back.settings.ghosts).toEqual({ best: true, dev: true, rival: true });
   });
 });
 

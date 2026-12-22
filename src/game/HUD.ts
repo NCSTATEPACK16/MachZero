@@ -31,6 +31,36 @@ export interface TrialHud {
   held: Medal | null;
   /** The best ghost's lap times (the splits are measured against them), or null when there is none. */
   bestLaps: readonly number[] | null;
+  /**
+   * A duel (IMPLEMENTATION §GD.4): the rival's name and lap times. When set, TARGET and the splits are against the
+   * rival, and the rival's name tag follows its ghost.
+   */
+  rival?: { pilot: string; laps: readonly number[] } | null;
+  /**
+   * A party run (IMPLEMENTATION §DP.5): the rival is the party's leader; with no leader yet (the first run) TARGET
+   * reads SET THE TIME and there are no splits.
+   */
+  party?: boolean;
+}
+
+type Tag = { readonly x: number; readonly y: number; readonly visible: boolean };
+
+/** The two name tags' sizes as fractions of the canvas: each tag's width, and their height. */
+export interface TagSize {
+  devW: number;
+  rivalW: number;
+  h: number;
+}
+
+/**
+ * The rival's name tag, moved up above the DEV tag when the two would overlap (IMPLEMENTATION §DP.2). Tags are
+ * anchored at their bottom centre, in fractions of the canvas (x right, y down).
+ */
+export function separateTags(dev: Tag | null, rival: Tag | null, size: TagSize): Tag | null {
+  if (!dev?.visible || !rival?.visible) return rival;
+  const apart = Math.abs(dev.x - rival.x) >= (size.devW + size.rivalW) / 2 || Math.abs(dev.y - rival.y) >= size.h;
+  if (apart) return rival;
+  return { x: rival.x, y: Math.min(rival.y, dev.y - size.h * 1.15), visible: true };
 }
 
 /** The split at the end of lap `lap` (1-based): the player's elapsed time minus the best ghost's, or null. */
@@ -276,12 +306,15 @@ export class HUD implements IHUD {
   private readonly showResults: boolean;
   /** Time Trial (M8b): the target row, the split chip and the dev ghost's tag. */
   private readonly trial: TrialHud | null;
+  private tagSizeCache: { w: number; h: number; size: TagSize } | null = null;
   private readonly targetEl: HTMLElement | null = null;
   private readonly targetMedal: HTMLElement | null = null;
   private readonly targetTime: Txt | null = null;
   private readonly splitEl: HTMLElement | null = null;
   private readonly splitTxt: Txt | null = null;
   private readonly tagEl: HTMLElement | null = null;
+  private readonly rivalTagEl: HTMLElement | null = null;
+  private shownRivalTag = '';
   private splitLeft = 0;
   private readonly myLaps: number[] = [];
   private shownTag = '';
@@ -399,6 +432,11 @@ export class HUD implements IHUD {
       this.splitEl.hidden = true;
       this.tagEl = el('div', 'mz-ghost-tag', 'DEV', c);
       this.tagEl.hidden = true;
+      if (this.trial.rival) {
+        this.rivalTagEl = el('div', 'mz-ghost-tag', this.trial.rival.pilot, c);
+        this.rivalTagEl.dataset.ghost = 'rival';
+        this.rivalTagEl.hidden = true;
+      }
     }
 
     const mapBox = panel('mz-mapbox', race);
@@ -720,11 +758,11 @@ export class HUD implements IHUD {
     this.container.remove?.();
   }
 
-  update(snap: RaceSnapshot, dt: number, hazardTime = 0, ghosts?: readonly GhostFrame[], tag?: { readonly x: number; readonly y: number; readonly visible: boolean } | null): void {
+  update(snap: RaceSnapshot, dt: number, hazardTime = 0, ghosts?: readonly GhostFrame[], tag?: Tag | null, rivalTag?: Tag | null): void {
     this.cb = rootHas('mz-cb');
     if (snap.state !== this.shownState) this.applyState(snap);
     this.updateCountdown(snap.countdown, snap.state);
-    if (this.trial) this.updateTrial(dt, snap.state, tag ?? null);
+    if (this.trial) this.updateTrial(dt, snap.state, tag ?? null, rivalTag ?? null);
     if (snap.state === 'title' || snap.state === 'results') return;
     if (this.touch) this.touch.update(!this.introShown && (snap.state === 'racing' || snap.state === 'countdown') && rootHas('mz-touch'));
 
@@ -879,10 +917,22 @@ export class HUD implements IHUD {
     this.cueEl.dataset.side = String(cue.side);
   }
 
-  /** TARGET: the medal above `held` and its time; with gold held, the best time to beat. */
+  /** TARGET: the rival in a duel; else the medal above `held` and its time; with gold held, the best time to beat. */
   private setTarget(held: Medal | null): void {
     const t = this.trial;
     if (!t || !this.targetMedal || !this.targetTime) return;
+    if (t.rival) {
+      this.targetMedal.textContent = `VS ${t.rival.pilot}`;
+      this.targetMedal.dataset.medal = 'rival';
+      this.targetTime.set(formatTime(t.rival.laps.reduce((a, b) => a + b, 0)));
+      return;
+    }
+    if (t.party) {
+      this.targetMedal.textContent = 'SET THE TIME';
+      this.targetMedal.dataset.medal = 'party';
+      this.targetTime.set('');
+      return;
+    }
     const order: Medal[] = ['bronze', 'silver', 'gold'];
     const next = order[held ? order.indexOf(held) + 1 : 0];
     if (next) {
@@ -898,11 +948,13 @@ export class HUD implements IHUD {
 
   private showSplit(lap: number, lapTime: number): void {
     this.myLaps[lap - 1] = lapTime;
-    const d = trialSplit(this.myLaps, this.trial?.bestLaps ?? null, lap);
+    const rival = this.trial?.rival ?? null;
+    const d = trialSplit(this.myLaps, rival ? rival.laps : (this.trial?.bestLaps ?? null), lap);
     if (d === null || !this.splitEl || !this.splitTxt) return;
     this.splitTxt.set(formatSplit(d));
     this.splitEl.dataset.s = d <= 0 ? 'ahead' : 'behind';
-    this.splitEl.setAttribute('aria-label', d <= 0 ? `${Math.abs(d).toFixed(2)} seconds ahead of your best` : `${d.toFixed(2)} seconds behind your best`);
+    const who = rival ? rival.pilot : 'your best';
+    this.splitEl.setAttribute('aria-label', d <= 0 ? `${Math.abs(d).toFixed(2)} seconds ahead of ${who}` : `${d.toFixed(2)} seconds behind ${who}`);
     this.splitEl.hidden = false;
     this.splitLeft = SPLIT_SECONDS;
   }
@@ -913,19 +965,35 @@ export class HUD implements IHUD {
     if (this.splitEl) this.splitEl.hidden = true;
   }
 
-  private updateTrial(dt: number, state: RaceState, tag: { readonly x: number; readonly y: number; readonly visible: boolean } | null): void {
+  /**
+   * The tags' sizes (DP.2), measured once they have been shown and again when the window changes size. Until then a
+   * guess from the font size.
+   */
+  private tagSize(): TagSize {
+    const w = (typeof window !== 'undefined' && window.innerWidth) || 1000;
+    const h = (typeof window !== 'undefined' && window.innerHeight) || 600;
+    const c = this.tagSizeCache;
+    if (c && c.w === w && c.h === h) return c.size;
+    const dev = this.tagEl?.offsetWidth ?? 0;
+    const rival = this.rivalTagEl?.offsetWidth ?? 0;
+    const tall = this.tagEl?.offsetHeight ?? 0;
+    const size = { devW: (dev || 40) / w, rivalW: (rival || 90) / w, h: (tall || 18) / h };
+    if (dev && rival && tall) this.tagSizeCache = { w, h, size };
+    return size;
+  }
+
+  private updateTrial(dt: number, state: RaceState, tag: Tag | null, rivalTag: Tag | null): void {
     if (this.splitLeft > 0 && state !== 'paused') {
       this.splitLeft -= dt;
       if (this.splitLeft <= 0 && this.splitEl) this.splitEl.hidden = true;
     }
-    const el = this.tagEl;
-    if (!el) return;
-    const show = tag !== null && tag.visible && (state === 'racing' || state === 'countdown');
-    const key = show ? `${(tag.x * 1000) | 0},${(tag.y * 1000) | 0}` : '';
-    if (key === this.shownTag) return;
-    this.shownTag = key;
-    el.hidden = !show;
-    if (show) el.style.transform = `translate(${(tag.x * 100).toFixed(1)}vw, ${(tag.y * 100).toFixed(1)}vh) translate(-50%, -100%)`;
+    const live = state === 'racing' || state === 'countdown';
+    if (this.tagEl) this.shownTag = placeTag(this.tagEl, live ? tag : null, this.shownTag);
+    if (this.rivalTagEl) {
+      const both = live && this.tagEl && tag?.visible && rivalTag?.visible;
+      const r = both ? separateTags(tag, rivalTag, this.tagSize()) : rivalTag;
+      this.shownRivalTag = placeTag(this.rivalTagEl, live ? r : null, this.shownRivalTag);
+    }
   }
 
   private applyState(snap: RaceSnapshot): void {
@@ -1182,4 +1250,14 @@ export class HUD implements IHUD {
     for (const n of this.toastNodes) n.remove();
     this.toastNodes.length = 0;
   }
+}
+
+/** Show `el` over `tag` (fractions of the screen) or hide it; returns the key shown, so an unmoved tag isn't rewritten. */
+function placeTag(el: HTMLElement, tag: Tag | null, shown: string): string {
+  const show = tag !== null && tag.visible;
+  const key = show ? `${(tag.x * 1000) | 0},${(tag.y * 1000) | 0}` : '';
+  if (key === shown) return shown;
+  el.hidden = !show;
+  if (show) el.style.transform = `translate(${(tag.x * 100).toFixed(1)}vw, ${(tag.y * 100).toFixed(1)}vh) translate(-50%, -100%)`;
+  return key;
 }

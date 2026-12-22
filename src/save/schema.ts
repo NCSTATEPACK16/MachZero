@@ -75,6 +75,8 @@ export interface SeasonState {
 export interface GhostSettings {
   best: boolean;
   dev: boolean;
+  /** The rival duel's ghost (IMPLEMENTATION §GD.4). */
+  rival: boolean;
 }
 
 export interface Profile {
@@ -210,7 +212,7 @@ export function defaultSettings(): SettingsData {
     detectedQuality: null,
     touch: defaultTouch(),
     padBindings: clonePadBindings(DEFAULT_PAD_BINDINGS),
-    ghosts: { best: true, dev: true },
+    ghosts: { best: true, dev: true, rival: true },
   };
 }
 
@@ -503,7 +505,7 @@ export function sanitizeSettings(v: unknown): SettingsData {
     detectedQuality: v.detectedQuality === 'low' || v.detectedQuality === 'med' || v.detectedQuality === 'high' ? v.detectedQuality : null,
     touch: sanitizeTouch(v.touch),
     padBindings: sanitizePadBindings(v.padBindings),
-    ghosts: { best: bool(isObj(v.ghosts) ? v.ghosts.best : undefined, d.ghosts.best), dev: bool(isObj(v.ghosts) ? v.ghosts.dev : undefined, d.ghosts.dev) },
+    ghosts: { best: bool(isObj(v.ghosts) ? v.ghosts.best : undefined, d.ghosts.best), dev: bool(isObj(v.ghosts) ? v.ghosts.dev : undefined, d.ghosts.dev), rival: bool(isObj(v.ghosts) ? v.ghosts.rival : undefined, d.ghosts.rival) },
   };
 }
 

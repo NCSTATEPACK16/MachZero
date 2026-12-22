@@ -33,7 +33,12 @@ import { WORLDS, worldById, worldsFor, type WorldDef, type WorldId } from '../co
 import { bookTourRace, tourWorlds, worldUnlocked, type TourResult } from '../game/modes/WorldTour';
 import { raceTally, resultsOpenOf, winnerQuote, type RaceResult } from '../game/modes/raceResult';
 import { bookTrial, medalTally, medalTimes } from '../game/modes/TimeTrial';
+import { bookPartyRun, newParty, partyNames, type Party, type PartyLaps } from '../game/modes/Party';
 import type { GhostData } from '../game/ghost/ghostCodec';
+import { decodeDuel, duelCard, duelFileName, encodeDuel, type DuelCard, type DuelRefusal, type DuelResult } from '../game/ghost/duel';
+import { listenForDuelFiles, shareDuel, type ShareOutcome } from '../native/duelShare';
+import type { GhostKind } from '../core/contracts';
+import { chassisById } from '../content/ships';
 import { loadDevGhost } from '../game/ghost/devGhosts';
 import type { TrialHud, TutorialHud } from '../game/HUD';
 import type { TutorialStep } from '../game/Tutorial';
@@ -55,6 +60,7 @@ import { TiltInput, requestTiltPermission, type TiltPermission } from '../physic
 import { calibratedNeutral } from '../physics/tilt';
 import { navigate } from '../ui/nav';
 import { RaceSession, type RaceSetup } from './RaceSession';
+import { sessionKey } from './sessionKey';
 import { effectiveAssists } from '../physics/Assists';
 import { initialRoute, isMenuRoute, type Route } from './routes';
 
@@ -73,6 +79,8 @@ export interface Toast {
 const NAV_ACTIONS: readonly MenuAction[] = ['up', 'down', 'left', 'right', 'confirm', 'back'];
 const DIRECTIONS: readonly MenuAction[] = ['up', 'down', 'left', 'right'];
 /** Seconds the grid intro card stays up before the countdown (any input skips it). */
+/** A party run keeps no best-lap record (IMPLEMENTATION §DP.5). */
+const NO_RECORDS: RecordStore = { load: () => null, save: () => undefined };
 const INTRO_SECONDS = 3;
 const INTRO_SKIP: readonly MenuAction[] = ['confirm', 'back', 'pause', 'restart', 'up', 'down', 'left', 'right'];
 
@@ -140,7 +148,23 @@ export class App {
   /** The last best-ghost write; the next trial waits for it, so RACE AGAIN races the ghost just set. */
   private ghostSaving: Promise<unknown> = Promise.resolve();
   /** The Time Trial being raced, or null (set by `startTrial`, cleared when it is left for a menu). */
-  private trial: { worldId: WorldId; trackId: string; ghosts: { kind: 'best' | 'dev'; data: GhostData }[]; hud: TrialHud } | null = null;
+  private trial: {
+    worldId: WorldId;
+    trackId: string;
+    ghosts: { kind: GhostKind; data: GhostData }[];
+    hud: TrialHud;
+    rival: DuelCard | null;
+    /** A party run (IMPLEMENTATION §DP.5): the driver's name and the laps. */
+    party?: { driver: string; laps: PartyLaps };
+  } | null = null;
+  /** Every track's rival duel on this phone (IMPLEMENTATION §GD.3): the Time Trial rows show them. */
+  readonly rivals = signal<Readonly<Record<string, DuelCard>>>({});
+  /** The last duel file received, for the Time Trial screen's dialog (IMPLEMENTATION §GD.7); null once seen. */
+  /** The party in progress (IMPLEMENTATION §DP.5), in memory only; null on the setup. */
+  readonly party = signal<Party | null>(null);
+  /** The last party's setup, so NEW PARTY starts from the same names, track and laps. */
+  readonly partyDraft = signal<{ worldId: string; names: string[]; laps: PartyLaps } | null>(null);
+  readonly duelNotice = signal<{ ok: true; card: DuelCard } | { ok: false; reason: DuelRefusal } | null>(null);
   /** REPLAY TUTORIAL was pressed (Settings → Race): the next World Tour race runs it whatever the profile's preset. */
   private tutorialReplay = false;
 
@@ -191,6 +215,8 @@ export class App {
     }
     this.settings = new Settings(this.save.value.settings);
     if (pendingFallback) this.toast(FALLBACK_TEXT[pendingFallback], 'warn', 9);
+    void this.refreshRivals();
+    void listenForDuelFiles((bytes) => void this.receiveDuel(bytes));
 
     this.graphics = new GraphicsSystem(els.app);
     // Audio (IMPLEMENTATION §M6a): the menu bus's sounds, and a hidden page pauses a running race.
@@ -323,6 +349,16 @@ export class App {
         },
         /** The ghosts the current Time Trial shows (e2e). */
         ghosts: () => app.session?.shownGhosts.map((g) => ({ ...g })) ?? [],
+        /** The active profile's duel file for a track, as bytes (e2e, §GD). */
+        duelFile: async (trackId: string) => {
+          const f = await app.duelFile(trackId);
+          return f ? { name: f.name, bytes: Array.from(new Uint8Array(f.bytes)) } : null;
+        },
+        /** Import duel bytes (e2e, §GD): the refusal reason, or the card. */
+        importDuel: async (bytes: number[]) => {
+          const r = await app.importDuel(new Uint8Array(bytes).buffer);
+          return r.ok ? { ok: true, card: r.duel.card } : { ok: false, reason: r.reason };
+        },
         /** The tutorial prompt showing now, and whether the race runs the tutorial (e2e). */
         tutorial: Object.assign(() => ({ prompt: app.session?.tutorialPrompt ?? null, active: app.session?.tutorialActive ?? false }), {
           /** Force a prompt on screen (BF.1's geometry test); null hands it back to the tutorial. */
@@ -419,14 +455,81 @@ export class App {
     }
     this.session?.toTitle();
     const trial = this.trial !== null;
+    const party = this.trial?.party !== undefined;
     this.trial = null;
-    this.route.value = trial ? { name: 'trial' } : { name: 'menu' };
+    // A party run quit from the pause: back to the board, the same driver still up (DP.5).
+    this.route.value = party ? { name: 'party' } : trial ? { name: 'trial' } : { name: 'menu' };
   }
 
   // ------------------------------------------------------------ Time Trial (IMPLEMENTATION §M8b)
 
   openTimeTrial(): void {
     this.route.value = { name: 'trial' };
+  }
+
+  // ------------------------------------------------------------ Ghost duels (IMPLEMENTATION §GD)
+
+  /** Read the rivals held on this phone into `rivals`. */
+  async refreshRivals(): Promise<void> {
+    try {
+      this.rivals.value = await this.ghostStore.rivals();
+    } catch {
+      /* the store never throws; a failure leaves the list as it was */
+    }
+  }
+
+  /** Check a duel file and, when it is good, make it its track's rival. */
+  async importDuel(buf: ArrayBuffer): Promise<DuelResult> {
+    const r = decodeDuel(buf);
+    if (!r.ok) return r;
+    await this.ghostStore.putRival(r.duel);
+    await this.refreshRivals();
+    return r;
+  }
+
+  /**
+   * A duel file arrived (IMPORT DUEL, or opened with the app): import it and say so on the Time Trial screen. From
+   * a menu the screen opens; in a race or on the results the dialog waits for the screen, and a toast says so.
+   */
+  async receiveDuel(bytes: ArrayBuffer | 'tooBig'): Promise<void> {
+    const r: DuelResult = bytes === 'tooBig' ? { ok: false, reason: 'tooBig' } : await this.importDuel(bytes);
+    this.duelNotice.value = r.ok ? { ok: true, card: r.duel.card } : { ok: false, reason: r.reason };
+    const here = this.route.value.name;
+    if (this.activeProfile.value && (here === 'menu' || here === 'tour' || here === 'gp' || here === 'trial')) this.route.value = { name: 'trial' };
+    else if (r.ok) this.toast(`${r.duel.card.pilot}'s duel saved: race it in TIME TRIAL.`, 'info', 5);
+    else this.toast("That duel couldn't be imported: see TIME TRIAL.", 'warn', 5);
+  }
+
+  /** REMOVE in the RIVALS dialog (IMPLEMENTATION §DP.3): forget `trackId`'s rival on this phone. */
+  async removeRival(trackId: string): Promise<void> {
+    await this.ghostStore.deleteRival(trackId);
+    await this.refreshRivals();
+  }
+
+  /** CHALLENGE (IMPLEMENTATION §GD.6): send the active profile's best ghost on `trackId`. */
+  async challenge(trackId: string): Promise<ShareOutcome> {
+    const file = await this.duelFile(trackId);
+    if (!file) {
+      this.toast('Finish a run on this track first.', 'warn');
+      return 'failed';
+    }
+    const world = WORLDS.find((w) => w.trackId === trackId);
+    const out = await shareDuel(file, world?.name ?? trackId);
+    if (out === 'downloaded') this.toast('Duel file saved: send it to a friend.', 'info', 5);
+    else if (out === 'failed') this.toast("Couldn't send the duel.", 'warn');
+    return out;
+  }
+
+  /** The active profile's duel file for `trackId` (its best ghost there), or null when it has none. */
+  async duelFile(trackId: string): Promise<{ name: string; bytes: ArrayBuffer; card: DuelCard } | null> {
+    const p = this.activeProfile.value;
+    if (!p) return null;
+    await this.ghostSaving;
+    const ghost = await this.ghostStore.get(p.id, trackId);
+    if (!ghost) return null;
+    const livery = p.loadout.chassisId === ghost.chassisId ? p.loadout.livery : chassisById(ghost.chassisId).livery;
+    const card = duelCard(p, livery, ghost);
+    return { name: duelFileName(card), bytes: encodeDuel(card, ghost), card };
   }
 
   /** Solo against the clock and the ghosts on `worldId`'s track (an unlocked world). */
@@ -444,13 +547,75 @@ export class App {
     const want = this.settings.ghosts.value;
     await this.ghostSaving;
     // The best ghost is read even when it is hidden: the splits are measured against it.
-    const [best, dev] = await Promise.all([this.ghostStore.get(p.id, w.trackId), want.dev ? loadDevGhost(w.trackId) : Promise.resolve(null)]);
-    const ghosts: { kind: 'best' | 'dev'; data: GhostData }[] = [];
+    const [best, dev, rival] = await Promise.all([
+      this.ghostStore.get(p.id, w.trackId),
+      want.dev ? loadDevGhost(w.trackId) : Promise.resolve(null),
+      want.rival ? this.ghostStore.getRival(w.trackId) : Promise.resolve(null),
+    ]);
+    const ghosts: { kind: GhostKind; data: GhostData }[] = [];
     if (best && want.best) ghosts.push({ kind: 'best', data: best });
     if (dev) ghosts.push({ kind: 'dev', data: dev });
+    if (rival) ghosts.push({ kind: 'rival', data: rival.ghost });
     const held = p.records[w.trackId]?.medal ?? null;
-    this.trial = { worldId: w.id, trackId: w.trackId, ghosts, hud: { medalTimes: medalTimes(devTime), held, bestLaps: best?.lapTimes ?? null } };
+    const hud: TrialHud = { medalTimes: medalTimes(devTime), held, bestLaps: best?.lapTimes ?? null, rival: rival ? { pilot: rival.card.pilot, laps: rival.card.lapTimes } : null };
+    this.trial = { worldId: w.id, trackId: w.trackId, ghosts, hud, rival: rival?.card ?? null };
     await this.startRace();
+  }
+
+  // ------------------------------------------------------------ Party mode (IMPLEMENTATION §DP.5)
+
+  /** PARTY: the board of the party in progress, or the setup. */
+  openParty(): void {
+    this.route.value = { name: 'party' };
+  }
+
+  /** START PARTY: check the names and begin on the board, the first driver up. Nothing is saved. */
+  startParty(worldId: string, rawNames: readonly string[], laps: PartyLaps): { ok: true } | { ok: false; empty: number } {
+    const p = this.activeProfile.value;
+    const w = worldById(worldId);
+    if (!p || !w?.built || !DEV_TIMES[w.trackId] || !worldUnlocked(p.tour, w.id, tourWorlds(this.features))) return { ok: false, empty: -1 };
+    const r = partyNames(rawNames);
+    if (!r.ok) return r;
+    this.partyDraft.value = { worldId: w.id, names: r.names, laps };
+    this.party.value = newParty(w.id, w.trackId, r.names, laps);
+    this.route.value = { name: 'party' };
+    return { ok: true };
+  }
+
+  /** START on the board: the driver up races the leader's ghost (none on the first run). */
+  async partyRun(): Promise<void> {
+    const party = this.party.value;
+    const devTime = party ? DEV_TIMES[party.trackId] : undefined;
+    if (!party || !devTime || !this.activeProfile.value) return;
+    const leader = party.leader;
+    const ghosts: { kind: GhostKind; data: GhostData }[] = leader ? [{ kind: 'rival', data: leader.ghost }] : [];
+    const hud: TrialHud = { medalTimes: medalTimes(devTime), held: null, bestLaps: null, rival: leader ? { pilot: party.drivers[leader.driver].name, laps: leader.ghost.lapTimes } : null, party: true };
+    this.trial = { worldId: party.worldId as WorldId, trackId: party.trackId, ghosts, hud, rival: null, party: { driver: party.drivers[party.turn].name, laps: party.laps } };
+    await this.startRace();
+  }
+
+  /** NEW PARTY: back to the setup, with the last party's names, track and laps. */
+  newPartySetup(): void {
+    this.party.value = null;
+    this.route.value = { name: 'party' };
+  }
+
+  /** END PARTY: forget the party (nothing of it was saved) and go back to Time Trial. */
+  endParty(): void {
+    this.party.value = null;
+    this.route.value = { name: 'trial' };
+  }
+
+  /** A party run finished: book it on the party (in memory) and show the board. No credits, records or ghosts. */
+  private bookPartyRun(s: RaceSession, me: RacerStanding | undefined): void {
+    const party = this.party.value;
+    if (!party) return;
+    const total = me?.status === 'finished' && me.totalTime !== null ? me.totalTime : null;
+    this.party.value = bookPartyRun(party, total, total === null ? null : s.trialGhost);
+    if (!this.resultsScreen || this.session !== s) return;
+    s.toTitle();
+    this.trial = null;
+    this.route.value = { name: 'party' };
   }
 
   // ------------------------------------------------------------ Grand Prix
@@ -763,7 +928,9 @@ export class App {
   /** The player's assists in force: the profile's, plus touch's auto-accelerate (IMPLEMENTATION §M7a). */
   private playerAssists(): Assists {
     const p = this.menus ? this.activeProfile.value : null;
-    return effectiveAssists(p?.assists ?? NO_ASSISTS, this.inputDevice.value, this.settings.touch.value);
+    const a = effectiveAssists(p?.assists ?? NO_ASSISTS, this.inputDevice.value, this.settings.touch.value);
+    // A 1-lap party run (DP.5) never reaches lap 2, where the boost usually opens: it is open from the start.
+    return this.trial?.party?.laps === 1 ? { ...a, earlyBoost: true } : a;
   }
 
   /** Garage turntable: draw `loadout` into `el`, or stop with null. */
@@ -1202,7 +1369,9 @@ export class App {
   private trialSetup(p: Profile, trial: NonNullable<App['trial']>): RaceSetup {
     const world = worldById(trial.worldId)!;
     const def = TRACK_DEFS[trial.trackId];
-    const field = buildRaceField({ playerName: p.name, playerLoadout: p.loadout, tier: this.raceTier(p), rivals: 0, playerGridIndex: 0 });
+    // A party run (DP.5): the driver's name on the profile's ship; no records kept, the party's laps.
+    const party = trial.party;
+    const field = buildRaceField({ playerName: party?.driver ?? p.name, playerLoadout: p.loadout, tier: this.raceTier(p), rivals: 0, playerGridIndex: 0 });
     const hazards = hazardPolicy(this.flags.hazards ?? (p.assists.noKO ? 'rookie' : 'normal'));
     return {
       field,
@@ -1213,8 +1382,9 @@ export class App {
       palette: world.palette,
       worldId: world.id,
       trackKey: def.id,
-      records: this.profileRecords(p.id, def.id),
+      records: party ? NO_RECORDS : this.profileRecords(p.id, def.id),
       trial: { ghosts: trial.ghosts, hud: trial.hud },
+      ...(party ? { laps: party.laps } : {}),
     };
   }
 
@@ -1232,8 +1402,7 @@ export class App {
   /** The race the menu would start now; reuses the current session when nothing relevant changed. */
   private ensureSession(): Promise<RaceSession> {
     const setup = this.raceSetup();
-    const trial = setup.trial ? [setup.trial.ghosts.map((g) => [g.kind, g.data.totalTime]), setup.trial.hud.held] : null;
-    const key = JSON.stringify([setup.trackKey, this.activeProfile.value?.id ?? null, setup.hazards?.mode, this.cupRace.value, trial, setup.tutorial ? [setup.tutorial.hasItem, setup.tutorial.hud.labels] : null, setup.field.map((d) => [d.name, d.tier, d.loadout, d.gridIndex])]);
+    const key = sessionKey(setup, this.activeProfile.value?.id ?? null, this.cupRace.value);
     if (this.session && this.sessionKey === key) return Promise.resolve(this.session);
     if (this.building && this.buildingKey === key) return this.building;
     this.buildingKey = key;
@@ -1299,6 +1468,10 @@ export class App {
     if (!profileId) return;
     s.bus.on('race:results', ({ standings }) => {
       const me = standings.find((r) => r.id === s.player.def.id);
+      if (s.setup.trial?.hud.party) {
+        this.bookPartyRun(s, me);
+        return;
+      }
       if (s.isTrial) {
         this.bookTrialRun(s, profileId, me, standings);
         return;
@@ -1384,7 +1557,17 @@ export class App {
       unlocked: null,
       newTrophies: [],
       quote: null,
-      trial: { total, lapTimes: [...s.race.snapshot().lapTimes], devTime, medalTimes: medalTimes(devTime), previousBest: o.previousBest, best: o.best, reached: o.reached, previous: o.previous },
+      trial: {
+        total,
+        lapTimes: [...s.race.snapshot().lapTimes],
+        devTime,
+        medalTimes: medalTimes(devTime),
+        previousBest: o.previousBest,
+        best: o.best,
+        reached: o.reached,
+        previous: o.previous,
+        rival: this.trial?.trackId === trackId && this.trial.rival ? { pilot: this.trial.rival.pilot, total: this.trial.rival.totalTime } : null,
+      },
     };
     this.route.value = { name: 'results' };
   }

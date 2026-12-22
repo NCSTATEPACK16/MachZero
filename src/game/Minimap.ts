@@ -1,5 +1,11 @@
 import type { GhostFrame, ShipState, TrackData, TrackSample } from '../core/contracts';
 
+/** The ghost rings' colours (as the ghosts: IMPLEMENTATION §M8b, §GD.4). */
+const MAP_GHOST_COLORS = {
+  normal: { best: '#19f0ff', dev: '#ffc23a', rival: '#ff4fd8' },
+  cb: { best: '#3d7bff', dev: '#ff8a1f', rival: '#f0f0f0' },
+} as const;
+
 const PAD = 14;
 
 function hex(color: number): string {
@@ -83,7 +89,7 @@ export class Minimap {
       ctx.stroke();
     }
 
-    // Time Trial ghosts: hollow rings (the best one cyan or blue, the dev one gold or orange), under the player.
+    // Time Trial ghosts: hollow rings (best cyan or blue, dev gold or orange, rival magenta or white), under the player.
     if (ghosts) {
       ctx.lineWidth = 2;
       for (const g of ghosts) {
@@ -91,7 +97,7 @@ export class Minimap {
         const [x, y] = this.map(g.position.x, g.position.z);
         ctx.beginPath();
         ctx.arc(x, y, 4, 0, Math.PI * 2);
-        ctx.strokeStyle = g.kind === 'best' ? (cb ? '#3d7bff' : '#19f0ff') : cb ? '#ff8a1f' : '#ffc23a';
+        ctx.strokeStyle = MAP_GHOST_COLORS[cb ? 'cb' : 'normal'][g.kind];
         ctx.stroke();
       }
     }

@@ -15,7 +15,7 @@ import { resultsOpenOf, type RaceResult } from '../../game/modes/raceResult';
 import { Screen } from '../components';
 import { TierPips } from './WorldMap';
 import { MedalBadge } from './TimeTrial';
-import { MEDAL_NAMES } from '../../game/modes/TimeTrial';
+import { MEDAL_NAMES, duelLine } from '../../game/modes/TimeTrial';
 import { MEDALS } from '../../save/schema';
 
 /** Seconds between tally lines. */
@@ -51,6 +51,35 @@ function Standings({ r }: { r: RaceResult }) {
   );
 }
 
+/** CHALLENGE (IMPLEMENTATION §GD.6): send your best ghost on the track; one share at a time. */
+function ChallengeButton({ app, trackId }: { app: App; trackId: string }) {
+  const [busy, setBusy] = useState(false);
+  const send = () => {
+    if (busy) return;
+    setBusy(true);
+    void app.challenge(trackId).finally(() => setBusy(false));
+  };
+  return (
+    <button type="button" class="mzu-chip" data-res-challenge aria-busy={busy || undefined} aria-label="Challenge a friend: send your best ghost on this track" onClick={send}>
+      <svg class="mzu-chip-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      CHALLENGE
+    </button>
+  );
+}
+
+/** A duel's outcome under the run (IMPLEMENTATION §GD.5): ▲ / ▼ carry it; the colour only adds to it. */
+function DuelLine({ total, rival }: { total: number | null; rival: { pilot: string; total: number } }) {
+  const d = duelLine(total, rival);
+  return (
+    <p class={`mzu-res-duel ${d.won === true ? 'won' : d.won === false ? 'lost' : 'tie'}`} data-duel={d.won === null ? 'tie' : d.won ? 'won' : 'lost'} data-gap={d.gap?.toFixed(3)}>
+      <span class="mzu-kicker">DUEL · {rival.pilot} {formatTime(rival.total)}</span>
+      {d.text}
+    </p>
+  );
+}
+
 /** A Time Trial's left column: the laps, the total, the three medal times and the gap to the best before. */
 function TrialTable({ r }: { r: RaceResult }) {
   const t = r.trial!;
@@ -78,6 +107,7 @@ function TrialTable({ r }: { r: RaceResult }) {
       ) : t.total !== null ? (
         <p class="mzu-res-gap">FIRST TIME ON THIS TRACK</p>
       ) : null}
+      {t.rival ? <DuelLine total={t.total} rival={t.rival} /> : null}
       <ul class="mzu-res-medals" aria-label="Medal times">
         {(['gold', 'silver', 'bronze'] as const).map((m) => {
           const got = t.reached !== null && MEDALS.indexOf(t.reached) >= MEDALS.indexOf(m);
@@ -248,6 +278,7 @@ function ResultsBody({ app, r }: { app: App; r: RaceResult }) {
                 <button type="button" class="mzu-chip" data-res-trial onClick={() => app.leaveResults({ name: 'trial' })}>
                   TIME TRIAL
                 </button>
+                {world && r.trial && (r.trial.total !== null || r.trial.previousBest !== null) ? <ChallengeButton app={app} trackId={world.trackId} /> : null}
                 <button type="button" class="mzu-chip" data-res-garage onClick={() => app.leaveResults({ name: 'garage', back: 'menu' })}>
                   GARAGE
                 </button>

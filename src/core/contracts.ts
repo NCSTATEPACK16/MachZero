@@ -553,9 +553,12 @@ export interface MineView {
   armed: boolean;
 }
 
+/** Which ghost: your best, the dev time, or an imported rival (IMPLEMENTATION §M8b, §GD.4). */
+export type GhostKind = 'best' | 'dev' | 'rival';
+
 /** A Time Trial ghost as the render side sees it this frame (IMPLEMENTATION §M8b): a reused object per ghost. */
 export interface GhostFrame {
-  readonly kind: 'best' | 'dev';
+  readonly kind: GhostKind;
   readonly chassisId: string;
   readonly position: THREE.Vector3;
   readonly quaternion: THREE.Quaternion;

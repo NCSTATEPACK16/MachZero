@@ -17,6 +17,8 @@ export type Route =
   | { name: 'tour' }
   | { name: 'results' }
   | { name: 'trial' }
+  /** Party mode (IMPLEMENTATION §DP.5): the setup, or the board between runs while a party is on. */
+  | { name: 'party' }
   | { name: 'loading' }
   | { name: 'race' };
 

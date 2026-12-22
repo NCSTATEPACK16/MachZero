@@ -25,9 +25,12 @@
     "songs:measure": "MEASURE_SONGS=1 vitest run src/audio/songs/__tests__/measure.test.ts --silent=false"
   },
   "dependencies": {
+    "@capacitor/app": "8.1.2",
     "@capacitor/core": "8.5.3",
+    "@capacitor/filesystem": "8.1.6",
     "@capacitor/haptics": "8.0.2",
     "@capacitor/ios": "8.5.3",
+    "@capacitor/share": "8.0.3",
     "@dimforge/rapier3d": "^0.21.0",
     "@dimforge/rapier3d-compat": "^0.21.0",
     "@preact/signals": "^2.12.0",

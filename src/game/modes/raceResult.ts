@@ -30,6 +30,8 @@ export interface TrialOutcome {
   /** The medal this run reached, and the best medal held before it. */
   reached: Medal | null;
   previous: Medal | null;
+  /** A duel (IMPLEMENTATION §GD.5): the rival raced, or null. */
+  rival: { pilot: string; total: number } | null;
 }
 
 export interface RaceResult {

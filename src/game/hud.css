@@ -1701,6 +1701,22 @@ html.mz-touch .mz-hud[data-state='racing'] .mz-touch-layer {
 .mz-medal[data-medal='best'] {
   background: #19f0ff;
 }
+/* A duel's target (IMPLEMENTATION §GD.4): VS and the rival's name (up to 12 letters), in the rival's colour. */
+.mz-medal[data-medal='rival'] {
+  background: #ff4fd8;
+  max-width: 9.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.mz-cb .mz-medal[data-medal='rival'] {
+  background: #f0f0f0;
+}
+/* A party's first run (IMPLEMENTATION §DP.5): no ghost yet, SET THE TIME. */
+.mz-medal[data-medal='party'] {
+  background: #19f0ff;
+}
 /* The split: ▲ / ▼ carry the meaning; green and red (blue and orange in colour-blind mode) only add to it. */
 /* A child of the lap box (so it shares its slant), on its right. */
 .mz-split {
@@ -1725,7 +1741,7 @@ html.mz-touch .mz-hud[data-state='racing'] .mz-touch-layer {
 .mz-split[data-s='behind'] {
   color: var(--mz-bad);
 }
-/* The dev ghost's tag, placed over it by the graphics' projection (DOM, no draw call). */
+/* The dev ghost's tag (and a rival's), placed over it by the graphics' projection (DOM, no draw call). */
 .mz-ghost-tag {
   position: fixed;
   left: 0;
@@ -1746,6 +1762,13 @@ html.mz-touch .mz-hud[data-state='racing'] .mz-touch-layer {
 }
 .mz-cb .mz-ghost-tag {
   background: #ff8a1f;
+}
+/* A duel's rival (IMPLEMENTATION §GD.4): its name, in the rival ghost's colour. */
+.mz-ghost-tag[data-ghost='rival'] {
+  background: #ff4fd8;
+}
+.mz-cb .mz-ghost-tag[data-ghost='rival'] {
+  background: #f0f0f0;
 }
 /* The lap box is a row taller in a trial (TARGET): keep the toasts below it on a short screen. */
 .mz-hud[data-mode='trial'] .mz-toasts {

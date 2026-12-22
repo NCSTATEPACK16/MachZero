@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SHIP_ROSTER } from '../../core/config';
 import type { HudActions, ShipState } from '../../core/contracts';
 import { EventBus, type GameEvents } from '../../core/events';
-import { HUD, SPLIT_SECONDS, TUTORIAL_GAP, TUTORIAL_MAX_W, TUTORIAL_MIN_W, TUTORIAL_MIRROR_MAX_W, TUTORIAL_MIRROR_MIN_W, firstClearSlot, formatSplit, trialSplit, tutorialPlacement, tutorialPlacementRight } from '../HUD';
+import { HUD, SPLIT_SECONDS, TUTORIAL_GAP, TUTORIAL_MAX_W, TUTORIAL_MIN_W, TUTORIAL_MIRROR_MAX_W, TUTORIAL_MIRROR_MIN_W, firstClearSlot, formatSplit, separateTags, trialSplit, tutorialPlacement, tutorialPlacementRight } from '../HUD';
 import { RaceManager } from '../RaceManager';
 import { rosterOf } from '../pilotPortrait';
 import { buildRaceField, defaultLoadout } from '../../content/pilots';
@@ -194,6 +194,104 @@ describe('HUD (fake DOM smoke test)', () => {
     const tag = c.find('mz-ghost-tag')! as unknown as FakeEl & { hidden: boolean };
     hud.update(race.snapshot(), 1 / 60, 0, [], { x: 0.5, y: 0.25, visible: true });
     expect(tag.hidden).toBe(race.state !== 'racing' && race.state !== 'countdown');
+    hud.dispose();
+  });
+
+  it('a duel (IMPLEMENTATION §GD.4): TARGET reads vs the rival, splits are against the rival, the rival tag shows the name', () => {
+    const track = makeCircleTrack(500);
+    const bus = new EventBus<GameEvents>();
+    const ship = makeShip(0, true, 'steady');
+    placeShip(ship, track, 0.99, 0);
+    const race = new RaceManager(track, [ship], bus);
+    const actions: HudActions = { onStart: () => undefined, onRestart: () => undefined, onResume: () => undefined, onToggleMute: () => undefined };
+    const root = new FakeEl('div');
+    const medalTimes = { gold: 93.6, silver: 97.3, bronze: 102.8 };
+    const hud = new HUD(root as unknown as HTMLElement, bus, track, actions, { showTitle: false, trial: { medalTimes, held: 'gold', bestLaps: [33, 31, 31], rival: { pilot: 'VEGA', laps: [30, 31, 32] } } });
+    const c = root.children[0];
+    const target = c.find('mz-target')!;
+    expect(target.find('mz-medal')!.textContent).toBe('VS VEGA');
+    expect(target.find('mz-medal')!.dataset.medal).toBe('rival');
+    expect(target.textContent).toContain('1:33.000');
+    const split = c.find('mz-split')! as unknown as FakeEl & { hidden: boolean };
+    race.start();
+    bus.emit('race:state', { state: 'racing', prev: 'countdown' });
+    bus.emit('race:lap', { shipId: 0, lap: 1, laps: 3, lapTime: 30.5, isBest: true, isRecord: false });
+    expect(split.textContent).toBe('▼ +0.50');
+    expect(split.dataset.s).toBe('behind');
+    expect(split.attrs['aria-label']).toBe('0.50 seconds behind VEGA');
+    bus.emit('race:lap', { shipId: 0, lap: 2, laps: 3, lapTime: 29.9, isBest: true, isRecord: false });
+    expect(split.textContent).toBe('▲ −0.60');
+    expect(split.attrs['aria-label']).toBe('0.60 seconds ahead of VEGA');
+    // Two tags: DEV over the dev ghost, the rival's name over the rival.
+    const tags = c.findAll('mz-ghost-tag') as unknown as (FakeEl & { hidden: boolean })[];
+    expect(tags.map((t) => t.textContent)).toEqual(['DEV', 'VEGA']);
+    expect(tags[1].dataset.ghost).toBe('rival');
+    hud.update(race.snapshot(), 1 / 60, 0, [], { x: 0.5, y: 0.25, visible: false }, { x: 0.3, y: 0.4, visible: true });
+    expect(tags[0].hidden).toBe(true);
+    expect(tags[1].hidden).toBe(false);
+    expect(tags[1].style.transform).toContain('30.0vw');
+    hud.update(race.snapshot(), 1 / 60, 0, [], { x: 0.5, y: 0.25, visible: true }, { x: 0.3, y: 0.4, visible: false });
+    expect(tags[0].hidden).toBe(false);
+    expect(tags[1].hidden).toBe(true);
+    hud.dispose();
+  });
+
+  it('a party run (IMPLEMENTATION §DP.5): the first run has no ghost and TARGET reads SET THE TIME; the leader races as the rival', () => {
+    const track = makeCircleTrack(500);
+    const bus = new EventBus<GameEvents>();
+    const ship = makeShip(0, true, 'steady');
+    placeShip(ship, track, 0.99, 0);
+    const actions: HudActions = { onStart: () => undefined, onRestart: () => undefined, onResume: () => undefined, onToggleMute: () => undefined };
+    const medalTimes = { gold: 93.6, silver: 97.3, bronze: 102.8 };
+    const r1 = new FakeEl('div');
+    const first = new HUD(r1 as unknown as HTMLElement, bus, track, actions, { showTitle: false, trial: { medalTimes, held: null, bestLaps: null, rival: null, party: true } });
+    const root1 = r1.children[0];
+    const target = root1.find('mz-target')!;
+    expect(target.find('mz-medal')!.textContent).toBe('SET THE TIME');
+    expect(target.find('mz-medal')!.dataset.medal).toBe('party');
+    expect(target.find('mz-num')!.textContent).toBe('');
+    first.dispose();
+    const r2 = new FakeEl('div');
+    const next = new HUD(r2 as unknown as HTMLElement, bus, track, actions, { showTitle: false, trial: { medalTimes, held: null, bestLaps: null, rival: { pilot: 'ORION', laps: [31.25] }, party: true } });
+    const root2 = r2.children[0];
+    expect(root2.find('mz-target')!.find('mz-medal')!.textContent).toBe('VS ORION');
+    expect(root2.find('mz-target')!.textContent).toContain('0:31.250');
+    next.dispose();
+  });
+
+  it('when the DEV tag and the rival tag would overlap, the rival tag sits above (IMPLEMENTATION §DP.2)', () => {
+    const track = makeCircleTrack(500);
+    const bus = new EventBus<GameEvents>();
+    const ship = makeShip(0, true, 'steady');
+    placeShip(ship, track, 0.99, 0);
+    const race = new RaceManager(track, [ship], bus);
+    const actions: HudActions = { onStart: () => undefined, onRestart: () => undefined, onResume: () => undefined, onToggleMute: () => undefined };
+    const root = new FakeEl('div');
+    const hud = new HUD(root as unknown as HTMLElement, bus, track, actions, { showTitle: false, trial: { medalTimes: { gold: 93.6, silver: 97.3, bronze: 102.8 }, held: null, bestLaps: null, rival: { pilot: 'VEGA', laps: [30, 31, 32] } } });
+    const tags = root.children[0].findAll('mz-ghost-tag') as unknown as (FakeEl & { hidden: boolean; offsetHeight: number })[];
+    // Laid out as on a 1000 × 600 window: DEV 40 px wide, VEGA 90 px, both 18 px tall.
+    tags[0].offsetWidth = 40;
+    tags[1].offsetWidth = 90;
+    tags[0].offsetHeight = 18;
+    tags[1].offsetHeight = 18;
+    race.start();
+    bus.emit('race:state', { state: 'racing', prev: 'countdown' });
+    const vh = (t: FakeEl) => Number(/,\s*([\d.-]+)vh/.exec(t.style.transform as string)![1]);
+    hud.update(race.snapshot(), 1 / 60, 0, [], { x: 0.5, y: 0.4, visible: true }, { x: 0.51, y: 0.41, visible: true });
+    expect(vh(tags[1])).toBeLessThan(vh(tags[0]));
+    // Apart: each where its ghost is.
+    hud.update(race.snapshot(), 1 / 60, 0, [], { x: 0.2, y: 0.4, visible: true }, { x: 0.8, y: 0.41, visible: true });
+    expect(vh(tags[1])).toBeCloseTo(41, 1);
+    hud.dispose();
+  });
+
+  it('a trial with no rival has one tag, DEV', () => {
+    const track = makeCircleTrack(500);
+    const bus = new EventBus<GameEvents>();
+    const actions: HudActions = { onStart: () => undefined, onRestart: () => undefined, onResume: () => undefined, onToggleMute: () => undefined };
+    const root = new FakeEl('div');
+    const hud = new HUD(root as unknown as HTMLElement, bus, track, actions, { showTitle: false, trial: { medalTimes: { gold: 93.6, silver: 97.3, bronze: 102.8 }, held: null, bestLaps: null } });
+    expect((root.children[0].findAll('mz-ghost-tag') as unknown as FakeEl[]).map((t) => t.textContent)).toEqual(['DEV']);
     hud.dispose();
   });
 
@@ -427,5 +525,28 @@ describe('tutorialPlacement (IMPLEMENTATION §BF.1)', () => {
     // Touching edges are clear.
     expect(firstClearSlot([{ left: 24, top: 78, right: 225, bottom: 159 }, right], buttons)).toBe(0);
     expect(firstClearSlot([left, { ...right, left: 40 }], buttons)).toBe(0);
+  });
+});
+
+describe('separateTags (IMPLEMENTATION §DP.2)', () => {
+  const size = { devW: 0.04, rivalW: 0.08, h: 0.04 };
+  const at = (x: number, y: number, visible = true) => ({ x, y, visible });
+
+  it('leaves the rival where it is when the tags are apart, or one is hidden', () => {
+    expect(separateTags(at(0.3, 0.5), at(0.6, 0.5), size)).toEqual(at(0.6, 0.5));
+    expect(separateTags(at(0.5, 0.3), at(0.5, 0.5), size)).toEqual(at(0.5, 0.5));
+    expect(separateTags(at(0.5, 0.5, false), at(0.5, 0.5), size)).toEqual(at(0.5, 0.5));
+    expect(separateTags(null, at(0.5, 0.5), size)).toEqual(at(0.5, 0.5));
+    expect(separateTags(at(0.5, 0.5), null, size)).toBeNull();
+  });
+
+  it('moves an overlapping rival tag up above the DEV tag, clear of it', () => {
+    for (const r of [at(0.5, 0.5), at(0.52, 0.52), at(0.47, 0.48)]) {
+      const out = separateTags(at(0.5, 0.5), r, size)!;
+      expect(out.x).toBe(r.x);
+      expect(out.visible).toBe(true);
+      // Anchored at the bottom: the rival's bottom is above the DEV tag's top.
+      expect(out.y).toBeLessThanOrEqual(0.5 - size.h);
+    }
   });
 });

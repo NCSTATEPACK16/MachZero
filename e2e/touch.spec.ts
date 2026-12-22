@@ -309,6 +309,61 @@ test('Time Trial by touch (IMPLEMENTATION §M8b): the screen, its toggles and th
   await page.locator('[data-res-trial]').tap();
   await expect(screen(page)).toHaveAttribute('data-screen', 'trial');
   await expect(page.locator('[data-trial-world="neon-bay"] .mzu-trial-best')).not.toContainText('—');
+  // Ghost duels (IMPLEMENTATION §GD): IMPORT DUEL and both dialogs are 44-point targets.
+  await expect(page.locator('[data-import-duel]')).toBeVisible();
+  await page.locator('[data-duel-picker]').setInputFiles({ name: 'junk.mzduel', mimeType: 'application/octet-stream', buffer: Buffer.from('junk') });
+  await expect(page.locator('[data-duel-dialog="refused"]')).toBeVisible();
+  expect(await tooSmall(page), 'duel refused').toEqual([]);
+  await page.locator('[data-duel-dialog] .mzu-chip').tap();
+  await expect(page.locator('[data-duel-dialog]')).toHaveCount(0);
+  const bytes = await page.evaluate(async () => (await (window as unknown as { __machzero: { duelFile(t: string): Promise<{ bytes: number[] } | null> } }).__machzero.duelFile('neon-bay'))!.bytes);
+  await page.locator('[data-duel-picker]').setInputFiles({ name: 'mine.mzduel', mimeType: 'application/octet-stream', buffer: Buffer.from(bytes) });
+  await expect(page.locator('[data-duel-dialog="imported"]')).toBeVisible();
+  expect(await tooSmall(page), 'duel imported').toEqual([]);
+  // RIVALS (IMPLEMENTATION §DP.3): its rows, REMOVE's question and RACE are 44-point targets.
+  await page.locator('[data-duel-later]').tap();
+  await page.locator('[data-rivals]').tap();
+  await expect(page.locator('[data-rivals-dialog]')).toBeVisible();
+  await page.locator('[data-rival-remove]').tap();
+  await expect(page.locator('[data-rival-yes]')).toBeVisible();
+  expect(await tooSmall(page), 'rivals, remove?').toEqual([]);
+  await page.locator('[data-rival-no]').tap();
+  expect(await tooSmall(page), 'rivals').toEqual([]);
+  // The backdrop covers the header: the dialog closes by its own CLOSE.
+  await page.locator('[data-rivals-close]').tap();
+  await expect(page.locator('[data-rivals-dialog]')).toHaveCount(0);
+  await page.locator('[data-rivals]').tap();
+  await page.locator('[data-rival-race]').tap();
+  await expect.poll(() => raceState(page), { timeout: 90_000 }).toMatch(/countdown|racing/);
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+test('Party by touch (IMPLEMENTATION §DP.5): the setup, the board and a run, all 44-point targets', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto('/?debug=1&quality=low');
+  await expect(screen(page)).toHaveAttribute('data-screen', 'create', { timeout: 60_000 });
+  await page.locator('input[type=text]').fill('HOST');
+  await page.getByRole('radio', { name: /I'VE RACED BEFORE/ }).tap();
+  await page.getByRole('button', { name: "LET'S RACE" }).tap();
+  await expect(screen(page)).toHaveAttribute('data-screen', 'menu');
+  await page.getByRole('button', { name: /^TIME TRIAL/ }).tap();
+  await page.locator('[data-party]').tap();
+  await expect(screen(page)).toHaveAttribute('data-screen', 'party-setup');
+  await page.locator('[data-add-driver]').tap();
+  await expect(page.locator('[data-driver-name]')).toHaveCount(3);
+  expect(await tooSmall(page), 'party setup').toEqual([]);
+  await page.locator('[data-driver="1"] [data-driver-roll]').tap();
+  await page.getByRole('radio', { name: '3 LAPS' }).tap();
+  await page.getByRole('radio', { name: '1 LAP' }).tap();
+  await page.locator('[data-party-start]').tap();
+  await expect(screen(page)).toHaveAttribute('data-screen', 'party');
+  expect(await tooSmall(page), 'party board').toEqual([]);
+  await page.locator('[data-party-go]').tap();
+  await expect.poll(() => raceState(page), { timeout: 90_000 }).toMatch(/countdown|racing/);
+  await page.evaluate(() => (window as unknown as { __machzero: { simulate(s: number): Promise<void> } }).__machzero.simulate(300));
+  await expect(screen(page)).toHaveAttribute('data-screen', 'party', { timeout: 30_000 });
+  await expect(page.locator('[data-party-line]')).toContainText('HOST');
+  expect(await tooSmall(page), 'party board after a run').toEqual([]);
   expect(errors, errors.join('\n')).toEqual([]);
 });
 

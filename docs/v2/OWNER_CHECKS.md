@@ -23,3 +23,6 @@ an issue or a PR comment; the section says what the levers are.
 | Scenery on the five 2.0 worlds | §S | #64 | Look per world; Jade Ruins and Neon Bay, p95 ≤ 0.5 ms over the build before | 4 |
 | Beta feedback | §BF | #69 | The app-switch matrix; silent mode; walls and the energy warning by ear | 11, 12, 13, 15 |
 | The 2.1 release | §R21 | the release PR | The whole QA checklist, then the merge | 1–16 |
+| Ghost duels | §GD | the GD+DP PR | Two devices: CHALLENGE → AirDrop → open in MachZero → RACE NOW → send one back; Messages and Files too; a non-duel file is refused; AirDrop to a closed app gives one NEW RIVAL dialog, not two | — |
+| Duels: the second look | §DP | the GD+DP PR | On the iPad Air, CHALLENGE's share popover; in Safari, CHALLENGE downloads when sharing is refused; a rival on another chassis beside yours; frame time with three ghosts on the iPhone (Performance panel); a duel opened mid-race (a toast, then the dialog on TIME TRIAL) and while no profile is active | — |
+| Party mode | §DP | the GD+DP PR | A 3-driver party on the iPhone by touch: names by keyboard and 🎲; each run races the leader's ghost; the board between runs; the same by pad | — |

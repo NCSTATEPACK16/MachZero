@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { GhostFrame } from '../../core/contracts';
 import { FADE_FAR, FADE_NEAR, GHOST_COLORS, GHOST_COLORS_CB, GHOST_OPACITY, GhostShips, ghostFade, ghostGeometry } from '../GhostShips';
 
-function frame(kind: 'best' | 'dev', x: number): GhostFrame {
+function frame(kind: GhostFrame['kind'], x: number): GhostFrame {
   return { kind, chassisId: 'comet', position: new THREE.Vector3(x, 0, -50), quaternion: new THREE.Quaternion(), visible: true };
 }
 
@@ -67,6 +67,34 @@ describe('GhostShips (IMPLEMENTATION §M8b step 6)', () => {
     expect(g.drawn).toBe(0);
     g.clear();
     expect(scene.children).toHaveLength(0);
+  });
+
+  it('the rival (IMPLEMENTATION §GD.4): magenta, white when colour-blind, its tag over it', () => {
+    expect(GHOST_COLORS.rival).toBe(0xff4fd8);
+    expect(GHOST_COLORS_CB.rival).toBe(0xf0f0f0);
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 2000);
+    camera.position.set(0, 2, 0);
+    camera.lookAt(0, 0, -50);
+    camera.updateMatrixWorld();
+    const rival = frame('rival', -4);
+    const g = new GhostShips(scene);
+    g.set([frame('best', 0), frame('dev', 4), rival], null);
+    const meshes = scene.children as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[];
+    expect(meshes[2].material.color.getHex()).toBe(GHOST_COLORS.rival);
+    g.setColorBlind(true);
+    expect(meshes[2].material.color.getHex()).toBe(GHOST_COLORS_CB.rival);
+    g.update(camera);
+    expect(g.drawn).toBe(3);
+    expect(g.rivalTag.visible).toBe(true);
+    expect(g.rivalTag.x).toBeLessThan(0.5); // left of centre, as the rival is
+    expect(g.devTag.x).toBeGreaterThan(0.5);
+    rival.visible = false;
+    g.update(camera);
+    expect(g.rivalTag.visible).toBe(false);
+    expect(g.devTag.visible).toBe(true);
+    g.clear();
+    expect(g.rivalTag.visible).toBe(false);
   });
 
   it('without ship assets the ghost is a small wedge', () => {

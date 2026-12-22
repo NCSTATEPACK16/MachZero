@@ -775,6 +775,16 @@ html.mz-pad .mzu-card-del:focus {
 .mzu-chip:hover {
   background: rgba(25, 240, 255, 0.22);
 }
+/* An icon before a chip's label (CHALLENGE, IMPORT DUEL: IMPLEMENTATION §GD). */
+.mzu-chip-icon {
+  width: 1.15em;
+  height: 1.15em;
+  margin-right: 0.4em;
+  vertical-align: -0.2em;
+}
+.mzu-chip[aria-busy='true'] {
+  opacity: 0.6;
+}
 .mzu-chip.danger {
   border-color: var(--red);
   background: rgba(255, 51, 68, 0.18);
@@ -1946,9 +1956,26 @@ html.mz-pad .mzu-trial-row:focus {
   border-left-color: rgba(244, 247, 255, 0.25);
 }
 .mzu-trial-name {
+  display: flex;
+  flex-direction: column;
   font-weight: 900;
   font-style: italic;
   letter-spacing: 0.06em;
+}
+/* A row's rival (IMPLEMENTATION §GD.7): under the world's name, in the rival ghost's colour. */
+.mzu-trial-rival {
+  font-size: 0.68em;
+  font-weight: 800;
+  font-style: normal;
+  letter-spacing: 0.1em;
+  color: #ff4fd8;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mz-cb .mzu-trial-rival {
+  color: #f0f0f0;
 }
 .mzu-trial-map {
   width: 4.5em;
@@ -1991,6 +2018,23 @@ html.mz-pad .mzu-trial-row:focus {
   grid-template-columns: 1fr 1fr;
   gap: 0.5em;
 }
+/* The import dialog's line: the world, the ship, the time. */
+.mzu-duel {
+  border-color: #ff4fd8;
+  box-shadow: 0 0 2em rgba(255, 79, 216, 0.3);
+}
+.mzu-duel-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em 1em;
+  margin: 0.4em 0 0.8em;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.mzu-duel-line .mzu-num {
+  color: #ff4fd8;
+  font-variant-numeric: tabular-nums;
+}
 @media (max-width: 860px), (max-height: 500px) {
   .mzu-trial-row {
     grid-template-columns: 1.8em minmax(6em, 1fr) auto auto;
@@ -2027,6 +2071,26 @@ html.mz-pad .mzu-trial-row:focus {
   color: var(--mz-good);
 }
 .mzu-res-gap.behind {
+  color: var(--mz-bad);
+}
+/* A duel's outcome (IMPLEMENTATION §GD.5): a magenta rule on its left, as the rival ghost. */
+.mzu-res-duel {
+  margin: 0;
+  padding: 0.15em 0 0.15em 0.6em;
+  border-left: 0.25em solid #ff4fd8;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.05em;
+  display: flex;
+  flex-direction: column;
+}
+.mz-cb .mzu-res-duel {
+  border-left-color: #f0f0f0;
+}
+.mzu-res-duel.won {
+  color: var(--mz-good);
+}
+.mzu-res-duel.lost {
   color: var(--mz-bad);
 }
 .mzu-res-medals {
@@ -2203,4 +2267,229 @@ html.mz-pad .mzu-trial-row:focus {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4em;
+}
+
+/* Duels and Party (IMPLEMENTATION §DP.4): PARTY, IMPORT DUEL and RIVALS above the track list. */
+.mzu-trial-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em 0.8em;
+  padding: 0 0.4em;
+}
+.mzu-trial-bar .mzu-chip {
+  flex: none;
+  min-height: 44px;
+}
+.mzu-trial-bar .mzu-note {
+  margin: 0;
+  flex: 1 1 12em;
+}
+/* RIVALS (§DP.3): one row per rival, RACE and REMOVE. */
+.mzu-rivals {
+  width: min(34em, calc(100% - 2em));
+  max-height: calc(100% - 2em);
+  overflow-y: auto;
+}
+.mzu-rivals-list {
+  list-style: none;
+  margin: 0.4em 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4em;
+}
+.mzu-rivals-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.4em 0.8em;
+  padding: 0.3em 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.mzu-rivals-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.mzu-rivals-pilot {
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+.mzu-rivals-who .dim {
+  font-size: 0.8em;
+}
+.mzu-rivals-list .mzu-num {
+  color: #ff4fd8;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+.mzu-rivals-act,
+.mzu-rivals-ask {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+.mzu-rivals-ask > span {
+  font-weight: 800;
+  font-size: 0.85em;
+}
+.mzu-rivals-list .mzu-chip {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+/* Party mode (IMPLEMENTATION §DP.5): the setup and the board. */
+.mzu-party {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9em;
+}
+.mzu-party-drivers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(19em, 1fr));
+  gap: 0.45em 0.8em;
+}
+.mzu-party-drivers li {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+.mzu-party-num {
+  flex: none;
+  width: 1.4em;
+  font-weight: 900;
+  font-style: italic;
+  color: var(--cyan);
+  text-align: right;
+}
+.mzu-party-drivers input[type='text'] {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 1.15em;
+}
+.mzu-party-drivers .mzu-chip {
+  flex: none;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 0.35em;
+}
+.mzu-party-add,
+.mzu-party-worlds .mzu-chip {
+  flex: none;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 0.8em;
+}
+.mzu-party-add {
+  align-self: flex-start;
+}
+.mzu-party-worlds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em;
+}
+.mzu-party-worlds .mzu-chip.on {
+  border-color: var(--w-to, var(--cyan));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--w-from, #19f0ff) 45%, transparent), color-mix(in srgb, var(--w-to, #19f0ff) 45%, transparent));
+}
+.mzu-party .mzu-seg .mzu-seg-opts button {
+  min-height: 44px;
+}
+.mzu-party-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 1.2em;
+  align-items: start;
+}
+.mzu-party-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6em;
+}
+.mzu-party-line {
+  margin: 0;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #ff4fd8;
+}
+.mzu-party-round {
+  margin: 0;
+  font-weight: 800;
+  color: var(--amber);
+}
+.mzu-party-up {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15em;
+  margin: 0;
+  padding: 0.6em 0.8em;
+  border: 1px solid rgba(25, 240, 255, 0.45);
+  background: rgba(25, 240, 255, 0.08);
+}
+.mzu-party-up-name {
+  font-size: 2em;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.06em;
+  overflow-wrap: anywhere;
+}
+.mzu-party-side .mzu-actions .mzu-chip {
+  min-height: 44px;
+}
+.mzu-party-standings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25em;
+}
+.mzu-party-standings li {
+  display: grid;
+  grid-template-columns: 1.6em minmax(0, 1fr) auto 5.5em;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.35em 0.6em;
+  background: rgba(255, 255, 255, 0.04);
+  border-left: 3px solid transparent;
+}
+.mzu-party-standings li[data-up] {
+  border-left-color: var(--cyan);
+  background: rgba(25, 240, 255, 0.1);
+}
+.mzu-party-pos {
+  font-weight: 900;
+  font-style: italic;
+  text-align: center;
+}
+.mzu-party-name {
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mzu-party-standings .mzu-num {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+.mzu-party-gap {
+  text-align: right;
+  color: rgba(244, 247, 255, 0.6);
+}
+@media (max-width: 860px), (max-height: 500px) {
+  .mzu-party-board {
+    gap: 0.8em;
+  }
+  .mzu-party-up-name {
+    font-size: 1.5em;
+  }
+  .mzu-party-drivers {
+    grid-template-columns: repeat(auto-fill, minmax(18em, 1fr));
+  }
 }

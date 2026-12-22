@@ -7,7 +7,7 @@ import type { Rumble } from '../game/Rumble';
 import type { TouchRig } from '../game/TouchControls';
 import { Quaternion, Vector3 } from 'three';
 import { CONFIG } from '../core/config';
-import type { Assists, ControlInput, FrameContext, GhostFrame, HudActions, ShipDefinition, ShipId, ShipState, TrackData } from '../core/contracts';
+import type { Assists, ControlInput, FrameContext, GhostFrame, GhostKind, HudActions, ShipDefinition, ShipId, ShipState, TrackData } from '../core/contracts';
 import { neutralControls } from '../core/controls';
 import { EventBus, type GameBus, type GameEvents } from '../core/events';
 import { HAZARDS_NORMAL, type HazardPolicy } from '../core/hazards';
@@ -50,7 +50,7 @@ export interface RaceSetup {
    * A Time Trial (IMPLEMENTATION §M8b): the field is the player alone, there are no items, and the player's run is
    * recorded as a ghost. `ghosts` are the ones to show (switched-off and missing ghosts are left out).
    */
-  trial?: { ghosts: { kind: 'best' | 'dev'; data: GhostData }[]; hud: TrialHud };
+  trial?: { ghosts: { kind: GhostKind; data: GhostData }[]; hud: TrialHud };
   /**
    * The first-race tutorial (IMPLEMENTATION §M8c): prompts over the race, which is never paused. `onDone` is called
    * once, when every step is done, on SKIP, or when the race ends.
@@ -162,7 +162,7 @@ export class RaceSession {
   }
 
   /** The ghosts this trial shows (debug and e2e: `__machzero.ghosts()`). */
-  get shownGhosts(): readonly { kind: 'best' | 'dev'; totalTime: number; visible: boolean }[] {
+  get shownGhosts(): readonly { kind: GhostKind; totalTime: number; visible: boolean }[] {
     return this.ghosts.map((g) => ({ kind: g.frame.kind, totalTime: g.player.ghost.totalTime, visible: g.frame.visible }));
   }
 
@@ -306,7 +306,7 @@ export class RaceSession {
     this.view.graphics.update(ctx);
     this.hud?.setItems(this.items.playerView(), this.items.incomingAtPlayer());
     if (this.tutorial) this.hud?.setTutorial(this.forcedTutorial ?? this.tutorialPrompt, this.tutorialEnded);
-    this.hud?.update(ctx.race, dt, ctx.hazardTime, ctx.ghosts, ctx.ghosts ? this.view.graphics.ghostTag : null);
+    this.hud?.update(ctx.race, dt, ctx.hazardTime, ctx.ghosts, ctx.ghosts ? this.view.graphics.ghostTag : null, ctx.ghosts ? this.view.graphics.rivalTag : null);
     this.view.audio.update(ctx);
   }
 

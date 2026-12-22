@@ -100,6 +100,27 @@ sync has everything; `VITE_FEATURES=expansion` from older notes still works and 
   tilt steering is on."
 - **CALIBRATE TILT** (Settings → Controls) makes the way you hold the device now straight ahead.
 
+## Ghost duels (IMPLEMENTATION §GD)
+
+- The build uses three more Capacitor plugins: share, filesystem and app. After pulling, run `npm ci` and then
+  `npm run ios:sync`, so Xcode finds them (Swift Package Manager reads them from `node_modules`).
+- To test, you need two devices with the build:
+  1. Finish a Time Trial and tap **CHALLENGE**. The share sheet opens; AirDrop the file to the other device.
+  2. On that device, tap the file and choose **MachZero**. The app opens on the Time Trial screen with **NEW RIVAL**;
+     tap **RACE NOW**.
+  3. Also try a duel sent by Messages (tap the attachment), and one saved to Files and picked with **IMPORT DUEL**.
+- If iOS doesn't offer MachZero for a `.mzduel` file, the type declaration in `Info.plist`
+  (`com.ncstatepack16.machzero.duel`) is the place to look. IMPORT DUEL still works from Files.
+- **RIVALS** on the Time Trial screen lists the rivals on the phone; REMOVE forgets one.
+
+## Party mode (IMPLEMENTATION §DP)
+
+- One device, no setup: **TIME TRIAL → PARTY**. Name 2–8 drivers (type, or 🎲), pick a track and 1 or 3 laps, then
+  **START PARTY**.
+- Pass the phone: each run races the leader's ghost, and the board between runs shows whose turn it is. Nothing is
+  saved to the profile.
+- Check the name fields with the on-screen keyboard (the field should stay in view), and a party by pad.
+
 ## Checking performance on a device
 
 - In the app: **Settings → Graphics → Performance panel** shows frame times, missed frames and hitches, with a
