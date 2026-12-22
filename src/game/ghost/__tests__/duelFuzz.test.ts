@@ -157,6 +157,21 @@ describe('decodeDuel under fuzzing (IMPLEMENTATION §DP.1)', () => {
     expect(accepted).toBeGreaterThan(50);
   });
 
+  it('a `__proto__` key in the card is plain data: no prototype is touched, and the card is still checked', () => {
+    const json = JSON.stringify(goodCard()).replace(/^\{/, '{"__proto__":{"polluted":1,"pilot":"EVIL"},');
+    const bytes = new TextEncoder().encode(json);
+    const g = ghostPart();
+    const out = new Uint8Array(HEAD + bytes.length + g.length);
+    out.set(GOOD.subarray(0, 7));
+    new DataView(out.buffer).setUint32(7, bytes.length, true);
+    out.set(bytes, HEAD);
+    out.set(g, HEAD + bytes.length);
+    const res = decodeDuel(out.buffer);
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.duel.card.pilot).toBe('VEGA');
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+
   it('refuses a ghost whose box sits far from the track (a huge `min`)', () => {
     for (const min of [[1e308, 0, 0], [-1e300, 0, 0], [0, 1e7, 0]]) {
       const res = decodeDuel(build(goodCard(), editGhostHeader((h) => (h.min = min))));

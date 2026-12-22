@@ -180,6 +180,42 @@ describe('GhostStore rivals (IMPLEMENTATION §GD.3)', () => {
     expect(await s.rivals()).toEqual({});
   });
 
+  it('a full disk on putRival (QuotaExceededError) warns once and keeps the rival in memory (GD_REVIEW second look)', async () => {
+    const idb = new IDBFactory();
+    const s = new GhostStore(idb);
+    await s.rivals(); // opens the database
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    });
+    try {
+      await expect(s.putRival(duel(95))).resolves.toBeUndefined();
+      expect((await s.getRival('neon-bay'))?.card.pilot).toBe('VEGA');
+      expect(Object.keys(await s.rivals())).toEqual(['neon-bay']);
+      expect(s.inMemory).toBe(true);
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.restoreAllMocks();
+      warn.mockRestore();
+    }
+  });
+
+  it('a stored rival under the wrong key (its card names another track) is skipped', async () => {
+    const idb = new IDBFactory();
+    await new GhostStore(idb).putRival(duel(95));
+    await new Promise<void>((resolve) => {
+      const r = idb.open(GHOST_DB);
+      r.onsuccess = () => {
+        const tx = r.result.transaction('rival', 'readwrite');
+        const store = tx.objectStore('rival');
+        const get = store.get('neon-bay');
+        get.onsuccess = () => store.put(get.result, 'cryo-station');
+        tx.oncomplete = () => (r.result.close(), resolve());
+      };
+    });
+    expect(Object.keys(await new GhostStore(idb).rivals())).toEqual(['neon-bay']);
+  });
+
   it('without IndexedDB rivals live in memory', async () => {
     const s = new GhostStore(null);
     await s.putRival(duel(95));
