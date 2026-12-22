@@ -4773,6 +4773,81 @@ AirDrop a duel to a second device, open it in MachZero, race it, and send one ba
   - On the phone, IMPORT DUEL sits under the eight track rows, so it is a scroll away. "Open in MachZero" is the main
     path on iOS.
 
+## DP — Duels and Party: finish PvP phase 1 (asked 2026-12-22) — 🟡 IN PROGRESS (branch `v2/ghost-duels`, one PR into `main` with §GD)
+
+The owner picked "Duels and Party": finish phase 1 of `PVP.md` as one release-ready PR on top of ghost duels. Four
+parts: the rest of `GD_REVIEW.md`, managing rivals, IMPORT DUEL where people see it, and pass-and-play party mode
+(`PVP.md` D). Still no server and no accounts.
+
+**Decisions (taken here; the owner can reverse any of them in the PR):**
+1. **The review's second look** (`GD_REVIEW.md`):
+   - A fuzz test of `decodeDuel`: thousands of seeded mutations of a good file (flipped bytes, truncations, a
+     changed card length, cards edited as JSON). It never throws, and an accepted file still passes every rule.
+   - The Time Trial dialog sets `inert` as an attribute (`toggleAttribute`), not the property. iOS 15.0–15.4 has
+     no `inert` property, so the property was only a JS field there and the pad could leave the dialog. `nav`
+     reads the attribute, and the backdrop already blocks touches. Preact's `inert={…}` (Hangar, map) already
+     falls back to the attribute.
+   - The share sheet's file goes in `Cache/duels/`, and that folder is emptied before each share. The previous
+     file stays until the next share, because AirDrop may still be reading it when the sheet closes.
+2. **Two name tags never overlap.** When the DEV tag and the rival's tag would overlap on screen, the rival's tag
+   moves up above the DEV tag (`separateTags` in the HUD, a pure function). A fixed taller offset would still
+   overlap when the ghosts sit at different distances.
+3. **Rivals stay per phone** (§GD.3) and get managed:
+   - **RIVALS** on the Time Trial screen (shown when there is at least one) opens a dialog with one row per
+     rival: world, pilot, ship and time, then **RACE** (an unlocked world) and **REMOVE**.
+   - REMOVE asks once ("REMOVE VEGA?" YES / NO). `GhostStore.deleteRival(trackId)`, memory fallback included.
+   - Whether rivals should be per profile is the owner's question in the PR.
+4. **IMPORT DUEL where people see it:** IMPORT DUEL, RIVALS and PARTY move to a bar above the track list (they sat
+   under eight rows on the phone). TIME TRIAL's line on the menu mentions duels and parties.
+5. **Party mode (pass-and-play)** (`game/modes/Party.ts` for the rules, a pure module; `ui/screens/Party.tsx`;
+   route `party`):
+   - **Setup:** PARTY on the Time Trial screen opens it. It asks for:
+     - a track (the unlocked worlds);
+     - 2–8 drivers, each with a name field, 🎲 (`randomCallsign`, so a pad works without a keyboard) and ✕;
+     - laps: **1 LAP** (the default, about 30 s a turn) or **3 LAPS**.
+
+     Names go through `cleanName`. An empty name is refused with a line that says which one. Two drivers with the
+     same name become `VEGA` and `VEGA 2`. On a pad, or in the iOS app, the fields start as callsigns, as on the
+     new-pilot form. The first driver is the active profile's name.
+   - **Turns:**
+     - A board shows the standings and **PASS THE PHONE TO NAME**, then **START** (that driver's run).
+     - Drivers go in order; a round is everyone once; rounds go on until **END PARTY**.
+     - The standings are each driver's best time and the gap to the leader. A driver with no time yet shows "—".
+     - After each run a line says how it went: "VEGA 1:23.456 · NEW LEADER", "ORION 1:24.010 · +0.554", or "VEGA
+       · NEW BEST" (their own best, not the leader).
+   - **The race** is a Time Trial run with one ghost:
+     - The ghost is the leader's best run. It races as the rival: magenta, its name tag, "VS NAME" on TARGET, and
+       the splits against it.
+     - The first run has no ghost; TARGET reads **SET THE TIME**.
+     - The leader racing their own ghost is fine: it is the time to beat.
+     - The ghost toggles do not apply; the party ghost always shows.
+   - **The ship** is the active profile's ship and assists for everyone (one phone, one hangar).
+   - **Nothing is saved:** no credits, records, medals or best ghosts; the best-lap store is a no-op. The party
+     lives in memory (an App signal) until END PARTY, a new party or closing the app.
+   - **Pause:** RESTART runs the same driver again. QUIT goes back to the board with the same driver up (the run
+     does not count).
+   - **NEW PARTY** goes back to the setup with the same names, track and laps.
+   - The session key includes the laps and the party flag, so 1 and 3 laps on one track are different sessions.
+6. **Not in this milestone:** a separate ship per driver, saved party history, a party over the network.
+
+**Build steps (tests first, one commit each, the full gate before the push):**
+1. This section.
+2. The review's second look: the fuzz test, `inert` as an attribute, the share folder (unit: the fuzz,
+   `duelShareNative` for the folder; e2e: the existing duel dialog test still holds the pad in the dialog).
+3. Tags apart: `separateTags` (unit), wired into the HUD.
+4. Rivals: `deleteRival` (unit), the RIVALS dialog and the bar above the list (e2e: remove a rival; RACE from the
+   dialog).
+5. Party rules: `Party.ts` (unit: names, turns, rounds, leader, standings, gaps).
+6. Party in the race: `App` (`startParty`, `partyRun`, `endParty`, `bookPartyRun`), the no-op records, laps, the
+   HUD's SET THE TIME, the session key (unit: the HUD and the key).
+7. The party screens: the setup and the board (e2e: a two-driver party by mouse; the second run races the first's
+   ghost; nothing saved; pause QUIT keeps the driver up; touch 44-pt; a pad-only party).
+8. Docs (As built, `PVP.md`, `NEXT_SESSION.md`, `OWNER_CHECKS.md`, `IOS_TESTFLIGHT.md`), screenshots, CODEBASE, the
+   gate, the PR (GD and DP together).
+
+**Done when:** two friends can play a party on one phone by touch, pad or keyboard, each racing the leader's ghost,
+with nothing written to the save; a rival can be removed; the duel review items are closed; every gate is green.
+
 ## Appendix A — Stats (Balanced/Stock = v1 `CONFIG` values)
 
 | Stat | Light | Balanced | Heavy |
